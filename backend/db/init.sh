@@ -247,6 +247,15 @@ DECLARE
   _seq  BIGINT;
   _prev TEXT;
 BEGIN
+  -- Inserts must run at READ COMMITTED (the Postgres default). REPEATABLE READ
+  -- or SERIALIZABLE would cause the advisory-lock snapshot to diverge from the
+  -- latest committed seq, breaking the chain under concurrent load.
+  IF current_setting('transaction_isolation') <> 'read committed' THEN
+    RAISE EXCEPTION
+      'audit inserts must run at READ COMMITTED; current level is: %',
+      current_setting('transaction_isolation');
+  END IF;
+
   -- R4.2  Acquire a per-table advisory lock before reading any chain state.
   -- This serialises concurrent inserts so seq is always assigned in lock order.
   PERFORM pg_advisory_xact_lock(TG_RELID::bigint);
@@ -302,3 +311,160 @@ CREATE OR REPLACE TRIGGER trg_hash_chain_query_audit_log
 EOSQL
 
 echo "init.sh: Task 3 complete — hash-chain trigger created and attached."
+
+# ============================================================
+# Task 4 — Append-only triggers and TRUNCATE revoke (R4.6–R4.7)
+# ============================================================
+
+psql \
+  -v ON_ERROR_STOP=1 \
+  --username "$POSTGRES_USER" \
+  --dbname   "$POSTGRES_DB" \
+  <<'EOSQL'
+
+-- ============================================================
+-- R4.6  deny_mutation: blocks all UPDATE, DELETE and TRUNCATE on audit tables.
+-- SECURITY DEFINER so it always has the rights it needs regardless of caller.
+-- ============================================================
+
+CREATE OR REPLACE FUNCTION lazarus_audit.deny_mutation()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = lazarus_audit, pg_catalog
+AS $$
+BEGIN
+  RAISE EXCEPTION
+    'audit table %.% is append-only; % is not permitted',
+    TG_TABLE_SCHEMA, TG_TABLE_NAME, TG_OP
+    USING ERRCODE = 'restrict_violation';
+END;
+$$;
+
+ALTER FUNCTION lazarus_audit.deny_mutation()
+  OWNER TO lazarus_admin;
+
+-- R4.6  BEFORE UPDATE OR DELETE (row-level) — one trigger covers both ops.
+CREATE OR REPLACE TRIGGER trg_deny_mutation_resurrection_certificates
+  BEFORE UPDATE OR DELETE ON lazarus_audit.resurrection_certificates
+  FOR EACH ROW EXECUTE FUNCTION lazarus_audit.deny_mutation();
+
+CREATE OR REPLACE TRIGGER trg_deny_mutation_security_events
+  BEFORE UPDATE OR DELETE ON lazarus_audit.security_events
+  FOR EACH ROW EXECUTE FUNCTION lazarus_audit.deny_mutation();
+
+CREATE OR REPLACE TRIGGER trg_deny_mutation_query_audit_log
+  BEFORE UPDATE OR DELETE ON lazarus_audit.query_audit_log
+  FOR EACH ROW EXECUTE FUNCTION lazarus_audit.deny_mutation();
+
+-- R4.6  BEFORE TRUNCATE (statement-level).
+CREATE OR REPLACE TRIGGER trg_deny_truncate_resurrection_certificates
+  BEFORE TRUNCATE ON lazarus_audit.resurrection_certificates
+  FOR EACH STATEMENT EXECUTE FUNCTION lazarus_audit.deny_mutation();
+
+CREATE OR REPLACE TRIGGER trg_deny_truncate_security_events
+  BEFORE TRUNCATE ON lazarus_audit.security_events
+  FOR EACH STATEMENT EXECUTE FUNCTION lazarus_audit.deny_mutation();
+
+CREATE OR REPLACE TRIGGER trg_deny_truncate_query_audit_log
+  BEFORE TRUNCATE ON lazarus_audit.query_audit_log
+  FOR EACH STATEMENT EXECUTE FUNCTION lazarus_audit.deny_mutation();
+
+-- R4.7  Revoke TRUNCATE at the role level (belt-and-braces; trigger is primary).
+REVOKE TRUNCATE ON
+  lazarus_audit.resurrection_certificates,
+  lazarus_audit.security_events,
+  lazarus_audit.query_audit_log
+  FROM lazarus_ingestor, lazarus_readonly;
+
+EOSQL
+
+echo "init.sh: Task 4 complete — append-only triggers attached, TRUNCATE revoked."
+
+# ============================================================
+# Task 5 — verify_chain function (R4.8)
+# ============================================================
+
+psql \
+  -v ON_ERROR_STOP=1 \
+  --username "$POSTGRES_USER" \
+  --dbname   "$POSTGRES_DB" \
+  <<'EOSQL'
+
+-- ============================================================
+-- R4.8  verify_chain
+--
+-- Recomputes the hash chain for one audit table in seq order.
+-- Returns the first seq where the stored row_hash does not match
+-- the recomputed value, or NULL if the chain is intact.
+--
+-- Accepts only the three known table names; raises for any other input
+-- to prevent dynamic SQL injection via the table_name argument.
+--
+-- SET TimeZone = 'UTC' must match set_hash_chain() so that to_jsonb()
+-- renders created_at identically in both functions.
+-- seq is excluded from the payload hash to match set_hash_chain().
+-- ============================================================
+
+CREATE OR REPLACE FUNCTION lazarus_audit.verify_chain(table_name TEXT)
+RETURNS BIGINT
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = lazarus_audit, pg_catalog
+SET TimeZone = 'UTC'
+AS $$
+DECLARE
+  r        RECORD;
+  expected TEXT := 'GENESIS';
+  computed TEXT;
+BEGIN
+  IF table_name NOT IN (
+      'resurrection_certificates',
+      'security_events',
+      'query_audit_log'
+  ) THEN
+    RAISE EXCEPTION 'verify_chain: unknown audit table ''%''', table_name
+      USING ERRCODE = 'invalid_parameter_value';
+  END IF;
+
+  FOR r IN
+    EXECUTE format(
+      'SELECT seq, prev_hash, row_hash,
+              to_jsonb(t) - ''row_hash'' - ''prev_hash'' - ''seq'' AS payload
+         FROM lazarus_audit.%I t
+        ORDER BY seq',
+      table_name
+    )
+  LOOP
+    -- Check that this row's prev_hash matches the previous row's row_hash.
+    IF r.prev_hash <> expected THEN
+      RETURN r.seq;
+    END IF;
+
+    -- Recompute row_hash using the same formula as set_hash_chain().
+    computed := encode(
+      sha256(convert_to(r.prev_hash || r.payload::text, 'UTF8')),
+      'hex'
+    );
+
+    IF r.row_hash <> computed THEN
+      RETURN r.seq;
+    END IF;
+
+    expected := r.row_hash;
+  END LOOP;
+
+  RETURN NULL;
+END;
+$$;
+
+ALTER FUNCTION lazarus_audit.verify_chain(TEXT)
+  OWNER TO lazarus_admin;
+
+-- R4.8  lazarus_readonly may call verify_chain (used by /api/health).
+GRANT EXECUTE ON FUNCTION lazarus_audit.verify_chain(TEXT)
+  TO lazarus_readonly;
+
+EOSQL
+
+echo "init.sh: Task 5 complete — verify_chain created, EXECUTE granted to lazarus_readonly."

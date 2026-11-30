@@ -48,10 +48,10 @@ Work through these in order. Do not start the next task until the current one's 
 
 **Files:** `backend/db/init.sh` (continued)
 
-- [ ] Create SECURITY DEFINER function `lazarus_audit.deny_mutation()` owned by `lazarus_admin`: raises `restrict_violation` unconditionally.
-- [ ] Attach BEFORE UPDATE OR DELETE (FOR EACH ROW) trigger to each audit table.
-- [ ] Attach BEFORE TRUNCATE (FOR EACH STATEMENT) trigger to each audit table.
-- [ ] Revoke TRUNCATE at the role level from `lazarus_ingestor` and `lazarus_readonly`.
+- [x] Create SECURITY DEFINER function `lazarus_audit.deny_mutation()` owned by `lazarus_admin`: raises `restrict_violation` unconditionally.
+- [x] Attach BEFORE UPDATE OR DELETE (FOR EACH ROW) trigger to each audit table.
+- [x] Attach BEFORE TRUNCATE (FOR EACH STATEMENT) trigger to each audit table.
+- [x] Revoke TRUNCATE at the role level from `lazarus_ingestor` and `lazarus_readonly`.
 
 **Acceptance:** Attempting UPDATE, DELETE, or TRUNCATE on any audit table as `lazarus_ingestor` or `lazarus_readonly` raises an error.
 
@@ -61,8 +61,8 @@ Work through these in order. Do not start the next task until the current one's 
 
 **Files:** `backend/db/init.sh` (continued)
 
-- [ ] Create `lazarus_audit.verify_chain(table_name TEXT) RETURNS BIGINT` per the design, with `SET TimeZone = 'UTC'`: validates `table_name` against the three known names (raises otherwise); iterates rows in `seq` order via dynamic `EXECUTE`; recomputes each `row_hash` using the same formula as `set_hash_chain()` with `seq` excluded from the payload; returns the first broken `seq` or NULL.
-- [ ] `GRANT EXECUTE ON FUNCTION lazarus_audit.verify_chain(TEXT) TO lazarus_readonly`.
+- [x] Create `lazarus_audit.verify_chain(table_name TEXT) RETURNS BIGINT` per the design, with `SET TimeZone = 'UTC'`: validates `table_name` against the three known names (raises otherwise); iterates rows in `seq` order via dynamic `EXECUTE`; recomputes each `row_hash` using the same formula as `set_hash_chain()` with `seq` excluded from the payload; returns the first broken `seq` or NULL.
+- [x] `GRANT EXECUTE ON FUNCTION lazarus_audit.verify_chain(TEXT) TO lazarus_readonly`.
 
 **Acceptance:** After the inserts from Task 3, `SELECT lazarus_audit.verify_chain('resurrection_certificates')` returns NULL. Calling with an unknown name raises an exception. Directly updating a `row_hash` as superuser (bypassing triggers) causes it to return the tampered row's `seq`.
 
