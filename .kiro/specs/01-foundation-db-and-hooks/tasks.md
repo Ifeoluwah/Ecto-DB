@@ -139,19 +139,19 @@ Work through these in order. Do not start the next task until the current one's 
 
 **Files:** `backend/tests/conftest.py`, `backend/tests/test_foundation.py`
 
-- [ ] `conftest.py`: Hypothesis profiles `fast` (default, 50 examples) and `full` (500 examples); `asyncpg` DSN fixtures from `TEST_INGESTOR_DATABASE_URL`, `TEST_READONLY_DATABASE_URL`, `TEST_SUPERUSER_DATABASE_URL`; `TEST_POSTGRAPHILE_URL` fixture; `httpx.AsyncClient` fixture pointed at the FastAPI app via `TEST_API_URL` or the compose-mapped port.
-- [ ] R10.1: `GET /api/health` → HTTP 200, all boolean fields true.
-- [ ] R10.2: connections from both DSNs succeed; `readonly_pool` session `SHOW default_transaction_read_only` = `'on'`.
-- [ ] R10.3: `lazarus_readonly` INSERT into `resurrected` raises `InsufficientPrivilegeError`.
-- [ ] R10.4: `lazarus_ingestor` UPDATE on each audit table raises `InsufficientPrivilegeError`.
-- [ ] R10.5: `lazarus_ingestor` DELETE on each audit table raises `InsufficientPrivilegeError`.
-- [ ] R10.6: TRUNCATE on each audit table raises an exception for both `lazarus_ingestor` and `lazarus_readonly`.
-- [ ] R10.7: 20 concurrent inserts via `asyncio.gather` (one `lazarus_ingestor` connection per coroutine) into `query_audit_log`; collect the 20 returned `id`s; afterwards assert all 20 `id`s are present in the table and `verify_chain('query_audit_log')` via a `lazarus_readonly` connection returns NULL.
-- [ ] R10.8: open a superuser connection (`TEST_SUPERUSER_DATABASE_URL`); `BEGIN`; `ALTER TABLE lazarus_audit.query_audit_log DISABLE TRIGGER ALL`; `UPDATE ... SET row_hash = 'tampered' WHERE seq = <target>`; `ALTER TABLE ... ENABLE TRIGGER ALL`; assert `verify_chain('query_audit_log')` returns `<target>`; `ROLLBACK`.
-- [ ] R10.9: `lazarus_ingestor` creates a table in `resurrected`; poll `TEST_POSTGRAPHILE_URL` introspection (up to 5 s, 500 ms intervals) until the type appears; confirm `lazarus_readonly` can SELECT from it.
-- [ ] R10.10: PostGraphile introspection at `TEST_POSTGRAPHILE_URL` returns a schema with zero fields on the `Mutation` type (or no `Mutation` type).
-- [ ] R10.11: assert no file under `backend/tests/` contains any of the literal password values from env (read the env vars in the test, search file contents).
-- [ ] All tests pass with `pytest backend/tests/ -q` run from the host.
+- [x] `conftest.py`: Hypothesis profiles `fast` (default, 50 examples) and `full` (500 examples); `asyncpg` DSN fixtures from `TEST_INGESTOR_DATABASE_URL`, `TEST_READONLY_DATABASE_URL`, `TEST_SUPERUSER_DATABASE_URL`; `TEST_POSTGRAPHILE_URL` fixture; `httpx.AsyncClient` fixture pointed at the FastAPI app via `TEST_API_URL` or the compose-mapped port.
+- [x] R10.1: `GET /api/health` → HTTP 200, all boolean fields true.
+- [x] R10.2: connections from both DSNs succeed; `readonly_pool` session `SHOW default_transaction_read_only` = `'on'`.
+- [x] R10.3: `lazarus_readonly` INSERT into `resurrected` raises `InsufficientPrivilegeError`.
+- [x] R10.4: `lazarus_ingestor` UPDATE on each audit table raises `InsufficientPrivilegeError`.
+- [x] R10.5: `lazarus_ingestor` DELETE on each audit table raises `InsufficientPrivilegeError`.
+- [x] R10.6: TRUNCATE on each audit table raises an exception for both `lazarus_ingestor` and `lazarus_readonly`.
+- [x] R10.7: 20 concurrent inserts via `asyncio.gather` (one `lazarus_ingestor` connection per coroutine) into `query_audit_log`; collect the 20 returned `id`s; afterwards assert all 20 `id`s are present in the table and `verify_chain('query_audit_log')` via a `lazarus_readonly` connection returns NULL.
+- [x] R10.8: open a superuser connection (`TEST_SUPERUSER_DATABASE_URL`); `BEGIN`; `ALTER TABLE lazarus_audit.query_audit_log DISABLE TRIGGER ALL`; `UPDATE ... SET row_hash = 'tampered' WHERE seq = <target>`; `ALTER TABLE ... ENABLE TRIGGER ALL`; assert `verify_chain('query_audit_log')` returns `<target>`; `ROLLBACK`.
+- [x] R10.9: `lazarus_ingestor` creates a table in `resurrected`; poll `TEST_POSTGRAPHILE_URL` introspection (up to 5 s, 500 ms intervals) until the type appears; confirm `lazarus_readonly` can SELECT from it.
+- [x] R10.10: PostGraphile introspection at `TEST_POSTGRAPHILE_URL` returns a schema with zero fields on the `Mutation` type (or no `Mutation` type).
+- [x] R10.11: assert no file under `backend/tests/` contains any of the literal password values from env (read the env vars in the test, search file contents).
+- [x] All tests pass with `pytest backend/tests/ -q` run from the host.
 
 **Acceptance:** `pytest backend/tests/ -q` exits 0 from the host against a running `docker compose up` stack; no hardcoded credentials in any test file.
 
