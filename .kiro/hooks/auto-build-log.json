@@ -3,12 +3,14 @@
   "hooks": [
     {
       "name": "Auto build log",
-      "trigger": "Stop",
-      "description": "After every response where files were created or changed, appends one entry to docs/kiro-notes.md following the format and rules in .kiro/steering/session-log.md.",
+      "trigger": "PostFileSave",
+      "matcher": "\\.kiro/specs/.*/tasks\\.md$",
+      "description": "When tasks.md is saved, logs a completed task entry to docs/kiro-notes.md.",
       "action": {
         "type": "agent",
-        "prompt": "If any files were created or changed during the last response, append one entry to docs/kiro-notes.md following the format and rules in .kiro/steering/session-log.md. Create the file with the heading '# Kiro build log: Lazarus DB' if missing. Put the entry under the heading for the spec currently being worked on (e.g. '## Spec 01: foundation-db-and-hooks'), creating it if missing. Append only; never edit earlier entries. Never log secrets or .env contents. Do nothing if no files changed, or if the only file changed was docs/kiro-notes.md."
-      }
+        "prompt": "A task checkbox in tasks.md may have just been ticked. If a task was newly completed, log one entry for it; otherwise do nothing. If a task was newly completed, append one entry to docs/kiro-notes.md following the format and rules in .kiro/steering/session-log.md. Create the file with the heading '# Kiro build log: Lazarus DB' if missing. Put the entry under the heading for the spec currently being worked on (e.g. '## Spec 01: foundation-db-and-hooks'), creating it if missing. Append only; never edit earlier entries. Never log secrets or .env contents. Do nothing if no files changed, or if the only file changed was docs/kiro-notes.md."
+      },
+      "enabled": true
     }
   ]
 }

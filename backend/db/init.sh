@@ -87,3 +87,133 @@ ALTER DEFAULT PRIVILEGES FOR ROLE lazarus_ingestor IN SCHEMA resurrected
 EOSQL
 
 echo "init.sh: Task 1 complete — roles and schemas created."
+
+# ============================================================
+# Task 2 — Audit tables and health probe (R3, R6.5)
+# ============================================================
+
+psql \
+  -v ON_ERROR_STOP=1 \
+  --username "$POSTGRES_USER" \
+  --dbname   "$POSTGRES_DB" \
+  <<'EOSQL'
+
+-- ============================================================
+-- R3  Audit tables
+--
+-- Common columns for all three tables:
+--   id          UUID PRIMARY KEY
+--   seq         BIGINT NOT NULL UNIQUE  (assigned by trigger, no default)
+--   prev_hash   TEXT NOT NULL
+--   row_hash    TEXT NOT NULL
+--   created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+--
+-- All tables owned by lazarus_admin.
+-- lazarus_ingestor: INSERT only.
+-- lazarus_readonly: SELECT only.
+-- No application role may UPDATE, DELETE, or TRUNCATE.
+-- ============================================================
+
+-- R3.1  resurrection_certificates
+CREATE TABLE IF NOT EXISTS lazarus_audit.resurrection_certificates (
+  id                        UUID        NOT NULL DEFAULT gen_random_uuid(),
+  seq                       BIGINT      NOT NULL,
+  prev_hash                 TEXT        NOT NULL,
+  row_hash                  TEXT        NOT NULL,
+  created_at                TIMESTAMPTZ NOT NULL DEFAULT now(),
+  source_filename           TEXT,
+  source_sha256             TEXT,
+  target_table              TEXT,
+  header_record_count       BIGINT,
+  loaded_record_count       BIGINT,
+  normalised_table_checksum TEXT,
+  round_trip_verified       BOOLEAN,
+  property_test_example_count INT,
+  CONSTRAINT resurrection_certificates_pkey   PRIMARY KEY (id),
+  CONSTRAINT resurrection_certificates_seq_uk UNIQUE      (seq)
+);
+ALTER TABLE lazarus_audit.resurrection_certificates
+  OWNER TO lazarus_admin;
+
+-- R3.2  security_events
+CREATE TABLE IF NOT EXISTS lazarus_audit.security_events (
+  id              UUID        NOT NULL DEFAULT gen_random_uuid(),
+  seq             BIGINT      NOT NULL,
+  prev_hash       TEXT        NOT NULL,
+  row_hash        TEXT        NOT NULL,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  event_type      TEXT,
+  severity        TEXT,
+  payload_snippet TEXT,
+  blocked_reason  TEXT,
+  CONSTRAINT security_events_pkey   PRIMARY KEY (id),
+  CONSTRAINT security_events_seq_uk UNIQUE      (seq)
+);
+ALTER TABLE lazarus_audit.security_events
+  OWNER TO lazarus_admin;
+
+-- R3.3  query_audit_log
+CREATE TABLE IF NOT EXISTS lazarus_audit.query_audit_log (
+  id            UUID        NOT NULL DEFAULT gen_random_uuid(),
+  seq           BIGINT      NOT NULL,
+  prev_hash     TEXT        NOT NULL,
+  row_hash      TEXT        NOT NULL,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  prompt        TEXT,
+  validated_sql TEXT,
+  status        TEXT        CONSTRAINT query_audit_log_status_ck
+                              CHECK (status IN ('allowed', 'blocked')),
+  duration_ms   INT,
+  row_count     INT,
+  CONSTRAINT query_audit_log_pkey   PRIMARY KEY (id),
+  CONSTRAINT query_audit_log_seq_uk UNIQUE      (seq)
+);
+ALTER TABLE lazarus_audit.query_audit_log
+  OWNER TO lazarus_admin;
+
+-- Grants: INSERT for lazarus_ingestor, SELECT for lazarus_readonly.
+GRANT INSERT ON
+  lazarus_audit.resurrection_certificates,
+  lazarus_audit.security_events,
+  lazarus_audit.query_audit_log
+  TO lazarus_ingestor;
+
+GRANT SELECT ON
+  lazarus_audit.resurrection_certificates,
+  lazarus_audit.security_events,
+  lazarus_audit.query_audit_log
+  TO lazarus_readonly;
+
+-- Revoke UPDATE, DELETE, TRUNCATE from application roles.
+-- (TRUNCATE is also blocked by a trigger in Task 4; this is belt-and-braces.)
+REVOKE UPDATE, DELETE ON
+  lazarus_audit.resurrection_certificates,
+  lazarus_audit.security_events,
+  lazarus_audit.query_audit_log
+  FROM lazarus_ingestor, lazarus_readonly;
+
+-- TRUNCATE is not in the default grant set, but revoke explicitly to be safe.
+REVOKE TRUNCATE ON
+  lazarus_audit.resurrection_certificates,
+  lazarus_audit.security_events,
+  lazarus_audit.query_audit_log
+  FROM lazarus_ingestor, lazarus_readonly;
+
+-- ============================================================
+-- R6.5  Health probe table
+--
+-- resurrected._health_probe is used by the /api/health endpoint to verify
+-- that lazarus_readonly cannot write (the INSERT attempt is expected to fail).
+-- Owned by lazarus_ingestor so the ingestor can manage it; lazarus_readonly
+-- has no INSERT privilege, which is what the check relies on.
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS resurrected._health_probe (
+  id INT
+);
+ALTER TABLE resurrected._health_probe
+  OWNER TO lazarus_ingestor;
+
+EOSQL
+
+echo "init.sh: Task 2 complete — audit tables and health probe created."

@@ -23,11 +23,11 @@ Work through these in order. Do not start the next task until the current one's 
 
 **Files:** `backend/db/init.sh` (continued)
 
-- [ ] Create `lazarus_audit.resurrection_certificates` with columns from R3.1 plus common columns (`id UUID PK`, `seq BIGINT NOT NULL UNIQUE` — no default, `prev_hash TEXT NOT NULL`, `row_hash TEXT NOT NULL`, `created_at TIMESTAMPTZ NOT NULL DEFAULT now()`). Owned by `lazarus_admin`.
-- [ ] Create `lazarus_audit.security_events` per R3.2. Owned by `lazarus_admin`.
-- [ ] Create `lazarus_audit.query_audit_log` per R3.3 with CHECK constraint on `status`. Owned by `lazarus_admin`.
-- [ ] Grant `lazarus_ingestor` INSERT on all three tables. Grant `lazarus_readonly` SELECT on all three tables. Revoke UPDATE, DELETE, TRUNCATE from `lazarus_ingestor` and `lazarus_readonly`.
-- [ ] Create table `resurrected._health_probe (id INT)` owned by `lazarus_ingestor`.
+- [x] Create `lazarus_audit.resurrection_certificates` with columns from R3.1 plus common columns (`id UUID PK`, `seq BIGINT NOT NULL UNIQUE` — no default, `prev_hash TEXT NOT NULL`, `row_hash TEXT NOT NULL`, `created_at TIMESTAMPTZ NOT NULL DEFAULT now()`). Owned by `lazarus_admin`.
+- [x] Create `lazarus_audit.security_events` per R3.2. Owned by `lazarus_admin`.
+- [x] Create `lazarus_audit.query_audit_log` per R3.3 with CHECK constraint on `status`. Owned by `lazarus_admin`.
+- [x] Grant `lazarus_ingestor` INSERT on all three tables. Grant `lazarus_readonly` SELECT on all three tables. Revoke UPDATE, DELETE, TRUNCATE from `lazarus_ingestor` and `lazarus_readonly`.
+- [x] Create table `resurrected._health_probe (id INT)` owned by `lazarus_ingestor`.
 
 **Acceptance:** `\d+ lazarus_audit.resurrection_certificates` shows all expected columns with `seq` having no default; `\dp lazarus_audit.*` shows INSERT for `lazarus_ingestor`, SELECT for `lazarus_readonly`, no UPDATE/DELETE/TRUNCATE for any app role.
 

@@ -38,6 +38,6 @@
 
 **Date:** 2026-11-30
 **User prompt:** Execute Task 1 from spec 01 only. Stop when Task 1 is done.
-**What Kiro did:** Created `backend/db/init.sh` (idempotent role and schema setup: `lazarus_admin`, `lazarus_ingestor`, `lazarus_readonly` with passwords via psql `-v` interpolation; `resurrected` and `lazarus_audit` schemas; USAGE/CREATE grants; `ALTER ROLE` session defaults; `ALTER DEFAULT PRIVILEGES`); created `backend/db/migrations/.gitkeep`; marked Task 1 checklist items done in `tasks.md`; committed as "Spec 01 Task 1: backend/db/init.sh — roles and schemas".
-**Correction:** none
-**Kiro feature used:** spec
+**What Kiro did:** Created `backend/db/init.sh`: three roles (`lazarus_admin`, `lazarus_ingestor`, `lazarus_readonly`) created idempotently; two schemas (`resurrected`, `lazarus_audit`); `lazarus_readonly` session defaults (`default_transaction_read_only = on`, `statement_timeout = '5000ms'`); `ALTER DEFAULT PRIVILEGES FOR ROLE lazarus_ingestor`. Passwords passed as psql `-v` variables, never shell-expanded. Created `backend/db/migrations/.gitkeep`; marked Task 1 done in `tasks.md`; committed.
+**Correction:** The auto-log hook didn't fire on Agent Stop during spec task execution, so the trigger was changed to PostFileSave on tasks.md.
+**Kiro feature used:** spec, hook
