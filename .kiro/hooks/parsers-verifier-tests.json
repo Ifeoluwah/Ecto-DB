@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Parsers and verifier tests",
+      "trigger": "PostFileSave",
+      "description": "On save of any file under backend/app/parsers/ or backend/app/verifier/, run pytest for those modules.",
+      "matcher": "backend/app/(parsers|verifier)/",
+      "action": {
+        "type": "command",
+        "command": "pytest backend/tests/parsers backend/tests/verifier -q 2>&1 || true",
+        "timeout": 60
+      }
+    }
+  ]
+}

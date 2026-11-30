@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Tasks coverage check",
+      "trigger": "PostFileSave",
+      "description": "On save of any tasks.md under .kiro/specs, check every requirement ID in requirements.md is covered by a task.",
+      "matcher": "\\.kiro/specs/.*/tasks\\.md$",
+      "action": {
+        "type": "agent",
+        "prompt": "A tasks.md file was just saved. Read the sibling requirements.md in the same directory. Extract every requirement ID matching the pattern R\\d+\\.\\d+ (e.g. R1.1, R10.3). Check whether each ID appears at least once in the tasks.md file. Report any requirement IDs that are not referenced by any task. If all IDs are covered, say 'All requirements covered.' Do not modify any files."
+      }
+    }
+  ]
+}

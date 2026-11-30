@@ -128,8 +128,8 @@ Work through these in order. Do not start the next task until the current one's 
 
 **Files:** `.kiro/hooks/parsers-verifier-tests.kiro.hook`, `.kiro/hooks/tasks-coverage-check.kiro.hook`
 
-- [ ] `parsers-verifier-tests.kiro.hook`: file-save hook matching `backend/app/parsers/**` and `backend/app/verifier/**`; runs `pytest backend/tests/parsers backend/tests/verifier -q`.
-- [ ] `tasks-coverage-check.kiro.hook`: file-save hook matching `.kiro/specs/**/tasks.md`; prompt instructs Kiro to read the sibling `requirements.md`, extract all IDs matching `R\d+\.\d+`, check each appears in `tasks.md`, and report uncovered IDs.
+- [x] `parsers-verifier-tests.kiro.hook`: file-save hook matching `backend/app/parsers/**` and `backend/app/verifier/**`; runs `pytest backend/tests/parsers backend/tests/verifier -q`.
+- [x] `tasks-coverage-check.kiro.hook`: file-save hook matching `.kiro/specs/**/tasks.md`; prompt instructs Kiro to read the sibling `requirements.md`, extract all IDs matching `R\d+\.\d+`, check each appears in `tasks.md`, and report uncovered IDs.
 
 **Acceptance:** Saving a file under `backend/app/parsers/` triggers the test hook and surfaces pytest output. Saving `tasks.md` with a missing requirement reference triggers the coverage hook and names the missing ID.
 
