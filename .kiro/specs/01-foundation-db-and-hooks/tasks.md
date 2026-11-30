@@ -72,13 +72,13 @@ Work through these in order. Do not start the next task until the current one's 
 
 **Files:** `docker-compose.yml`, `.env.example`
 
-- [ ] Add services: `postgres:16`, `postgraphile`, `backend`, `frontend`.
-- [ ] Add Postgres healthcheck (`pg_isready -U $POSTGRES_USER`).
-- [ ] Mount `backend/db/init.sh` into `/docker-entrypoint-initdb.d/`.
-- [ ] Map `postgres` port `5432:5432` and `postgraphile` port `5000:5000` to localhost.
-- [ ] `postgraphile` and `backend` depend on Postgres with `condition: service_healthy`.
-- [ ] Wire all credentials and service URLs via env vars.
-- [ ] Write `.env.example` documenting every variable including `TEST_INGESTOR_DATABASE_URL`, `TEST_READONLY_DATABASE_URL`, `TEST_SUPERUSER_DATABASE_URL`, and `TEST_POSTGRAPHILE_URL` (host-side DSNs for running pytest on the host).
+- [x] Add services: `postgres:16`, `postgraphile`, `backend`, `frontend`.
+- [x] Add Postgres healthcheck (`pg_isready -U $POSTGRES_USER`).
+- [x] Mount `backend/db/init.sh` into `/docker-entrypoint-initdb.d/`.
+- [x] Map `postgres` port `5432:5432` and `postgraphile` port `5000:5000` to localhost.
+- [x] `postgraphile` and `backend` depend on Postgres with `condition: service_healthy`.
+- [x] Wire all credentials and service URLs via env vars.
+- [x] Write `.env.example` documenting every variable including `TEST_INGESTOR_DATABASE_URL`, `TEST_READONLY_DATABASE_URL`, `TEST_SUPERUSER_DATABASE_URL`, and `TEST_POSTGRAPHILE_URL` (host-side DSNs for running pytest on the host).
 
 **Acceptance:** `docker compose up` with `.env` populated brings all four services to running; `docker compose ps` shows no exited services; `docker compose logs postgres` shows `init.sh` completed without errors; `psql $TEST_SUPERUSER_DATABASE_URL -c '\dn'` from the host lists both schemas.
 

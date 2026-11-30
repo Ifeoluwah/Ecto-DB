@@ -1,0 +1,87 @@
+version: "3.9"
+
+services:
+
+  # -----------------------------------------------------------
+  # Postgres 16
+  # init.sh runs once on first volume creation via initdb.d.
+  # -----------------------------------------------------------
+  postgres:
+    image: postgres:16
+    env_file: .env
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./backend/db/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # -----------------------------------------------------------
+  # PostGraphile v4
+  # --connection      lazarus_readonly  (all queries)
+  # --owner-connection superuser        (watch-mode event triggers need superuser)
+  # -----------------------------------------------------------
+  postgraphile:
+    image: graphile/postgraphile:latest
+    env_file: .env
+    command: >
+      --connection ${READONLY_DATABASE_URL}
+      --owner-connection ${SUPERUSER_DATABASE_URL}
+      --schema resurrected
+      --watch
+      --disable-default-mutations
+      --retry-on-init-fail
+      --port 5000
+    ports:
+      - "5000:5000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # -----------------------------------------------------------
+  # FastAPI backend
+  # -----------------------------------------------------------
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    env_file: .env
+    environment:
+      INGESTOR_DATABASE_URL: ${INGESTOR_DATABASE_URL}
+      READONLY_DATABASE_URL: ${READONLY_DATABASE_URL}
+      LLM_BASE_URL: ${LLM_BASE_URL}
+      LLM_MODEL: ${LLM_MODEL}
+      POSTGRAPHILE_URL: ${POSTGRAPHILE_URL}
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # -----------------------------------------------------------
+  # React / Vite frontend
+  # -----------------------------------------------------------
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+      - postgraphile
+    restart: unless-stopped
+
+volumes:
+  pg_data:
