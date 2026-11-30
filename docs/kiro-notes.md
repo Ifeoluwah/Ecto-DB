@@ -33,3 +33,11 @@
 **What Kiro did:** Edited `requirements.md` (R1.1, R4.5); edited `roadmap.md` (claim 5, new wording rule, spec 03 scope, spec 06 scope, rules-for-every-spec, post-hackathon lines). Showed diff; committed as "Fix spec 01 design; add PII guard and PROV manifest to roadmap" and pushed.
 **Correction:** none
 **Kiro feature used:** spec, steering
+
+---
+
+**Date:** 2026-11-30
+**User prompt:** Execute Task 1 from spec 01 only. Stop when Task 1 is done.
+**What Kiro did:** Created `backend/db/init.sh` (idempotent role and schema setup: `lazarus_admin`, `lazarus_ingestor`, `lazarus_readonly` with passwords via psql `-v` interpolation; `resurrected` and `lazarus_audit` schemas; USAGE/CREATE grants; `ALTER ROLE` session defaults; `ALTER DEFAULT PRIVILEGES`); created `backend/db/migrations/.gitkeep`; marked Task 1 checklist items done in `tasks.md`; committed as "Spec 01 Task 1: backend/db/init.sh — roles and schemas".
+**Correction:** none
+**Kiro feature used:** spec
