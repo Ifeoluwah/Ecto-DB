@@ -12,7 +12,7 @@ Nothing in this spec loads DBF data or runs queries. It exists so that every lat
 
 | ID | Requirement |
 |----|-------------|
-| R1.1 | A role `lazarus_admin` exists. It owns the `lazarus_audit` schema, all audit tables, all trigger functions, and the PostGraphile watch fixtures. It is never used by the app at runtime; its password is only needed during `init.sh`. |
+| R1.1 | A role `lazarus_admin` exists. It owns the `lazarus_audit` schema, all audit tables, and all trigger functions. It is never used by the app at runtime; its password is only needed during `init.sh`. |
 | R1.2 | A role `lazarus_ingestor` exists. It may CREATE tables and INSERT rows in the `resurrected` schema and INSERT rows into audit tables. It may not UPDATE, DELETE, or TRUNCATE any audit table. |
 | R1.3 | A role `lazarus_readonly` exists. It has SELECT on all tables in `resurrected` and `lazarus_audit` schemas. Its session defaults are `default_transaction_read_only = on` and `statement_timeout = '5000ms'`. It has no other permissions. |
 | R1.4 | Default privileges are set so that any table `lazarus_ingestor` creates in `resurrected` is immediately SELECT-able by `lazarus_readonly`, without further GRANT: `ALTER DEFAULT PRIVILEGES FOR ROLE lazarus_ingestor IN SCHEMA resurrected GRANT SELECT ON TABLES TO lazarus_readonly`. |
@@ -59,7 +59,7 @@ Owned by `lazarus_admin`. `lazarus_ingestor` has INSERT only. No application rol
 | R4.2 | The trigger function is SECURITY DEFINER, owned by `lazarus_admin`. It acquires `pg_advisory_xact_lock(TG_RELID::bigint)` as the first action, before reading or writing any chain state, so concurrent inserts produce a linear chain in `seq` order without gaps. |
 | R4.3 | Inside the lock, `seq` is assigned as `COALESCE(MAX(seq), 0) + 1` from the same table, read with `EXECUTE format('... FROM %I.%I ...', TG_TABLE_SCHEMA, TG_TABLE_NAME)`. |
 | R4.4 | `prev_hash` is set to the `row_hash` of the row with the highest `seq` in the same table (also read via dynamic `EXECUTE`), or the string `'GENESIS'` if the table is empty. |
-| R4.5 | `row_hash` is computed as: `encode(sha256(convert_to(prev_hash \|\| (to_jsonb(NEW) - 'row_hash' - 'prev_hash')::text, 'UTF8')), 'hex')`. Both `set_hash_chain()` and `verify_chain()` set `TimeZone = 'UTC'` so `to_jsonb()` renders `created_at` identically in every session. |
+| R4.5 | `row_hash` is computed as: `encode(sha256(convert_to(prev_hash \|\| (to_jsonb(NEW) - 'row_hash' - 'prev_hash' - 'seq')::text, 'UTF8')), 'hex')`. Both `set_hash_chain()` and `verify_chain()` set `TimeZone = 'UTC'` so `to_jsonb()` renders `created_at` identically in every session. |
 | R4.6 | A BEFORE UPDATE OR DELETE (row-level) trigger and a BEFORE TRUNCATE (statement-level) trigger on each audit table always raise an exception, keeping audit rows append-only. |
 | R4.7 | TRUNCATE on audit tables is revoked from all application roles (`lazarus_ingestor`, `lazarus_readonly`). |
 | R4.8 | Function `lazarus_audit.verify_chain(table_name TEXT) RETURNS BIGINT` recomputes the chain in `seq` order and returns the first `seq` where the stored `row_hash` does not match the recomputed value, or NULL if the chain is intact. It accepts only the three audit table names (`resurrection_certificates`, `security_events`, `query_audit_log`) and raises an exception for any other input. EXECUTE is granted to `lazarus_readonly`. |
