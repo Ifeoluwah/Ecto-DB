@@ -23,7 +23,7 @@
 **Date:** 2026-11-30
 **User prompt:** Revise spec 01 to fix nine bugs (seq race, timezone hash, tamper rollback, superuser owner-connection, health probe, verify_chain allowlist, host-side test DSNs, R10.7 assertion, append-only wording).
 **What Kiro did:** Revised all three spec files: `seq` now assigned inside advisory lock; `SET TimeZone = 'UTC'` added to both trigger functions; `verify_chain` given an allowlist, EXECUTE granted to `lazarus_readonly`; `_health_probe` table added; `admin_pool` and `admin_database_url` removed (app holds no superuser credentials); PostGraphile `--owner-connection` changed to Postgres superuser; tamper test wrapped in a transaction with `ROLLBACK`; R10.7 checks inserted `id`s present; host-side `TEST_*` DSNs and port mappings added. Committed and pushed.
-**Correction:** none
+**Correction:** User's design review found the bugs: seq race (identity assigned before the advisory lock could fork the chain), time-zone-dependent hashes, tamper test permanently breaking the chain, and PostGraphile watch needing superuser. All fixed in the spec before any code was written.
 **Kiro feature used:** spec
 
 ---
