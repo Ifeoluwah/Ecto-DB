@@ -217,3 +217,88 @@ ALTER TABLE resurrected._health_probe
 EOSQL
 
 echo "init.sh: Task 2 complete — audit tables and health probe created."
+
+# ============================================================
+# Task 3 — Hash-chain trigger (R4.1–R4.5)
+# ============================================================
+#
+# set_hash_chain() runs BEFORE INSERT on every audit table.
+# It must be owned by lazarus_admin (SECURITY DEFINER) and
+# SET search_path explicitly to guard against search-path attacks.
+
+psql \
+  -v ON_ERROR_STOP=1 \
+  --username "$POSTGRES_USER" \
+  --dbname   "$POSTGRES_DB" \
+  <<'EOSQL'
+
+-- ============================================================
+-- R4.1–R4.5  set_hash_chain trigger function
+-- ============================================================
+
+CREATE OR REPLACE FUNCTION lazarus_audit.set_hash_chain()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = lazarus_audit, pg_catalog
+SET TimeZone = 'UTC'
+AS $$
+DECLARE
+  _seq  BIGINT;
+  _prev TEXT;
+BEGIN
+  -- R4.2  Acquire a per-table advisory lock before reading any chain state.
+  -- This serialises concurrent inserts so seq is always assigned in lock order.
+  PERFORM pg_advisory_xact_lock(TG_RELID::bigint);
+
+  -- R4.3  Assign seq as MAX(seq)+1; R4.4  Read prev_hash of the highest-seq row.
+  -- Both reads are inside the same EXECUTE so they see a consistent snapshot.
+  EXECUTE format(
+    'SELECT COALESCE(MAX(seq), 0) + 1,
+            (SELECT row_hash FROM %I.%I ORDER BY seq DESC LIMIT 1)
+       FROM %I.%I',
+    TG_TABLE_SCHEMA, TG_TABLE_NAME,
+    TG_TABLE_SCHEMA, TG_TABLE_NAME
+  ) INTO _seq, _prev;
+
+  NEW.seq       := _seq;
+  NEW.prev_hash := COALESCE(_prev, 'GENESIS');
+
+  -- R4.5  row_hash covers all business columns; seq, prev_hash and row_hash
+  -- are excluded from the payload so the hash is stable under re-verification.
+  -- TimeZone = 'UTC' (set above) ensures created_at renders identically here
+  -- and in verify_chain(), regardless of the caller's session timezone.
+  NEW.row_hash := encode(
+    sha256(convert_to(
+      NEW.prev_hash
+      || (to_jsonb(NEW) - 'row_hash' - 'prev_hash' - 'seq')::text,
+      'UTF8'
+    )),
+    'hex'
+  );
+
+  RETURN NEW;
+END;
+$$;
+
+-- Ownership: SECURITY DEFINER functions must be owned by the role they should
+-- run as.  ALTER FUNCTION resets ownership after CREATE OR REPLACE.
+ALTER FUNCTION lazarus_audit.set_hash_chain()
+  OWNER TO lazarus_admin;
+
+-- R4.1  Attach BEFORE INSERT trigger to each audit table.
+CREATE OR REPLACE TRIGGER trg_hash_chain_resurrection_certificates
+  BEFORE INSERT ON lazarus_audit.resurrection_certificates
+  FOR EACH ROW EXECUTE FUNCTION lazarus_audit.set_hash_chain();
+
+CREATE OR REPLACE TRIGGER trg_hash_chain_security_events
+  BEFORE INSERT ON lazarus_audit.security_events
+  FOR EACH ROW EXECUTE FUNCTION lazarus_audit.set_hash_chain();
+
+CREATE OR REPLACE TRIGGER trg_hash_chain_query_audit_log
+  BEFORE INSERT ON lazarus_audit.query_audit_log
+  FOR EACH ROW EXECUTE FUNCTION lazarus_audit.set_hash_chain();
+
+EOSQL
+
+echo "init.sh: Task 3 complete — hash-chain trigger created and attached."

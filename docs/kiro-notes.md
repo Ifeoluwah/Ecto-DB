@@ -41,3 +41,19 @@
 **What Kiro did:** Created `backend/db/init.sh`: three roles (`lazarus_admin`, `lazarus_ingestor`, `lazarus_readonly`) created idempotently; two schemas (`resurrected`, `lazarus_audit`); `lazarus_readonly` session defaults (`default_transaction_read_only = on`, `statement_timeout = '5000ms'`); `ALTER DEFAULT PRIVILEGES FOR ROLE lazarus_ingestor`. Passwords passed as psql `-v` variables, never shell-expanded. Created `backend/db/migrations/.gitkeep`; marked Task 1 done in `tasks.md`; committed.
 **Correction:** The auto-log hook didn't fire on Agent Stop during spec task execution, so the trigger was changed to PostFileSave on tasks.md.
 **Kiro feature used:** spec, hook
+
+---
+
+**Date:** 2026-11-30
+**User prompt:** Execute Task 2 (audit tables) from spec 01 only.
+**What Kiro did:** Appended Task 2 block to `backend/db/init.sh`: created `lazarus_audit.resurrection_certificates`, `security_events`, `query_audit_log` with all business columns plus common structure (`id UUID PK`, `seq BIGINT NOT NULL UNIQUE`, `prev_hash`, `row_hash`, `created_at`), owned by `lazarus_admin`; granted INSERT to `lazarus_ingestor`, SELECT to `lazarus_readonly`; revoked UPDATE/DELETE/TRUNCATE from both; created `resurrected._health_probe (id INT)` owned by `lazarus_ingestor`. Ticked Task 2 checkboxes; committed.
+**Correction:** none
+**Kiro feature used:** spec
+
+---
+
+**Date:** 2026-11-30
+**User prompt:** Append entry for Task 2 then execute Task 3 (hash-chain trigger) from spec 01. Stop when done, then append entry for Task 3.
+**What Kiro did:** Appended Task 3 block to `backend/db/init.sh`: created `lazarus_audit.set_hash_chain()` SECURITY DEFINER trigger function owned by `lazarus_admin`, with `SET TimeZone = 'UTC'` and `SET search_path`; acquires `pg_advisory_xact_lock(TG_RELID)`, assigns `seq` and `prev_hash` via dynamic `EXECUTE format`, computes `row_hash` excluding `seq`/`prev_hash`/`row_hash` from payload; attached BEFORE INSERT triggers to all three audit tables. Ticked Task 3 checkboxes; committed.
+**Correction:** none
+**Kiro feature used:** spec

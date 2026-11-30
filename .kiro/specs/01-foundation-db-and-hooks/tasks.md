@@ -37,8 +37,8 @@ Work through these in order. Do not start the next task until the current one's 
 
 **Files:** `backend/db/init.sh` (continued)
 
-- [ ] Create SECURITY DEFINER function `lazarus_audit.set_hash_chain()` owned by `lazarus_admin`, with `SET TimeZone = 'UTC'`: acquires `pg_advisory_xact_lock(TG_RELID::bigint)`; assigns `NEW.seq` as `COALESCE(MAX(seq), 0) + 1` from the table using `EXECUTE format('... FROM %I.%I ...', TG_TABLE_SCHEMA, TG_TABLE_NAME)`; sets `NEW.prev_hash` to the `row_hash` of the highest-seq row (same dynamic query) or `'GENESIS'`; sets `NEW.row_hash` per R4.5.
-- [ ] Attach BEFORE INSERT trigger using this function to each of the three audit tables.
+- [x] Create SECURITY DEFINER function `lazarus_audit.set_hash_chain()` owned by `lazarus_admin`, with `SET TimeZone = 'UTC'`: acquires `pg_advisory_xact_lock(TG_RELID::bigint)`; assigns `NEW.seq` as `COALESCE(MAX(seq), 0) + 1` from the table using `EXECUTE format('... FROM %I.%I ...', TG_TABLE_SCHEMA, TG_TABLE_NAME)`; sets `NEW.prev_hash` to the `row_hash` of the highest-seq row (same dynamic query) or `'GENESIS'`; sets `NEW.row_hash` per R4.5.
+- [x] Attach BEFORE INSERT trigger using this function to each of the three audit tables.
 
 **Acceptance:** Insert one row into each audit table as `lazarus_ingestor` without supplying `seq`, `prev_hash`, or `row_hash`; verify all three are populated, `seq` = 1, `prev_hash` = `'GENESIS'`; insert a second row and verify `seq` = 2 and `prev_hash` matches the first row's `row_hash`.
 
