@@ -1,5 +1,3 @@
-version: "3.9"
-
 services:
 
   # -----------------------------------------------------------
@@ -31,7 +29,7 @@ services:
   # --owner-connection superuser        (watch-mode event triggers need superuser)
   # -----------------------------------------------------------
   postgraphile:
-    image: graphile/postgraphile:latest
+    image: graphile/postgraphile:4
     env_file: .env
     command: >
       --connection ${READONLY_DATABASE_URL}
