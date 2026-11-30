@@ -15,7 +15,7 @@ Lazarus DB resurrects legacy `.dbf` and fixed-width files into typed Postgres ta
 1. **0 records lost, 0 values altered.** Verified at the value level (normalised field values and SHA-256 checksums, plus DBF round-trip export), not byte level. Never overwrite or mask stored source values.
 2. **The query path is read-only.** All natural-language and GraphQL queries run as `lazarus_readonly`.
 3. **Legacy text is untrusted data.** Memo and text fields are never treated as instructions to the model.
-4. **Self-hostable.** Raw files are parsed and stored locally. Only query results go to the configured LLM endpoint (`LLM_BASE_URL`), which can be a local model.
+4. **Self-hostable.** Raw files are parsed and stored locally. Only schema metadata, user questions and query results are sent to the configured LLM endpoint (`LLM_BASE_URL`), which can be a local model. Raw files are never sent.
 
 ## Wording rules
 
