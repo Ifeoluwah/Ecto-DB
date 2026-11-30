@@ -99,13 +99,13 @@ Work through these in order. Do not start the next task until the current one's 
 
 **Files:** `backend/app/config.py`, `backend/app/db/pools.py`, `backend/app/main.py`, `backend/requirements.txt`, `backend/Dockerfile`
 
-- [ ] `config.py`: pydantic-settings with fields `ingestor_database_url`, `readonly_database_url`, `llm_base_url`, `llm_model`, `postgraphile_url`. No admin or superuser credentials.
-- [ ] `pools.py`: two `asyncpg` pools (`ingestor_pool`, `readonly_pool`), opened and closed in FastAPI `lifespan`.
-- [ ] `main.py`: mount `GET /api/health`; `lifespan` wiring; placeholder imports for later-spec routers.
-- [ ] Health check runs all five checks (R6.2) concurrently via the two pools only: `pools_reachable`, `readonly_cannot_write` (INSERT into `resurrected._health_probe` via `readonly_pool`, pass on `ReadOnlySQLTransactionError` or `InsufficientPrivilegeError`), `audit_triggers_present` (query `pg_trigger` via `readonly_pool`), `chain_intact` (`verify_chain` via `readonly_pool`), `postgraphile_reachable` (HTTP via `httpx`).
-- [ ] Returns `{"status":"ok", ...}` only when all five pass.
-- [ ] `requirements.txt`: `fastapi`, `uvicorn[standard]`, `asyncpg`, `pydantic-settings`, `httpx`.
-- [ ] `Dockerfile`: Python 3.12 slim base, install requirements, run uvicorn with `--reload`.
+- [x] `config.py`: pydantic-settings with fields `ingestor_database_url`, `readonly_database_url`, `llm_base_url`, `llm_model`, `postgraphile_url`. No admin or superuser credentials.
+- [x] `pools.py`: two `asyncpg` pools (`ingestor_pool`, `readonly_pool`), opened and closed in FastAPI `lifespan`.
+- [x] `main.py`: mount `GET /api/health`; `lifespan` wiring; placeholder imports for later-spec routers.
+- [x] Health check runs all five checks (R6.2) concurrently via the two pools only: `pools_reachable`, `readonly_cannot_write` (INSERT into `resurrected._health_probe` via `readonly_pool`, pass on `ReadOnlySQLTransactionError` or `InsufficientPrivilegeError`), `audit_triggers_present` (query `pg_trigger` via `readonly_pool`), `chain_intact` (`verify_chain` via `readonly_pool`), `postgraphile_reachable` (HTTP via `httpx`).
+- [x] Returns `{"status":"ok", ...}` only when all five pass.
+- [x] `requirements.txt`: `fastapi`, `uvicorn[standard]`, `asyncpg`, `pydantic-settings`, `httpx`.
+- [x] `Dockerfile`: Python 3.12 slim base, install requirements, run uvicorn with `--reload`.
 
 **Acceptance:** `GET /api/health` through Docker Compose returns HTTP 200 and `"status": "ok"` with all five boolean fields true.
 
@@ -115,10 +115,10 @@ Work through these in order. Do not start the next task until the current one's 
 
 **Files:** `frontend/src/App.tsx`, `frontend/src/main.tsx`, `frontend/vite.config.ts`, `frontend/tailwind.config.js`, `frontend/package.json`, `frontend/Dockerfile`
 
-- [ ] Vite + React + TypeScript + Tailwind project.
-- [ ] `vite.config.ts` proxies `/api` → FastAPI and `/graphql` → PostGraphile.
-- [ ] Home page renders the project name without errors.
-- [ ] `Dockerfile`: Node 20 slim, `npm install`, `npm run dev -- --host`.
+- [x] Vite + React + TypeScript + Tailwind project.
+- [x] `vite.config.ts` proxies `/api` → FastAPI and `/graphql` → PostGraphile.
+- [x] Home page renders the project name without errors.
+- [x] `Dockerfile`: Node 20 slim, `npm install`, `npm run dev -- --host`.
 
 **Acceptance:** `npm run build` exits 0; dev server renders home page; browser console has no errors; `/api/health` and `/graphql` are reachable through the proxy.
 
