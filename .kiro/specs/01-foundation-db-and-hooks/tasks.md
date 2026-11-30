@@ -88,8 +88,8 @@ Work through these in order. Do not start the next task until the current one's 
 
 **Files:** `docker-compose.yml` (update)
 
-- [ ] Configure PostGraphile v4 with flags: `--connection $READONLY_DATABASE_URL`, `--owner-connection $SUPERUSER_DATABASE_URL`, `--schema resurrected`, `--watch`, `--disable-default-mutations`, `--retry-on-init-fail`, `--port 5000`.
-- [ ] Add `SUPERUSER_DATABASE_URL` to `.env.example` (internal URL used by PostGraphile inside compose).
+- [x] Configure PostGraphile v4 with flags: `--connection $READONLY_DATABASE_URL`, `--owner-connection $SUPERUSER_DATABASE_URL`, `--schema resurrected`, `--watch`, `--disable-default-mutations`, `--retry-on-init-fail`, `--port 5000`.
+- [x] Add `SUPERUSER_DATABASE_URL` to `.env.example` (internal URL used by PostGraphile inside compose).
 
 **Acceptance:** `curl -s -X POST http://localhost:5000/graphql -H 'Content-Type: application/json' -d '{"query":"{__typename}"}' | jq .` returns `{"data":{"__typename":"Query"}}` with no `errors` key; introspection shows zero mutation fields.
 
