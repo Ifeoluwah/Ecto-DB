@@ -8,12 +8,12 @@ Work through these in order. Do not start the next task until the current one's 
 
 **Files:** `backend/db/init.sh`
 
-- [ ] Create roles `lazarus_admin`, `lazarus_ingestor`, `lazarus_readonly` (passwords from env, idempotent).
-- [ ] Create schema `resurrected` (owned by superuser); grant `lazarus_ingestor` USAGE and CREATE.
-- [ ] Create schema `lazarus_audit` owned by `lazarus_admin`; grant `lazarus_ingestor` USAGE.
-- [ ] Set default privileges: `ALTER DEFAULT PRIVILEGES FOR ROLE lazarus_ingestor IN SCHEMA resurrected GRANT SELECT ON TABLES TO lazarus_readonly`.
-- [ ] `ALTER ROLE lazarus_readonly SET default_transaction_read_only = on; ALTER ROLE lazarus_readonly SET statement_timeout = '5000ms'`.
-- [ ] Grant `lazarus_readonly` USAGE on both schemas.
+- [x] Create roles `lazarus_admin`, `lazarus_ingestor`, `lazarus_readonly` (passwords from env, idempotent).
+- [x] Create schema `resurrected` (owned by superuser); grant `lazarus_ingestor` USAGE and CREATE.
+- [x] Create schema `lazarus_audit` owned by `lazarus_admin`; grant `lazarus_ingestor` USAGE.
+- [x] Set default privileges: `ALTER DEFAULT PRIVILEGES FOR ROLE lazarus_ingestor IN SCHEMA resurrected GRANT SELECT ON TABLES TO lazarus_readonly`.
+- [x] `ALTER ROLE lazarus_readonly SET default_transaction_read_only = on; ALTER ROLE lazarus_readonly SET statement_timeout = '5000ms'`.
+- [x] Grant `lazarus_readonly` USAGE on both schemas.
 
 **Acceptance:** `\du` lists all three roles; `\dn+` shows correct ownership; a `lazarus_readonly` session shows `SHOW default_transaction_read_only` = `on` and `SHOW statement_timeout` = `5000ms`.
 
