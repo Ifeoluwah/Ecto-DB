@@ -65,3 +65,27 @@
 **What Kiro did:** Added `IF current_setting('transaction_isolation') <> 'read committed' THEN RAISE EXCEPTION` as first statement in `set_hash_chain()`. Appended Task 4 to `init.sh`: `lazarus_audit.deny_mutation()` SECURITY DEFINER function (raises `restrict_violation`), BEFORE UPDATE OR DELETE (row) and BEFORE TRUNCATE (statement) triggers on all three audit tables, TRUNCATE revoked from `lazarus_ingestor` and `lazarus_readonly`. Appended Task 5: `lazarus_audit.verify_chain(table_name TEXT) RETURNS BIGINT` with allowlist guard, `SET TimeZone = 'UTC'`, seq excluded from payload, EXECUTE granted to `lazarus_readonly`. Ticked Tasks 4 and 5 checkboxes; committed.
 **Correction:** Isolation-level guard added to `set_hash_chain()` at user's direction: READ COMMITTED is required for the advisory-lock snapshot to stay consistent under concurrent load; REPEATABLE READ or SERIALIZABLE would diverge.
 **Kiro feature used:** spec
+
+---
+
+**Date:** 2026-11-30
+**User prompt:** Fix docker-compose.yml (PostGraphile v4 image, remove version key, LLM_BASE_URL); verify Tasks 6 and 7; then continue Tasks 8–11.
+**What Kiro did:** Changed PostGraphile image from `latest` to `graphile/postgraphile:4`; removed obsolete `version:` key; set `LLM_BASE_URL=http://host.docker.internal:11434/v1` in both `.env.example` and `.env`.
+**Correction:** Task 7 was ticked without verification — Docker daemon was not running. `latest` resolved to PostGraphile v5 which has a different CLI. Pinned to `:4`; re-ran stack; verified `__typename` returns `Query` and `mutationType` is `null`.
+**Kiro feature used:** spec
+
+---
+
+**Date:** 2026-11-30
+**User prompt:** Tasks 6 and 7 acceptance checks after Docker fix.
+**What Kiro did:** `docker compose up -d postgres postgraphile`; confirmed `init.sh` Tasks 1–5 all printed completion messages in Postgres logs with no errors; `POST /graphql {"query":"{__typename}"}` returned `{"data":{"__typename":"Query"}}`; introspection confirmed `mutationType: null`. Both acceptance checks pass.
+**Correction:** none
+**Kiro feature used:** spec
+
+---
+
+**Date:** 2026-11-30
+**User prompt:** Execute Tasks 8–11.
+**What Kiro did:** Task 8 — created `backend/app/config.py` (pydantic-settings, two DSNs, no admin creds), `backend/app/db/pools.py` (two asyncpg pools in lifespan), `backend/app/main.py` (`GET /api/health` with five concurrent checks via readonly/ingestor pools), `backend/requirements.txt`, `backend/Dockerfile` (Python 3.12 slim, uvicorn); `GET /api/health` returned `"status":"ok"` with all booleans true. Task 9 — created Vite+React+TypeScript+Tailwind frontend with `/api` and `/graphql` proxies; `npm run build` passed. Task 10 — created `parsers-verifier-tests` (PostFileSave command hook) and `tasks-coverage-check` (PostFileSave agent hook) via createHook. Task 11 — created `conftest.py` and `test_foundation.py` (20 tests covering R10.1–R10.11); first run had 9 failures: `asyncpg.RaiseException` doesn't exist (correct name is `asyncpg.exceptions.RaiseError`), `RETURNING` requires SELECT privilege ingestor doesn't have (fixed by passing UUID client-side), R10.3 raises `ReadOnlySQLTransactionError` not `InsufficientPrivilegeError` (accepted both). Fixed and re-ran: **20/20 passed**.
+**Correction:** Three test bugs found on first run — wrong asyncpg exception name, RETURNING privilege assumption, and mismatched exception type for readonly role. All fixed before commit; no requirements changed.
+**Kiro feature used:** spec
