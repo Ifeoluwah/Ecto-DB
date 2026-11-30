@@ -53,7 +53,15 @@
 ---
 
 **Date:** 2026-11-30
-**User prompt:** Append entry for Task 2 then execute Task 3 (hash-chain trigger) from spec 01. Stop when done, then append entry for Task 3.
+**User prompt:** Execute Task 3 (hash-chain trigger). Append entry for Task 2 then Task 3.
 **What Kiro did:** Appended Task 3 block to `backend/db/init.sh`: created `lazarus_audit.set_hash_chain()` SECURITY DEFINER trigger function owned by `lazarus_admin`, with `SET TimeZone = 'UTC'` and `SET search_path`; acquires `pg_advisory_xact_lock(TG_RELID)`, assigns `seq` and `prev_hash` via dynamic `EXECUTE format`, computes `row_hash` excluding `seq`/`prev_hash`/`row_hash` from payload; attached BEFORE INSERT triggers to all three audit tables. Ticked Task 3 checkboxes; committed.
 **Correction:** none
+**Kiro feature used:** spec
+
+---
+
+**Date:** 2026-11-30
+**User prompt:** Add isolation-level guard to set_hash_chain(); execute Tasks 4 and 5; append one entry per task.
+**What Kiro did:** Added `IF current_setting('transaction_isolation') <> 'read committed' THEN RAISE EXCEPTION` as first statement in `set_hash_chain()`. Appended Task 4 to `init.sh`: `lazarus_audit.deny_mutation()` SECURITY DEFINER function (raises `restrict_violation`), BEFORE UPDATE OR DELETE (row) and BEFORE TRUNCATE (statement) triggers on all three audit tables, TRUNCATE revoked from `lazarus_ingestor` and `lazarus_readonly`. Appended Task 5: `lazarus_audit.verify_chain(table_name TEXT) RETURNS BIGINT` with allowlist guard, `SET TimeZone = 'UTC'`, seq excluded from payload, EXECUTE granted to `lazarus_readonly`. Ticked Tasks 4 and 5 checkboxes; committed.
+**Correction:** Isolation-level guard added to `set_hash_chain()` at user's direction: READ COMMITTED is required for the advisory-lock snapshot to stay consistent under concurrent load; REPEATABLE READ or SERIALIZABLE would diverge.
 **Kiro feature used:** spec
