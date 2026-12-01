@@ -89,3 +89,13 @@
 **What Kiro did:** Task 8 — created `backend/app/config.py` (pydantic-settings, two DSNs, no admin creds), `backend/app/db/pools.py` (two asyncpg pools in lifespan), `backend/app/main.py` (`GET /api/health` with five concurrent checks via readonly/ingestor pools), `backend/requirements.txt`, `backend/Dockerfile` (Python 3.12 slim, uvicorn); `GET /api/health` returned `"status":"ok"` with all booleans true. Task 9 — created Vite+React+TypeScript+Tailwind frontend with `/api` and `/graphql` proxies; `npm run build` passed. Task 10 — created `parsers-verifier-tests` (PostFileSave command hook) and `tasks-coverage-check` (PostFileSave agent hook) via createHook. Task 11 — created `conftest.py` and `test_foundation.py` (20 tests covering R10.1–R10.11); first run had 9 failures: `asyncpg.RaiseException` doesn't exist (correct name is `asyncpg.exceptions.RaiseError`), `RETURNING` requires SELECT privilege ingestor doesn't have (fixed by passing UUID client-side), R10.3 raises `ReadOnlySQLTransactionError` not `InsufficientPrivilegeError` (accepted both). Fixed and re-ran: **20/20 passed**.
 **Correction:** Three test bugs found on first run — wrong asyncpg exception name, RETURNING privilege assumption, and mismatched exception type for readonly role. All fixed before commit; no requirements changed.
 **Kiro feature used:** spec
+
+## Spec 02: dbf-parser-and-verifier
+
+---
+
+**Date:** 2026-11-30
+**User prompt:** Review Kiro's first draft of spec 02 requirements against the real Census TIGER county file before any design or code.
+**What changed:** requirements.md edited by hand (no Kiro run; monthly Kiro limit reached). design.md and tasks.md were generated from the old draft and must be regenerated.
+**Correction:** Inspecting `tl_2019_us_county.dbf` showed language-driver byte 0x00 but UTF-8 content (68 non-ASCII bytes, e.g. Mayagüez, Doña Ana). The draft would have assumed cp1252, stored "MayagÃ¼ez", and still passed every check, because the corruption is consistent both ways. Added UTF-8 detection ("Detected" source) and a test asserting exact names. Also fixed: lazarus_meta schema must be created in init.sh (ingestor cannot create schemas); dbfread parity must compare raw bytes incl. deleted records; certificate property-test count read from a recorded run instead of hard-coded 0; 0x1A EOF and header/size validation; identifier quoting; single-transaction COPY load.
+**Kiro feature used:** spec (manual revision)
