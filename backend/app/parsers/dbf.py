@@ -1,0 +1,299 @@
+"""
+backend/app/parsers/dbf.py
+
+Own binary DBF parser — byte-offset aware.
+Supports dBASE III (0x03) and FoxPro (0x83, 0xF5); other version bytes accepted
+with a warning.
+
+dbfread is never imported here — it is a test oracle only.
+"""
+from __future__ import annotations
+
+import struct
+from dataclasses import dataclass, field
+from typing import Any
+
+# ---------------------------------------------------------------------------
+# Language-driver byte → codec
+# ---------------------------------------------------------------------------
+LANGUAGE_DRIVER_MAP: dict[int, str] = {
+    0x01: "cp437",
+    0x02: "cp850",
+    0x03: "cp1252",
+    0x57: "cp1252",
+    0x64: "cp852",
+    0x65: "cp866",
+    0xC8: "cp1250",
+}
+
+# Reverse map for the exporter (0x57 wins for cp1252 — iterate in forward order,
+# last write wins; since 0x57 > 0x03 and iterating dict in insertion order,
+# reverse() makes 0x57 the first cp1252 key encountered → it stays).
+ENCODING_TO_LANG_DRIVER: dict[str, int] = {}
+for _byte, _enc in LANGUAGE_DRIVER_MAP.items():
+    ENCODING_TO_LANG_DRIVER[_enc] = _byte  # 0x57 written last → wins for cp1252
+
+
+# ---------------------------------------------------------------------------
+# Data structures
+# ---------------------------------------------------------------------------
+
+@dataclass
+class ByteSpan:
+    offset: int
+    length: int
+    name: str
+    value_repr: str
+
+
+@dataclass
+class FieldDescriptor:
+    name: str           # original, up to 10 chars
+    type: str           # C N F D L
+    length: int
+    decimal_count: int
+    field_offset: int   # byte offset of this descriptor's first byte in the file
+
+
+@dataclass
+class ParseResult:
+    header: dict[str, Any]
+    fields: list[FieldDescriptor]
+    records: list[dict]      # {field_name: decoded_string, '_deleted': bool}
+    byte_map: list[ByteSpan]
+    encoding: str
+    encoding_source: str     # 'Header-Extracted' | 'Detected' | 'Assumed' | 'User-Specified'
+    deleted_count: int
+    warnings: list[str] = field(default_factory=list)
+
+
+# ---------------------------------------------------------------------------
+# Exceptions
+# ---------------------------------------------------------------------------
+
+class MemoFieldError(ValueError):
+    """Raised when a DBF file contains unsupported memo (M) fields."""
+
+
+class ParseError(ValueError):
+    """Raised for fatal parse problems (file too short, undecodable bytes, etc.)."""
+
+
+# ---------------------------------------------------------------------------
+# Main parser
+# ---------------------------------------------------------------------------
+
+def parse_dbf(data: bytes, encoding_override: str | None = None) -> ParseResult:
+    """
+    Parse raw DBF bytes and return a structured ParseResult.
+
+    Parameters
+    ----------
+    data:
+        Raw bytes of the .dbf file.
+    encoding_override:
+        If supplied, used as the character encoding regardless of the
+        language-driver byte (encoding_source = 'User-Specified').
+    """
+    warnings: list[str] = []
+
+    # --- Step 1: minimum header size ---
+    if len(data) < 32:
+        raise ParseError("file too short: need at least 32 bytes for the header")
+
+    # --- Step 2: unpack header scalars ---
+    # Offsets per dBASE III spec:
+    #   0  version (1 byte)
+    #   1  last-update YY (1 byte, years since 1900)
+    #   2  last-update MM (1 byte)
+    #   3  last-update DD (1 byte)
+    #   4  record count (uint32 LE)
+    #   8  header length (uint16 LE)
+    #  10  record length (uint16 LE)
+    #  29  language-driver byte (1 byte)
+    (
+        version,
+        lu_yy, lu_mm, lu_dd,
+        record_count,
+        header_length,
+        record_length,
+    ) = struct.unpack_from("<BBBBIHH", data, 0)
+    lang_driver_byte: int = data[29]
+
+    if version not in (0x03, 0x83, 0xF5):
+        warnings.append(
+            f"unrecognised version byte 0x{version:02X}; proceeding anyway"
+        )
+
+    # --- Step 3: byte map for header scalars ---
+    byte_map: list[ByteSpan] = [
+        ByteSpan(0,  1, "version",             f"0x{version:02X}"),
+        ByteSpan(1,  1, "last_update_yy",      str(lu_yy)),
+        ByteSpan(2,  1, "last_update_mm",      str(lu_mm)),
+        ByteSpan(3,  1, "last_update_dd",      str(lu_dd)),
+        ByteSpan(4,  4, "record_count",        str(record_count)),
+        ByteSpan(8,  2, "header_length",       str(header_length)),
+        ByteSpan(10, 2, "record_length",       str(record_length)),
+        ByteSpan(29, 1, "language_driver_byte", f"0x{lang_driver_byte:02X}"),
+    ]
+
+    # --- Step 4 & 5: read field descriptors ---
+    if header_length < 33:
+        raise ParseError(
+            f"header_length {header_length} is too small to contain any field descriptors"
+        )
+
+    fields: list[FieldDescriptor] = []
+    offset = 32
+    while offset < header_length - 1:
+        if len(data) <= offset:
+            raise ParseError("file truncated inside field descriptors")
+        if data[offset] == 0x0D:
+            break  # header terminator
+        if offset + 32 > len(data):
+            raise ParseError("file truncated inside a field descriptor block")
+
+        raw_name = data[offset: offset + 11]
+        # Field name is null-terminated within 11 bytes
+        name_end = raw_name.find(b"\x00")
+        if name_end == -1:
+            field_name = raw_name.decode("ascii", errors="replace").strip()
+        else:
+            field_name = raw_name[:name_end].decode("ascii", errors="replace").strip()
+
+        field_type = chr(data[offset + 11])
+        field_length = data[offset + 16]
+        field_decimal_count = data[offset + 17]
+
+        if field_type == "M":
+            raise MemoFieldError("memo fields not supported yet")
+
+        # Byte map entries for this descriptor
+        byte_map.extend([
+            ByteSpan(offset,      11, f"field_{field_name}_name",          field_name),
+            ByteSpan(offset + 11,  1, f"field_{field_name}_type",          field_type),
+            ByteSpan(offset + 16,  1, f"field_{field_name}_length",        str(field_length)),
+            ByteSpan(offset + 17,  1, f"field_{field_name}_decimal_count", str(field_decimal_count)),
+        ])
+
+        fields.append(FieldDescriptor(
+            name=field_name,
+            type=field_type,
+            length=field_length,
+            decimal_count=field_decimal_count,
+            field_offset=offset,
+        ))
+
+        offset += 32
+
+    # Terminator byte map entry
+    terminator_offset = header_length - 1
+    byte_map.append(ByteSpan(terminator_offset, 1, "header_terminator", "0x0D"))
+
+    # First record offset
+    byte_map.append(ByteSpan(header_length, 0, "first_record_offset", str(header_length)))
+
+    # --- Step 9: size validation ---
+    expected_size = header_length + record_count * record_length
+    if len(data) < expected_size:
+        raise ParseError(
+            f"file too short: expected at least {expected_size} bytes "
+            f"(header_length={header_length} + record_count={record_count} × "
+            f"record_length={record_length}), got {len(data)}"
+        )
+
+    # Allow one optional 0x1A EOF marker; anything beyond that → warning
+    extra_bytes = len(data) - expected_size
+    if extra_bytes > 1:
+        warnings.append(
+            f"file has {extra_bytes} extra trailing bytes; they are ignored"
+        )
+    # extra_bytes == 1: single optional 0x1A — no warning
+
+    # --- Step 10: encoding resolution ---
+    if encoding_override is not None:
+        encoding = encoding_override
+        encoding_source = "User-Specified"
+    elif lang_driver_byte in LANGUAGE_DRIVER_MAP:
+        encoding = LANGUAGE_DRIVER_MAP[lang_driver_byte]
+        encoding_source = "Header-Extracted"
+    else:
+        # Try strict UTF-8 decoding of the record area
+        record_area = data[header_length: header_length + record_count * record_length]
+        try:
+            record_area.decode("utf-8", errors="strict")
+            has_high_bytes = any(b > 0x7F for b in record_area)
+            if has_high_bytes:
+                encoding = "utf-8"
+                encoding_source = "Detected"
+            else:
+                encoding = "cp1252"
+                encoding_source = "Assumed"
+        except UnicodeDecodeError:
+            encoding = "cp1252"
+            encoding_source = "Assumed"
+
+    # --- Step 11: iterate records ---
+    records: list[dict] = []
+    deleted_count = 0
+
+    rec_start = header_length
+    for rec_num in range(1, record_count + 1):
+        rec_data = data[rec_start: rec_start + record_length]
+        flag = rec_data[0:1]
+        deleted = flag == b"*"
+        if deleted:
+            deleted_count += 1
+
+        row: dict = {}
+        field_byte_offset = 1  # first byte after the deletion flag
+        for fd in fields:
+            raw_field = rec_data[field_byte_offset: field_byte_offset + fd.length]
+            try:
+                decoded = raw_field.decode(encoding, errors="strict")
+            except UnicodeDecodeError as exc:
+                # Find the offending byte
+                bad_byte = raw_field[exc.start] if exc.start < len(raw_field) else 0
+                raise ParseError(
+                    f"record {rec_num}, field '{fd.name}': cannot decode byte "
+                    f"0x{bad_byte:02X} as {encoding}; use the encoding override "
+                    f"parameter to specify the correct encoding"
+                ) from None
+
+            # C fields: strip trailing spaces and trailing NULs
+            if fd.type == "C":
+                decoded = decoded.rstrip(" \x00")
+                # Check for embedded NUL (NUL not at the trailing end)
+                if "\x00" in decoded:
+                    raise ParseError(
+                        f"record {rec_num}, field '{fd.name}': embedded NUL byte in C field"
+                    )
+
+            row[fd.name] = decoded
+            field_byte_offset += fd.length
+
+        row["_deleted"] = deleted
+        records.append(row)
+        rec_start += record_length
+
+    header: dict[str, Any] = {
+        "version": version,
+        "last_update_yy": lu_yy,
+        "last_update_mm": lu_mm,
+        "last_update_dd": lu_dd,
+        "record_count": record_count,
+        "header_length": header_length,
+        "record_length": record_length,
+        "language_driver_byte": lang_driver_byte,
+    }
+
+    return ParseResult(
+        header=header,
+        fields=fields,
+        records=records,
+        byte_map=byte_map,
+        encoding=encoding,
+        encoding_source=encoding_source,
+        deleted_count=deleted_count,
+        warnings=warnings,
+    )

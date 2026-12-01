@@ -468,3 +468,17 @@ GRANT EXECUTE ON FUNCTION lazarus_audit.verify_chain(TEXT)
 EOSQL
 
 echo "init.sh: Task 5 complete — verify_chain created, EXECUTE granted to lazarus_readonly."
+
+# ============================================================
+# Spec 02 addition — lazarus_meta schema
+# (lazarus_ingestor cannot create schemas; superuser does it here)
+# ============================================================
+psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<'EOSQL'
+
+CREATE SCHEMA IF NOT EXISTS lazarus_meta AUTHORIZATION lazarus_ingestor;
+GRANT USAGE ON SCHEMA lazarus_meta TO lazarus_readonly;
+ALTER DEFAULT PRIVILEGES FOR ROLE lazarus_ingestor IN SCHEMA lazarus_meta
+  GRANT SELECT ON TABLES TO lazarus_readonly;
+
+EOSQL
+echo "init.sh: lazarus_meta schema created."

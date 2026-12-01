@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 import asyncpg
@@ -12,23 +14,56 @@ from fastapi.responses import JSONResponse
 from .config import settings
 from .db.pools import close_pools, ingestor_pool, open_pools, readonly_pool
 
+logger = logging.getLogger(__name__)
+
 # ---------------------------------------------------------------------------
-# Lifespan: open / close connection pools
+# Migration: 001-lazarus-meta.sql
+# ---------------------------------------------------------------------------
+
+MIGRATION_PATH = Path(__file__).parent.parent / "db" / "migrations" / "001-lazarus-meta.sql"
+
+
+async def _apply_migration() -> None:
+    """Apply 001-lazarus-meta.sql via ingestor_pool if the table doesn't yet exist."""
+    from .db.pools import ingestor_pool as ip
+    try:
+        # Check whether the table already exists
+        async with ip.acquire() as conn:
+            exists = await conn.fetchval(
+                """
+                SELECT 1 FROM information_schema.tables
+                 WHERE table_schema = 'lazarus_meta'
+                   AND table_name   = 'resurrections'
+                """
+            )
+        if not exists:
+            sql = MIGRATION_PATH.read_text(encoding="utf-8")
+            async with ip.acquire() as conn:
+                await conn.execute(sql)
+            logger.info("Migration 001-lazarus-meta.sql applied.")
+        else:
+            logger.info("Migration 001-lazarus-meta.sql already applied; skipping.")
+    except Exception:
+        logger.exception("Failed to apply migration 001-lazarus-meta.sql — continuing.")
+
+
+# ---------------------------------------------------------------------------
+# Lifespan: open / close connection pools, apply migrations
 # ---------------------------------------------------------------------------
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await open_pools(settings.ingestor_database_url, settings.readonly_database_url)
+    await _apply_migration()
     yield
     await close_pools()
 
 
 app = FastAPI(title="Lazarus DB", lifespan=lifespan)
 
-# Placeholder imports for later-spec routers (no routes yet)
-# from .parsers import router as parsers_router   # spec 02
-# from .seance  import router as seance_router    # spec 03
-# from .mcp_server import router as mcp_router   # spec 04
+# Spec 02 router
+from .parsers.router import router as parsers_router  # noqa: E402
+app.include_router(parsers_router)
 
 
 # ---------------------------------------------------------------------------
