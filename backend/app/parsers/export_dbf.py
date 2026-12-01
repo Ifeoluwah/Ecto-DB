@@ -1,0 +1,145 @@
+"""
+backend/app/parsers/export_dbf.py
+
+Round-trip DBF exporter.  Converts a list of FieldDescriptors and normalised
+records back to a valid DBF byte string with the same field definitions and
+encoding as the original file.
+"""
+from __future__ import annotations
+
+import datetime
+import decimal
+import struct
+from typing import Any
+
+from .dbf import ENCODING_TO_LANG_DRIVER, FieldDescriptor, ParseError
+
+
+def export_dbf(
+    fields: list[FieldDescriptor],
+    records: list[dict],
+    encoding: str,
+    lang_driver_byte: int,
+) -> bytes:
+    """
+    Export normalised records to a DBF byte string.
+
+    Parameters
+    ----------
+    fields:
+        Original FieldDescriptor list (preserves names, types, lengths).
+    records:
+        Normalised record dicts keyed by lowercased column name, plus
+        '_lazarus_deleted' for the deletion flag.
+    encoding:
+        Character encoding to use for C fields (e.g. 'cp1252', 'utf-8').
+    lang_driver_byte:
+        Language-driver byte to write in the header.
+    """
+    n = len(fields)
+    record_count = len(records)
+    header_length = 32 + 32 * n + 1          # 32-byte fixed header + n×32 descriptors + 0x0D
+    record_length = 1 + sum(f.length for f in fields)  # deletion flag + data
+
+    today = datetime.date.today()
+    yy = today.year - 1900
+    mm = today.month
+    dd = today.day
+
+    # --- 32-byte file header ---
+    header = struct.pack(
+        "<BBBBIHH",
+        0x03,          # version: dBASE III
+        yy, mm, dd,
+        record_count,
+        header_length,
+        record_length,
+    )
+    # Pad to 32 bytes; byte 29 is lang_driver_byte
+    header_bytes = bytearray(32)
+    header_bytes[0:12] = header[:12]
+    # bytes 12-28 reserved
+    header_bytes[29] = lang_driver_byte
+    # bytes 30-31 reserved
+
+    # --- Field descriptors (32 bytes each) ---
+    descriptor_bytes = bytearray()
+    for fd in fields:
+        desc = bytearray(32)
+        # Field name: null-padded to 11 bytes
+        name_enc = fd.name.encode("ascii", errors="replace")[:11]
+        desc[0:len(name_enc)] = name_enc
+        desc[11] = ord(fd.type)
+        desc[16] = fd.length
+        desc[17] = fd.decimal_count
+        descriptor_bytes.extend(desc)
+
+    # Header terminator
+    terminator = bytes([0x0D])
+
+    # --- Records ---
+    record_bytes = bytearray()
+    for rec in records:
+        # Deletion flag
+        deleted = rec.get("_lazarus_deleted", False)
+        flag = b"*" if deleted else b" "
+        record_bytes.extend(flag)
+
+        for fd in fields:
+            col = fd.name.lower()
+            value = rec.get(col)
+            field_bytes = _encode_field(fd, value, encoding)
+            record_bytes.extend(field_bytes)
+
+    return bytes(header_bytes) + bytes(descriptor_bytes) + terminator + bytes(record_bytes)
+
+
+def _encode_field(fd: FieldDescriptor, value: Any, encoding: str) -> bytes:
+    """Encode a single field value to exactly fd.length bytes."""
+    ftype = fd.type
+    flen = fd.length
+
+    if ftype == "C":
+        if value is None:
+            return b" " * flen
+        try:
+            encoded = value.encode(encoding, errors="strict")
+        except UnicodeEncodeError as exc:
+            raise ParseError(
+                f"field '{fd.name}': cannot encode value as {encoding}: {exc}"
+            ) from None
+        # Right-pad with spaces, truncate at flen
+        return (encoded + b" " * flen)[:flen]
+
+    elif ftype in ("N", "F"):
+        if value is None:
+            return b" " * flen
+        # Format as right-justified string of length flen
+        if fd.decimal_count > 0:
+            fmt = f"{flen}.{fd.decimal_count}f"
+            s = format(float(value), fmt)
+        else:
+            s = str(int(value)) if isinstance(value, (int, decimal.Decimal)) else str(value)
+        # Right-justify and truncate
+        s = s.rjust(flen)[-flen:]
+        return s.encode("ascii")
+
+    elif ftype == "D":
+        if value is None:
+            return b" " * 8
+        if isinstance(value, (datetime.date, datetime.datetime)):
+            return value.strftime("%Y%m%d").encode("ascii")
+        # Fallback: treat as string
+        return str(value).encode("ascii")[:8]
+
+    elif ftype == "L":
+        if value is True:
+            return b"T"
+        elif value is False:
+            return b"F"
+        else:
+            return b"?"
+
+    else:
+        # Unknown type — pad/truncate as spaces
+        return b" " * flen

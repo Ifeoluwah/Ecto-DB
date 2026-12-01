@@ -172,7 +172,14 @@ ALTER TABLE lazarus_audit.query_audit_log
   OWNER TO lazarus_admin;
 
 -- Grants: INSERT for lazarus_ingestor, SELECT for lazarus_readonly.
+-- lazarus_ingestor also needs SELECT for RETURNING id clauses.
 GRANT INSERT ON
+  lazarus_audit.resurrection_certificates,
+  lazarus_audit.security_events,
+  lazarus_audit.query_audit_log
+  TO lazarus_ingestor;
+
+GRANT SELECT ON
   lazarus_audit.resurrection_certificates,
   lazarus_audit.security_events,
   lazarus_audit.query_audit_log

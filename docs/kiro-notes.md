@@ -99,3 +99,13 @@
 **What changed:** requirements.md edited by hand (no Kiro run; monthly Kiro limit reached). design.md and tasks.md were generated from the old draft and must be regenerated.
 **Correction:** Inspecting `tl_2019_us_county.dbf` showed language-driver byte 0x00 but UTF-8 content (68 non-ASCII bytes, e.g. Mayagüez, Doña Ana). The draft would have assumed cp1252, stored "MayagÃ¼ez", and still passed every check, because the corruption is consistent both ways. Added UTF-8 detection ("Detected" source) and a test asserting exact names. Also fixed: lazarus_meta schema must be created in init.sh (ingestor cannot create schemas); dbfread parity must compare raw bytes incl. deleted records; certificate property-test count read from a recorded run instead of hard-coded 0; 0x1A EOF and header/size validation; identifier quoting; single-transaction COPY load.
 **Kiro feature used:** spec (manual revision)
+
+## Spec 02: dbf-parser-and-verifier
+
+---
+
+**Date:** 2026-12-01
+**User prompt:** Execute all tasks in `.kiro/specs/02-dbf-parser-and-verifier/tasks.md` in order.
+**What Kiro did:** Tasks 1–9 complete. Created `backend/app/parsers/dbf.py` (binary parser, byte map, encoding detection), `normalise.py` (typed normaliser, two-pass fallback), `export_dbf.py` (round-trip exporter), `loader.py` (single-transaction COPY load), `backend/app/verifier/verify.py` (3-check verifier, certificate write), `backend/app/parsers/router.py` (REST API); updated `main.py` to apply migration and register router. Added `001-lazarus-meta.sql`, updated `init.sh` (lazarus_meta schema + SELECT grant for RETURNING), updated `Dockerfile`. Created all test files: `tests/helpers/dbf_writer.py`, `tests/parsers/test_parser.py`, `test_normalise.py`, `test_export.py`, `tests/verifier/test_verifier.py`; `conftest.py` updated with pbt_summary writer. Generated `injection_fixture.dbf` via `make_fixtures.py`. Full-profile Hypothesis run: 1500 examples across 3 properties. All 56 tests pass (20 spec 01 + 36 spec 02). TIGER county: 3233 rows, encoding=utf-8, encoding_source=Detected, round_trip_verified=True. verify_chain NULL for all three audit tables.
+**Correction:** RETURNING id on resurrection_certificates required SELECT privilege for lazarus_ingestor (not just INSERT); init.sh updated. python-multipart missing from requirements.txt; added. Fixture path in verifier tests had one too many `..` levels; fixed.
+**Kiro feature used:** spec, property-based testing
