@@ -19,10 +19,11 @@ backend/
     init.sh            # ADDITIVE: lazarus_meta schema block appended
     migrations/
       001-lazarus-meta.sql   # tables only (schema already exists)
-  Dockerfile           # adds COPY db/ db/
+  Dockerfile           # adds COPY db/ db/ and COPY .verification/ .verification/
   requirements.txt
   requirements-dev.txt
   .verification/
+    .gitkeep           # keeps directory in git before pbt_summary.json is committed
     pbt_summary.json   # written by Hypothesis session, committed after full run
 backend/tests/
   helpers/
@@ -103,6 +104,7 @@ class ParseResult:
     encoding: str
     encoding_source: str  # 'Header-Extracted' | 'Detected' | 'Assumed' | 'User-Specified'
     deleted_count: int
+    warnings: list[str]  # non-fatal issues (e.g. extra trailing bytes)
 
 class MemoFieldError(ValueError):
     pass
@@ -137,14 +139,15 @@ ENCODING_TO_LANG_DRIVER = {v: k for k, v in reversed(list(LANGUAGE_DRIVER_MAP.it
 6. Add byte map entries for each descriptor's `field_name`, `field_type`, `field_length`, `field_decimal_count` sub-fields.
 7. Add byte map entry for the terminator byte at `header_length - 1`.
 8. Add byte map entry `first_record_offset` pointing to `header_length`.
-9. **Size validation (R1.9):** strip optional trailing `0x1A` from `data` before checking. Expected size = `header_length + record_count * record_length`. Raise `ParseError(f"file size inconsistent: expected {expected}, got {actual}")` if neither `len(data) == expected` nor `len(data) == expected + 1` (the `+1` case accounts for a trailing `0x1A`).
-10. **Encoding resolution (R1.7):** applied after the `encoding_override` parameter is known (passed in by the router). Priority:
+9. **Size validation (R1.9):** compute `expected = header_length + record_count * record_length`. If `len(data) < expected`: raise `ParseError(f"file too short: expected at least {expected} bytes, got {len(data)}")`. If `len(data) > expected + 1` (more than one byte beyond the optional `0x1A`): append a warning string `f"file has {len(data) - expected} extra trailing bytes; they are ignored"` to `warnings`. An optional trailing `0x1A` at exactly `len(data) == expected + 1` appends no warning.
+10. **Encoding resolution (R1.7):** applied after the `encoding_override` parameter is known. Priority:
     - If `encoding_override` is provided: use it, `encoding_source = "User-Specified"`.
     - Elif `lang_driver_byte` is in `LANGUAGE_DRIVER_MAP`: use the mapped codec, `encoding_source = "Header-Extracted"`.
-    - Else: collect all record bytes from offset `header_length` to end-of-data. Attempt `bytes.decode('utf-8', errors='strict')`. If that succeeds **and** any byte in the record area is `> 0x7F`: use `utf-8`, `encoding_source = "Detected"`. Otherwise: use `cp1252`, `encoding_source = "Assumed"`.
+    - Else: collect all record bytes from offset `header_length` to `header_length + record_count * record_length`. Attempt `bytes.decode('utf-8', errors='strict')`. If that succeeds **and** any byte in the record area is `> 0x7F`: use `utf-8`, `encoding_source = "Detected"`. Otherwise: use `cp1252`, `encoding_source = "Assumed"`.
 11. Iterate records from `header_length`, `record_length` bytes each:
     - Byte 0: `0x2A` → `deleted=True`; `0x20` → `deleted=False`; else → `deleted=False`.
-    - Slice each field's bytes from the record, decode with the chosen encoding and `errors='replace'`.
+    - For each field, slice the raw bytes for that field and decode with the chosen encoding and `errors='strict'`. If `UnicodeDecodeError` is raised, re-raise as `ParseError(f"record {rec_num}, field '{field.name}': cannot decode byte 0x{bad_byte:02X} as {encoding}; use the encoding override parameter to specify the correct encoding")`.
+    - After decoding, `C` fields: strip trailing spaces and trailing NULs. If the resulting string contains an embedded NUL (`'\x00'`), raise `ParseError(f"record {rec_num}, field '{field.name}': embedded NUL byte in C field")`.
     - Append `{field.name: decoded_string, ..., '_deleted': deleted}`.
 12. Return `ParseResult`.
 
@@ -234,7 +237,7 @@ class NormalisedResult:
 
 | Type | Normal path | Blank/null | Fallback trigger |
 |------|-------------|-----------|-----------------|
-| C | `value.rstrip(' ')` | never None | never fails |
+| C | `value.rstrip(' \x00')` — strip trailing spaces **and** NULs; raise `ParseError` if embedded NUL remains after strip | never None | embedded NUL (raises, not fallback) |
 | N/F | `Decimal(value.strip())` | `strip()==''` → None | any `InvalidOperation` |
 | D | `date(y, m, d)` from `YYYYMMDD` | `strip()==''` or `'00000000'` → None | any `ValueError` |
 | L | dict lookup: T/t/Y/y→True, F/f/N/n→False, ?/space→None | None | unrecognised char |
@@ -353,7 +356,7 @@ Build order:
 4. Records: deletion flag + field bytes.
 
 Field encoding:
-- **C:** `value.encode(encoding, errors='replace')` padded to `field.length` with spaces; `None` → spaces.
+- **C:** `value.encode(encoding, errors='strict')` padded to `field.length` with spaces; `None` → spaces. If the value cannot be encoded, raise `ParseError` with the field name and the problematic character.
 - **N/F:** right-justified string of length `field.length` with `field.decimal_count` decimals; `None` → spaces.
 - **D:** `date.strftime('%Y%m%d').encode('ascii')`; `None` → `b'        '`.
 - **L:** `b'T'` / `b'F'` / `b'?'`; `None` → `b'?'`.
@@ -366,18 +369,37 @@ Deletion flag: `b'*'` if `records[i].get('_lazarus_deleted')` else `b' '`.
 
 ### `canonical_checksum`
 
+The checksum covers exactly the Postgres column set for each row: data columns in their declared order (matching `column_names` from `NormalisedResult`), then `_lazarus_row`, then `_lazarus_deleted`. Both the Python-side computation (from `NormalisedResult.records`) and the Postgres read-back must use the same column ordering.
+
 ```python
-def canonical_checksum(records: list[dict]) -> str:
+def canonical_checksum(records: list[dict], column_names: list[str]) -> str:
+    """
+    column_names: data column names in declaration order, without _lazarus_row/_lazarus_deleted.
+    Records are sorted by _lazarus_row. Each row dict is serialised with keys in the
+    order: *column_names, '_lazarus_row', '_lazarus_deleted'.
+    """
+    ordered_keys = list(column_names) + ['_lazarus_row', '_lazarus_deleted']
     def _default(o):
         if isinstance(o, Decimal): return str(o)
         if isinstance(o, date): return o.isoformat()
         raise TypeError(type(o))
     payload = json.dumps(
-        [dict(sorted(r.items())) for r in sorted(records, key=lambda r: r['_lazarus_row'])],
+        [
+            {k: row[k] for k in ordered_keys}
+            for row in sorted(records, key=lambda r: r['_lazarus_row'])
+        ],
         default=_default, ensure_ascii=False, separators=(',', ':'),
     )
     return hashlib.sha256(payload.encode('utf-8')).hexdigest()
 ```
+
+The Postgres read-back query selects columns in the same order:
+```sql
+SELECT {data_cols_quoted}, _lazarus_row, _lazarus_deleted
+  FROM resurrected.{quoted_table}
+ ORDER BY _lazarus_row
+```
+where `data_cols_quoted` lists each data column name quoted with `_qi()`, in declaration order.
 
 ### `pbt_summary.json` integration
 
@@ -548,6 +570,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY db/ db/
+COPY .verification/ .verification/
 COPY app/ app/
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
 ```

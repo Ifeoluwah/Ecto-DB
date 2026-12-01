@@ -8,13 +8,14 @@ Work through these in order. Do not start the next task until the current one's 
 
 **Files:** `backend/app/parsers/__init__.py`, `backend/app/parsers/dbf.py`
 
-- [ ] Define `ByteSpan`, `FieldDescriptor`, `ParseResult` dataclasses; `MemoFieldError` and `ParseError` exceptions.
+- [ ] Define `ByteSpan`, `FieldDescriptor`, `ParseResult` dataclasses; `MemoFieldError` and `ParseError` exceptions. `ParseResult` includes a `warnings: list[str]` field.
 - [ ] Implement `parse_dbf(data: bytes, encoding_override: str | None = None) -> ParseResult`.
 - [ ] Header: unpack 32 bytes; build byte map for all 8 named header fields (R1.3a).
 - [ ] Field descriptors: read 32-byte blocks from offset 32 until `0x0D` terminator or `header_length - 1`; raise `MemoFieldError` on type `M`; add byte map entries per field (R1.3b); add terminator and first-record byte map entries (R1.3c–d).
-- [ ] Size validation (R1.9): strip optional trailing `0x1A`; compute expected size; raise `ParseError` with a clear message if inconsistent.
+- [ ] Size validation (R1.9): raise `ParseError` if file is shorter than `header_length + record_count × record_length`; append a warning (do not raise) if extra trailing bytes are present beyond one optional `0x1A`.
 - [ ] Encoding resolution priority (R1.7): User-Specified override → Header-Extracted from language-driver table → Detected (strict UTF-8 success + any byte > 0x7F) → Assumed (cp1252). Set `encoding_source` accordingly.
-- [ ] Records: iterate from `header_length`; decode each field; flag deleted records with `'_deleted': True`.
+- [ ] Records: iterate from `header_length`; decode each field with `errors='strict'`; on `UnicodeDecodeError` raise `ParseError` naming record number, field name, offending byte (hex), and suggesting the encoding override (R1.10).
+- [ ] C fields after decoding: strip trailing spaces and trailing NULs; raise `ParseError` on embedded NUL (R2.1).
 
 **Acceptance:** `python -c "from app.parsers.dbf import parse_dbf, MemoFieldError, ParseError"` runs without error. Unit tests in Task 8 cover all branches.
 
@@ -26,7 +27,7 @@ Work through these in order. Do not start the next task until the current one's 
 
 - [ ] Define `NormalisedField` and `NormalisedResult` dataclasses.
 - [ ] Implement `normalise(parse_result: ParseResult) -> NormalisedResult`.
-- [ ] C: `rstrip(' ')`. N/F: `Decimal`; blank → `None`. D: `datetime.date`; blank/all-zero → `None`. L: dict mapping; `?`/space → `None`.
+- [ ] C: `rstrip(' \x00')` (trailing spaces and NULs); raise `ParseError` on embedded NUL (R2.1). N/F: `Decimal`; blank → `None`. D: `datetime.date`; blank/all-zero → `None`. L: dict mapping; `?`/space → `None`.
 - [ ] Two-pass safe fallback (R2.5): on any parse error in a column, re-store every row of that column as the original decoded string with `fallback=True`. Never coerce bad values to `None`.
 - [ ] Column names are lowercased DBF field names.
 
@@ -40,7 +41,8 @@ Work through these in order. Do not start the next task until the current one's 
 
 - [ ] Append `lazarus_meta` schema block to `backend/db/init.sh` (after the existing Task 5 `echo` line): `CREATE SCHEMA IF NOT EXISTS lazarus_meta AUTHORIZATION lazarus_ingestor; GRANT USAGE ON SCHEMA lazarus_meta TO lazarus_readonly; ALTER DEFAULT PRIVILEGES FOR ROLE lazarus_ingestor IN SCHEMA lazarus_meta GRANT SELECT ON TABLES TO lazarus_readonly;` — run as superuser.
 - [ ] Write `001-lazarus-meta.sql`: create `lazarus_meta.resurrections` table (tables only; no schema creation). All `IF NOT EXISTS`. No `OWNER TO` or `GRANT` needed — `lazarus_ingestor` owns anything it creates; default privileges above handle SELECT.
-- [ ] Add `COPY db/ db/` to `backend/Dockerfile` before `COPY app/ app/`.
+- [ ] Add `COPY db/ db/` and `COPY .verification/ .verification/` to `backend/Dockerfile` before `COPY app/ app/`.
+- [ ] Create `backend/.verification/.gitkeep` so the directory is tracked before `pbt_summary.json` is generated.
 - [ ] In `backend/app/main.py` lifespan (after `open_pools`): read and execute the migration SQL via `ingestor_pool`. Log errors but do not crash.
 - [ ] Recreate the dev database: `docker compose down -v && docker compose up -d --build`.
 
@@ -83,7 +85,8 @@ Work through these in order. Do not start the next task until the current one's 
 
 **Files:** `backend/app/verifier/__init__.py`, `backend/app/verifier/verify.py`
 
-- [ ] Implement `canonical_checksum(records: list[dict]) -> str`: sort by `_lazarus_row`, sort keys, `Decimal`→str, `date`→ISO, `None`→null, `sha256` hex over UTF-8 JSON.
+- [ ] Implement `canonical_checksum(records: list[dict], column_names: list[str]) -> str`: data columns in declaration order then `_lazarus_row` then `_lazarus_deleted`; sort rows by `_lazarus_row`; `Decimal`→str, `date`→ISO, `bool`→JSON boolean, `None`→null; SHA-256 hex over UTF-8 JSON (R5.2).
+- [ ] Postgres read-back query selects data columns in declaration order then `_lazarus_row`, `_lazarus_deleted` — matching the Python-side column ordering exactly.
 - [ ] Implement `_read_pbt_summary() -> dict`: read `backend/.verification/pbt_summary.json`; return `{total_examples:0, profile:None, last_run:None}` on any error.
 - [ ] Define `VerificationResult` dataclass (R5.6 + `pbt_examples`, `pbt_profile`, `pbt_last_run`).
 - [ ] Implement `async def verify(load_result, parse_result, normalised, ingestor_pool, readonly_pool) -> VerificationResult`.
@@ -119,16 +122,17 @@ Work through these in order. Do not start the next task until the current one's 
 - [ ] `backend/tests/helpers/dbf_writer.py`: `make_dbf(fields, records, encoding, deleted_flags, lang_driver_byte) -> bytes`.
 - [ ] `sample-data/make_fixtures.py`: generate `injection_fixture.dbf` (R8.7); run it: `py sample-data/make_fixtures.py`.
 - [ ] `backend/tests/parsers/test_parser.py`:
-  - Unit: header fields, field descriptors, encoding detection (Header-Extracted, Detected, Assumed, User-Specified), deleted records, MemoFieldError, byte map completeness, trailing `0x1A` tolerated, missing trailing byte tolerated, inconsistent sizes → ParseError.
-  - Hypothesis property (a) (R8.3): `@given(dbf_strategy())` with cp437/cp850/cp1252/utf-8 (lang driver 0x00 for UTF-8 case); compare own parser raw bytes vs `DBF(..., raw=True)`; iterate both `.records` and `.deleted`.
+  - Unit: header fields, field descriptors, encoding detection (Header-Extracted, Detected, Assumed, User-Specified), deleted records, MemoFieldError, byte map completeness, trailing `0x1A` tolerated, extra trailing bytes produce warnings not an error, file shorter than expected raises ParseError, undecodable byte (0x81 in cp1252) raises ParseError naming record+field+byte, `encoding=cp437` override succeeds for same file, embedded NUL in C field raises ParseError, trailing NUL in C field stripped.
+  - Hypothesis property (a) (R8.3): `@given(dbf_strategy())` with cp437/cp850/cp1252/utf-8 (lang driver 0x00 for UTF-8 case); C field strategy includes NUL-padded (trailing) values; compare own parser raw bytes vs `DBF(..., raw=True)`; iterate both `.records` and `.deleted`.
 - [ ] `backend/tests/parsers/test_normalise.py`:
-  - Unit: C strip, N/F Decimal, D date, L bool, blanks→None, fallback column, two-pass stores original string.
+  - Unit: C strip trailing spaces, C strip trailing NULs, C embedded NUL raises ParseError, N/F Decimal, D date, L bool, blanks→None, fallback column, two-pass stores original string.
   - Hypothesis property (c) (R8.5): generate DBF → parse → normalise → export → parse → normalise → compare.
 - [ ] `backend/tests/parsers/test_export.py`:
   - Unit: round-trip through export → parse gives identical raw strings; reserved-word column name loads correctly (R8.12).
   - Hypothesis property (d) (R8.6): record count always reconciles.
 - [ ] `backend/tests/verifier/test_verifier.py`:
   - Hypothesis property (b) (R8.4): full pipeline checksum round-trip.
+  - `test_canonical_checksum_column_order`: build two records, compute checksum via Python and via Postgres read-back, assert equal; also assert that swapping column order in the row dict gives the same checksum (column order comes from `column_names`, not dict key order).
   - `test_injection_fixture` (R8.8): HTTP 200, `round_trip_verified=True`, injection string verbatim, `£` correct, `verify_chain` NULL.
   - `test_tiger_county` (R8.9): skip if absent; assert HTTP 200, `round_trip_verified=True`, 3233 rows, `encoding="utf-8"`, `encoding_source="Detected"`, `"Mayagüez"` and `"Doña Ana"` exact in `name` column, table in GraphQL.
   - `test_failed_load_rollback` (R8.12): force a load failure (e.g. duplicate table name injected mid-transaction); assert no table created, no `lazarus_meta` row.
