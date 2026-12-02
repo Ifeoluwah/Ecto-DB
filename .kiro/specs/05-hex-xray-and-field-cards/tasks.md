@@ -47,7 +47,7 @@ Work through these in order. Each task ends with its check passing, a kiro-notes
 
 ## Task 5 ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Altar upload (R3)
 
-- [ ] `Altar.tsx`: drop zone + picker, encoding dropdown, upload state, error alert, navigate on success.
+- [x] `Altar.tsx`: drop zone + picker, encoding dropdown, upload state, error alert, navigate on success.
 
 **Check:** Altar tests (422 detail shown, encoding hint, 413 message, success navigates) pass; build passes.
 

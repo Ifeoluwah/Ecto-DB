@@ -151,3 +151,11 @@
 **What Kiro did:** Added self-hosted Space Grotesk / IBM Plex Mono, palette tokens, typed API client (accepts JSON-string or array `byte_map`), hash router, header with three live status badges (reads 503 bodies, all red when unreachable, 10 s refresh, state in text as well as colour), navigation with placeholders, and the past-resurrections list (25 at a time). Vitest + Testing Library: 10 passed; `npm run build` passed.
 **Correction:** A PowerShell rewrite of `package.json` added a UTF-8 BOM that broke Vite's JSON loader; rewrote it without a BOM and scanned the repo (no other BOMs).
 **Kiro feature used:** spec
+
+---
+
+**Date:** 2026-12-02
+**User prompt:** Spec 05 Task 5 (Altar upload).
+**What Kiro did:** Added `Altar.tsx`: drop zone plus keyboard-operable file button, encoding override (Auto-detect sends nothing), upload state with a disabled second submit, `role=alert` errors (backend 422 detail verbatim, encoding hint for decode errors, 413 and network messages), client-side .dbf and 50 MB checks, navigation to the X-Ray on success. 9 Altar tests; frontend total 19 passed; build passed.
+**Correction:** none
+**Kiro feature used:** spec

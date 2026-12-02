@@ -1,13 +1,19 @@
 import { useState } from "react";
+import { Altar } from "./components/Altar";
 import { Header } from "./components/Header";
 import { Nav } from "./components/Nav";
 import { Placeholder } from "./components/Placeholder";
 import { ResurrectionList } from "./components/ResurrectionList";
-import { useHashRoute } from "./router";
+import { navigate, useHashRoute, xrayHref } from "./router";
 
 export default function App() {
   const route = useHashRoute();
-  const [listKey] = useState(0);
+  const [listKey, setListKey] = useState(0);
+
+  const onResurrected = (id: string) => {
+    setListKey((k) => k + 1);
+    navigate(xrayHref(id));
+  };
 
   return (
     <div className="min-h-screen">
@@ -32,8 +38,9 @@ export default function App() {
               summary="Plain-English questions over resurrected tables, through three read-only guardrails."
             />
           )}
-          {(route.view === "altar" || route.view === "xray") && (
-            <Placeholder title="Altar & Hex X-Ray" spec="spec 05, Task 5" summary="Upload view under construction." />
+          {route.view === "altar" && <Altar onResurrected={onResurrected} />}
+          {route.view === "xray" && (
+            <Placeholder title="Hex X-Ray" spec="spec 05, Task 6" summary={`Resurrection ${route.id}`} />
           )}
         </main>
       </div>

@@ -1,8 +1,9 @@
 import { vi } from "vitest";
 
-export type Reply = { status: number; body?: unknown } | (() => never);
+export type Reply = { status: number; body?: unknown };
 
-type Handler = Reply | ((init: RequestInit | undefined) => Reply | Promise<Reply>);
+// A handler that throws simulates a network failure.
+type Handler = Reply | ((init?: RequestInit) => Reply | Promise<Reply>);
 
 /**
  * Stub global fetch with a route table keyed by "METHOD /path".
@@ -18,8 +19,7 @@ export function mockFetch(routes: Record<string, Handler>) {
     calls.push({ key, init });
     const handler = routes[key];
     if (handler === undefined) throw new Error(`unexpected fetch: ${key}`);
-    const reply = typeof handler === "function" ? await (handler as (i?: RequestInit) => Reply)(init) : handler;
-    const { status, body } = reply as { status: number; body?: unknown };
+    const { status, body } = typeof handler === "function" ? await handler(init) : handler;
     return new Response(body === undefined ? null : JSON.stringify(body), {
       status,
       headers: { "Content-Type": "application/json" },
