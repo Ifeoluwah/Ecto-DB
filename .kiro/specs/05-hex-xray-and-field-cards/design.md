@@ -84,7 +84,31 @@ Name hints (case-insensitive substring on the field name): `PHONE|TEL|FAX|MOBILE
 
 Known limitation (documented): an unseparated 10-digit number with no `+`/leading `0`, in a field without a name hint, is not treated as a phone number. Over-redaction (e.g. a 10-digit area that happens to pass Modulus 11) only reduces label quality and is accepted.
 
-### LLM client (`app/labels/llm.py`, R6.7–R6.9)
+### Answer-engine chain (`app/engines/`, R6.7, R6.9) — revision
+
+Supersedes the direct `request_labels()` call described below; `app/labels/llm.py` now keeps only the prompt (`build_messages`) and `parse_labels`.
+
+```python
+class EngineUnavailable(Exception): reason: str        # skip to next engine
+class AllEnginesUnavailable(Exception): reasons: list[(engine, reason)]   # -> 503
+@dataclass(frozen=True)
+class EngineResult: text; engine_name; fallback_reason=None; model=None
+class AnswerEngine(Protocol): name: str; async def complete(messages) -> EngineResult
+
+KiroEngine(enabled)          # "disabled" unless KIRO_ENGINE_ENABLED; else "not implemented yet (Tier 3)"
+GroqEngine(base_url, model, api_key, transport=None)
+    # name "Groq" for *.groq.com hosts, else "OpenAI-compatible"
+    # unavailable without a request if URL/model empty, or Groq URL without key
+    # any httpx error, non-2xx, missing/empty content -> EngineUnavailable
+EngineChain(engines).complete(messages, validate=None) -> EngineResult
+    # validate(text) raising ValueError also moves on ("unusable output (...)")
+    # fallback_reason = "Kiro: disabled" etc.; all fail -> AllEnginesUnavailable
+build_engine_chain(settings, transport=None) -> EngineChain([KiroEngine, GroqEngine])
+```
+
+The labels router gets the chain through a FastAPI dependency (`get_engine_chain`), which tests override with `build_engine_chain(settings, transport=MockTransport)`, so the real engines run and every outgoing request is recorded. `LabelError` subclasses `ValueError` so `parse_labels` can be the chain's `validate`. Labels are cached with `labels_engine` (migration 003) and `labels_model`.
+
+### LLM client (`app/labels/llm.py`, R6.7–R6.9) — original design, superseded above
 
 ```python
 class LabelError(Exception): ...          # → 503

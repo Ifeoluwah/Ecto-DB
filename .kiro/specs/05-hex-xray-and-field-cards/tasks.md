@@ -78,3 +78,16 @@ Work through these in order. Each task ends with its check passing, a kiro-notes
 - [x] Tick all checkboxes.
 
 **Check:** all of the above confirmed.
+
+---
+
+## Task 9 — Answer-engine chain for Inferred labels (R5.1, R6.1, R6.7, R6.9, R6.10, R7.2)
+
+- [x] `backend/app/engines/`: `AnswerEngine`, `EngineResult`, `EngineUnavailable`, `AllEnginesUnavailable`, `KiroEngine` stub, `GroqEngine`, `EngineChain`, `build_engine_chain`.
+- [x] Settings: Groq defaults for `LLM_BASE_URL` / `LLM_MODEL`, empty `LLM_API_KEY`, `KIRO_ENGINE_ENABLED=false` in `config.py` and `.env.example`.
+- [x] Migration `003-labels-engine.sql` (`labels_engine`); labels endpoint uses the chain and returns `engine` and `fallback_reason`.
+- [x] UI: "by <engine>" on each label and one line stating which engine answered and why earlier ones were skipped.
+- [x] Tests: `backend/tests/engines/test_engines.py`; `test_labels.py` drives the real chain over mock HTTP; frontend labels tests updated.
+- [x] Roadmap: claim 4, spec 03 row and Tier 3 Kiro engine item updated.
+
+**Check:** backend and frontend suites pass; build passes; no real HTTP calls in tests.

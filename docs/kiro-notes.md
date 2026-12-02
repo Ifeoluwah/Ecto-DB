@@ -183,3 +183,11 @@
 **What Kiro did:** Rebuilt the stack and ran acceptance through the Vite proxy on :5173: page and TSX modules served from the container; health ok; `injection_fixture.dbf` and `tl_2019_us_county.dbf` uploaded with round_trip_verified true (Census: utf-8 / Detected / 3233 rows); both details open (17 and 77 drawable spans, 2 and 17 field cards); labels endpoint returns 503 (no model running), so the UI hides labels; `verify_chain` NULL for all three audit tables. Final: backend 129 passed, frontend 59 passed, build passed.
 **Correction:** The frontend image had no `.dockerignore`, so `COPY . .` copied the host's Windows `node_modules` into the Linux image; added one and switched to `npm ci` from the lockfile.
 **Kiro feature used:** spec
+
+---
+
+**Date:** 2026-12-02
+**User prompt:** Change of plan for the AI layer: swappable answer-engine chain (Kiro, then Groq, then preset queries); apply to spec 05 Inferred labels and record it in the roadmap.
+**What Kiro did:** Roadmap: claim 4 rewritten for the engine chain, spec 03 row routes every engine through the same guardrails and adds one-click preset questions, Tier 3 gains the headless Kiro CLI engine behind `KIRO_ENGINE_ENABLED`. Added `backend/app/engines/` (`AnswerEngine`, `EngineChain`, `GroqEngine`, `KiroEngine` stub, `EngineUnavailable`); labels endpoint now calls the chain, caches `labels_engine` (migration 003) and returns `engine` / `fallback_reason`; cards show "by <engine>" plus one line naming the engine and why Kiro was skipped. Groq defaults in `config.py` / `.env.example`; no real keys. Tests: backend 148 passed (19 new engine-chain tests, labels tests now drive the real chain over mock HTTP), frontend 59 passed, build passed. Live: 503 "Kiro: disabled; Groq: LLM_API_KEY not set" until a key is added.
+**Correction:** Decision change, not a bug: labels moved from a single LLM call to the engine chain. `labels_engine` went into a new migration 003 because 002 was already applied.
+**Kiro feature used:** spec, steering

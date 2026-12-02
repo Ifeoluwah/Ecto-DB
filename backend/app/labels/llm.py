@@ -1,19 +1,18 @@
 """
 backend/app/labels/llm.py
 
-Minimal OpenAI-compatible chat client for Inferred field labels (spec 05).
+Prompt and output validation for Inferred field labels (spec 05). The call
+itself goes through the answer-engine chain (app/engines).
 
 The payload holds only field names, types, lengths, decimal counts and a few
 already-redacted sample values. Field names and samples come from an untrusted
-legacy file, so the prompt tells the model to treat them strictly as data, and
+legacy file, so the prompt tells the engine to treat them strictly as data, and
 the reply is validated: only labels for known fields survive, as short plain text.
 """
 from __future__ import annotations
 
 import json
 import re
-
-import httpx
 
 SYSTEM_PROMPT = (
     "You label columns of a legacy dBASE table for a data catalogue. "
@@ -27,15 +26,14 @@ SYSTEM_PROMPT = (
 )
 
 MAX_LABEL_CHARS = 60
-TIMEOUT_SECONDS = 30.0
 
 _FENCE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.DOTALL | re.IGNORECASE)
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 _SPACES = re.compile(r"\s+")
 
 
-class LabelError(Exception):
-    """The model could not produce usable labels (maps to HTTP 503)."""
+class LabelError(ValueError):
+    """The engine's output held no usable labels (the chain moves on; all fail -> 503)."""
 
 
 def _sanitise(label: str) -> str:
@@ -80,37 +78,9 @@ def parse_labels(content: str, field_names: list[str]) -> dict[str, str]:
     return labels
 
 
-async def request_labels(
-    fields_payload: list[dict],
-    *,
-    base_url: str,
-    model: str,
-    api_key: str = "",
-    transport: httpx.AsyncBaseTransport | None = None,
-) -> dict[str, str]:
-    """Call {base_url}/chat/completions and return validated labels."""
-    url = base_url.rstrip("/") + "/chat/completions"
-    headers = {"Content-Type": "application/json"}
-    if api_key:
-        headers["Authorization"] = f"Bearer {api_key}"
-    body = {
-        "model": model,
-        "temperature": 0,
-        "messages": [
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": json.dumps({"fields": fields_payload}, ensure_ascii=False)},
-        ],
-    }
-    try:
-        async with httpx.AsyncClient(timeout=TIMEOUT_SECONDS, transport=transport) as client:
-            resp = await client.post(url, json=body, headers=headers)
-    except httpx.HTTPError as exc:
-        raise LabelError(f"model request failed ({exc.__class__.__name__})") from None
-
-    if not 200 <= resp.status_code < 300:
-        raise LabelError(f"model returned HTTP {resp.status_code}")
-    try:
-        content = resp.json()["choices"][0]["message"]["content"]
-    except (ValueError, KeyError, IndexError, TypeError):
-        raise LabelError("model response missing choices[0].message.content") from None
-    return parse_labels(content, [f["name"] for f in fields_payload])
+def build_messages(fields_payload: list[dict]) -> list[dict[str, str]]:
+    """Chat messages for any answer engine: fixed instructions + the field payload as JSON."""
+    return [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": json.dumps({"fields": fields_payload}, ensure_ascii=False)},
+    ]

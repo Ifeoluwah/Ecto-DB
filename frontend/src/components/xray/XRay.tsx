@@ -63,7 +63,12 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
   const [active, setActive] = useState<string | null>(null);
   const { revealed, done, skip } = useReveal(detail.id, model.spans.length);
   const hexRef = useRef<HTMLDivElement>(null);
-  const [inferred, setInferred] = useState<{ labels: Record<string, string>; model: string | null } | null>(null);
+  const [inferred, setInferred] = useState<{
+    labels: Record<string, string>;
+    engine: string | null;
+    model: string | null;
+    fallbackReason: string | null;
+  } | null>(null);
 
   // Inferred labels are optional: any failure (503 when no model is
   // configured or reachable, network error) simply leaves them hidden.
@@ -71,7 +76,13 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
     let cancelled = false;
     postLabels(detail.id)
       .then((r) => {
-        if (!cancelled) setInferred({ labels: r.labels ?? {}, model: r.model });
+        if (!cancelled)
+          setInferred({
+            labels: r.labels ?? {},
+            engine: r.engine ?? null,
+            model: r.model ?? null,
+            fallbackReason: r.fallback_reason ?? null,
+          });
       })
       .catch(() => {});
     return () => {
@@ -140,6 +151,13 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
             <h2 id="fields-heading" className="label-caps">
               Fields ({detail.field_list.length})
             </h2>
+            {inferred?.engine && (
+              <p data-testid="engine-note" className="text-xs text-dust">
+                Inferred labels by {inferred.engine}
+                {inferred.model ? ` (${inferred.model})` : ""}
+                {inferred.fallbackReason ? `. Skipped first: ${inferred.fallbackReason}.` : "."}
+              </p>
+            )}
             {detail.field_list.map((f, i) => (
               <FieldCard
                 key={`${f.name}-${i}`}
@@ -149,6 +167,7 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
                 onActivate={setActive}
                 onFocusGroup={scrollToGroup}
                 label={inferred?.labels[f.name]}
+                labelEngine={inferred?.engine}
                 labelModel={inferred?.model}
               />
             ))}

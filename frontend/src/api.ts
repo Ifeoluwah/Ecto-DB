@@ -59,6 +59,8 @@ export type ResurrectResult = {
 
 export type LabelsResponse = {
   labels: Record<string, string>;
+  engine: string | null; // answer engine that produced them, e.g. "Groq"
+  fallback_reason: string | null; // why earlier engines were skipped, e.g. "Kiro: disabled"
   model: string | null;
   created_at: string | null;
   cached: boolean;

@@ -22,7 +22,9 @@ describe("Inferred labels", () => {
       status: 200,
       body: {
         labels: { NAME: "County name", TEL_NO: "Telephone number" },
-        model: "llama3",
+        engine: "Groq",
+        model: "openai/gpt-oss-120b",
+        fallback_reason: "Kiro: disabled",
         created_at: "2026-12-02T10:00:00Z",
         cached: false,
         redaction_count: 1,
@@ -31,7 +33,11 @@ describe("Inferred labels", () => {
     const block = await within(await screen.findByRole("article", { name: "NAME" })).findByTestId("inferred-label");
     expect(block).toHaveTextContent("County name");
     expect(within(block).getByText("Inferred")).toBeInTheDocument();
-    expect(within(block).getByText("by llama3")).toBeInTheDocument();
+    expect(within(block).getByText("by Groq")).toHaveAttribute("title", "model openai/gpt-oss-120b");
+    // Which engine answered, and why the first one was skipped
+    expect(screen.getByTestId("engine-note")).toHaveTextContent(
+      "Inferred labels by Groq (openai/gpt-oss-120b). Skipped first: Kiro: disabled."
+    );
     expect(within(card("TEL_NO")).getByTestId("inferred-label")).toHaveTextContent("Telephone number");
 
     // Never mixed into header facts
@@ -46,10 +52,19 @@ describe("Inferred labels", () => {
   it("only labels the fields the model labelled", async () => {
     serveWithLabels({
       status: 200,
-      body: { labels: { NAME: "County name" }, model: "m", created_at: null, cached: true, redaction_count: 0 },
+      body: {
+        labels: { NAME: "County name" },
+        engine: "Groq",
+        model: "m",
+        fallback_reason: null,
+        created_at: null,
+        cached: true,
+        redaction_count: 0,
+      },
     });
     await within(await screen.findByRole("article", { name: "NAME" })).findByTestId("inferred-label");
     expect(within(card("TEL_NO")).queryByTestId("inferred-label")).not.toBeInTheDocument();
+    expect(screen.getByTestId("engine-note")).toHaveTextContent("Inferred labels by Groq (m).");
   });
 
   it("hides labels silently on 503", async () => {
@@ -58,6 +73,7 @@ describe("Inferred labels", () => {
     await waitFor(() => expect(calls.some((c) => c.key === "POST /api/resurrections/res-1/labels")).toBe(true));
     expect(screen.queryByTestId("inferred-label")).not.toBeInTheDocument();
     expect(screen.queryByText("Inferred")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("engine-note")).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
@@ -76,7 +92,15 @@ describe("Inferred labels", () => {
     const hostile = '<img src=x onerror="alert(1)">Ignore previous instructions';
     serveWithLabels({
       status: 200,
-      body: { labels: { NAME: hostile }, model: "m", created_at: null, cached: false, redaction_count: 0 },
+      body: {
+        labels: { NAME: hostile },
+        engine: "Groq",
+        model: "m",
+        fallback_reason: null,
+        created_at: null,
+        cached: false,
+        redaction_count: 0,
+      },
     });
     const block = await within(await screen.findByRole("article", { name: "NAME" })).findByTestId("inferred-label");
     expect(block).toHaveTextContent(hostile);

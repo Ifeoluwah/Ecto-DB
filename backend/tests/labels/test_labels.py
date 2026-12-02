@@ -135,28 +135,41 @@ async def resurrection(pools):
             await conn.execute("DELETE FROM lazarus_meta.resurrections WHERE id = $1::uuid", lr.resurrection_id)
 
 
+GROQ_URL = "https://api.groq.com/openai/v1"
+GROQ_MODEL = "openai/gpt-oss-120b"
+
+
 @pytest.fixture
 def llm_settings(monkeypatch):
+    """Demo configuration: Kiro off, Groq fallback. The key is a fake; no real calls."""
     from app.config import settings
-    monkeypatch.setattr(settings, "llm_base_url", "http://mock-llm/v1")
-    monkeypatch.setattr(settings, "llm_model", "test-model")
-    monkeypatch.setattr(settings, "llm_api_key", "")
+    monkeypatch.setattr(settings, "llm_base_url", GROQ_URL)
+    monkeypatch.setattr(settings, "llm_model", GROQ_MODEL)
+    monkeypatch.setattr(settings, "llm_api_key", "gsk-test")
+    monkeypatch.setattr(settings, "kiro_engine_enabled", False)
     return settings
 
 
 @pytest_asyncio.fixture
 async def call(llm_settings):
-    """Returns post(id, fake, **params) driving the app in-process."""
+    """Returns post(id, fake, **params) driving the app in-process.
+
+    The real chain is built from settings, with Groq's HTTP replaced by the
+    recording mock transport, so every request that would leave is captured.
+    """
+    from app.engines import build_engine_chain
+    from app.labels.router import get_engine_chain
     from app.main import app
-    from app.labels.router import get_llm_transport
 
     async def _post(resurrection_id: str, fake: FakeModel, **params) -> httpx.Response:
-        app.dependency_overrides[get_llm_transport] = lambda: fake.transport
+        app.dependency_overrides[get_engine_chain] = lambda: build_engine_chain(
+            llm_settings, transport=fake.transport
+        )
         try:
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
                 return await client.post(f"/api/resurrections/{resurrection_id}/labels", params=params)
         finally:
-            app.dependency_overrides.pop(get_llm_transport, None)
+            app.dependency_overrides.pop(get_engine_chain, None)
 
     return _post
 
@@ -178,19 +191,28 @@ async def test_success_then_cached(call, resurrection, pools) -> None:
     assert first.status_code == 200, first.text
     body = first.json()
     assert body["cached"] is False
-    assert body["model"] == "test-model"
+    assert body["engine"] == "Groq"
+    assert body["model"] == GROQ_MODEL
+    assert body["fallback_reason"] == "Kiro: disabled"
     assert body["labels"] == {
         "NAME": "County name", "PHONE": "Contact phone",
         "NOTES": "Free-text notes", "AMOUNT": "Amount",
     }
     assert len(fake.requests) == 1
     assert json.loads(await _cached_labels(pools[1], resurrection.resurrection_id)) == body["labels"]
+    async with pools[1].acquire() as conn:
+        stored = await conn.fetchrow(
+            "SELECT labels_engine, labels_model FROM lazarus_meta.resurrections WHERE id = $1::uuid",
+            resurrection.resurrection_id,
+        )
+    assert (stored["labels_engine"], stored["labels_model"]) == ("Groq", GROQ_MODEL)
 
     second = await call(resurrection.resurrection_id, fake)
     assert second.status_code == 200
     assert second.json()["cached"] is True
+    assert second.json()["engine"] == "Groq"
     assert second.json()["labels"] == body["labels"]
-    assert len(fake.requests) == 1, "cached labels must not reach the model again"
+    assert len(fake.requests) == 1, "cached labels must not reach the engine again"
 
 
 async def test_refresh_calls_model_again(call, resurrection) -> None:
@@ -274,12 +296,20 @@ async def test_model_http_error_is_503(call, resurrection) -> None:
     assert resp.status_code == 503
 
 
-@pytest.mark.parametrize("attr", ["llm_base_url", "llm_model"])
-async def test_missing_settings_is_503_without_model_call(call, resurrection, llm_settings, monkeypatch, attr) -> None:
-    monkeypatch.setattr(llm_settings, attr, "")
+@pytest.mark.parametrize("attr, value, reason", [
+    ("llm_base_url", "", "not configured"),
+    ("llm_model", "", "not configured"),
+    ("llm_api_key", "", "LLM_API_KEY not set"),
+])
+async def test_unconfigured_fallback_is_503_without_any_call(
+    call, resurrection, llm_settings, monkeypatch, attr, value, reason
+) -> None:
+    monkeypatch.setattr(llm_settings, attr, value)
     fake = FakeModel()
     resp = await call(resurrection.resurrection_id, fake)
     assert resp.status_code == 503
+    detail = resp.json()["detail"]
+    assert "Kiro: disabled" in detail and reason in detail
     assert fake.requests == []
 
 
@@ -304,14 +334,23 @@ async def test_missing_table_sends_fields_without_samples(call, resurrection, po
 
 
 async def test_bearer_token_sent_only_when_configured(call, resurrection, llm_settings, monkeypatch) -> None:
-    seen: list[str | None] = []
+    seen: list[tuple[str, str | None]] = []
 
     class HeaderModel(FakeModel):
         def handler(self, request):
-            seen.append(request.headers.get("authorization"))
+            seen.append((str(request.url), request.headers.get("authorization")))
             return super().handler(request)
 
-    assert (await call(resurrection.resurrection_id, HeaderModel())).status_code == 200
-    monkeypatch.setattr(llm_settings, "llm_api_key", "sk-test")
-    assert (await call(resurrection.resurrection_id, HeaderModel(), refresh="true")).status_code == 200
-    assert seen == [None, "Bearer sk-test"]
+    # Groq with a key
+    resp = await call(resurrection.resurrection_id, HeaderModel())
+    assert resp.status_code == 200
+    # A local OpenAI-compatible model needs no key
+    monkeypatch.setattr(llm_settings, "llm_base_url", "http://host.docker.internal:11434/v1")
+    monkeypatch.setattr(llm_settings, "llm_api_key", "")
+    local = await call(resurrection.resurrection_id, HeaderModel(), refresh="true")
+    assert local.status_code == 200
+    assert local.json()["engine"] == "OpenAI-compatible"
+    assert seen == [
+        (f"{GROQ_URL}/chat/completions", "Bearer gsk-test"),
+        ("http://host.docker.internal:11434/v1/chat/completions", None),
+    ]

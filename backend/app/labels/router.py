@@ -3,10 +3,11 @@ backend/app/labels/router.py
 
 POST /api/resurrections/{id}/labels — Inferred field labels (spec 05 R6).
 
-Only field names, types, lengths, decimal counts and up to three redacted
-sample values per field are sent to the model. Labels are cached in
-lazarus_meta.resurrections and are always shown as Inferred, never mixed with
-Header-Extracted facts.
+Only field names, types, lengths, decimal counts and up to three PII-redacted
+sample values per field are sent, through the answer-engine chain (Kiro, then
+the OpenAI-compatible fallback). Labels are cached in lazarus_meta.resurrections
+with the engine that produced them, and are always shown as Inferred, never
+mixed with Header-Extracted facts.
 """
 from __future__ import annotations
 
@@ -15,14 +16,14 @@ import logging
 import uuid
 from collections import Counter
 
-import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
 
 from ..config import settings
+from ..engines import AllEnginesUnavailable, EngineChain, build_engine_chain
 from ..parsers.loader import _qi
 from ..privacy.pii import redact_sample
-from .llm import LabelError, request_labels
+from .llm import build_messages, parse_labels
 
 logger = logging.getLogger(__name__)
 
@@ -32,9 +33,9 @@ MAX_SAMPLES = 3
 MAX_SAMPLE_CHARS = 60
 
 
-def get_llm_transport() -> httpx.AsyncBaseTransport | None:
-    """Overridden in tests with an httpx.MockTransport."""
-    return None
+def get_engine_chain() -> EngineChain:
+    """Built per request from current settings. Overridden in tests."""
+    return build_engine_chain(settings)
 
 
 def _get_pools():
@@ -50,7 +51,7 @@ def _as_json(value):
 async def infer_labels(
     resurrection_id: str,
     refresh: bool = False,
-    transport: httpx.AsyncBaseTransport | None = Depends(get_llm_transport),
+    chain: EngineChain = Depends(get_engine_chain),
 ) -> JSONResponse:
     try:
         rid = uuid.UUID(resurrection_id)
@@ -62,7 +63,7 @@ async def infer_labels(
     async with readonly_pool.acquire() as conn:
         row = await conn.fetchrow(
             """
-            SELECT field_list, target_table, labels, labels_model, labels_created_at
+            SELECT field_list, target_table, labels, labels_model, labels_engine, labels_created_at
               FROM lazarus_meta.resurrections
              WHERE id = $1
             """,
@@ -74,14 +75,13 @@ async def infer_labels(
     if row["labels"] is not None and not refresh:
         return JSONResponse(content={
             "labels": _as_json(row["labels"]),
+            "engine": row["labels_engine"],
             "model": row["labels_model"],
+            "fallback_reason": None,
             "created_at": row["labels_created_at"].isoformat() if row["labels_created_at"] else None,
             "cached": True,
             "redaction_count": 0,
         })
-
-    if not settings.llm_base_url.strip() or not settings.llm_model.strip():
-        raise HTTPException(status_code=503, detail="LLM not configured")
 
     fields = _as_json(row["field_list"]) or []
     table = row["target_table"]
@@ -123,18 +123,17 @@ async def infer_labels(
                 "samples": samples,
             })
 
-    # --- Model call ---
+    # --- Answer-engine chain (Kiro, then the OpenAI-compatible fallback) ---
+    names = [f["name"] for f in payload]
     try:
-        labels = await request_labels(
-            payload,
-            base_url=settings.llm_base_url,
-            model=settings.llm_model,
-            api_key=settings.llm_api_key,
-            transport=transport,
+        result = await chain.complete(
+            build_messages(payload),
+            validate=lambda text: parse_labels(text, names),
         )
-    except LabelError as exc:
-        logger.warning("Label inference failed: %s", exc)
-        raise HTTPException(status_code=503, detail=f"Label inference unavailable: {exc}") from None
+    except AllEnginesUnavailable as exc:
+        logger.warning("Label inference unavailable: %s", exc)
+        raise HTTPException(status_code=503, detail=f"No answer engine available: {exc}") from None
+    labels = parse_labels(result.text, names)
 
     # --- Cache labels and record redactions (one transaction) ---
     redaction_count = sum(sum(c.values()) for c in findings_by_field.values())
@@ -143,12 +142,14 @@ async def infer_labels(
             created_at = await conn.fetchval(
                 """
                 UPDATE lazarus_meta.resurrections
-                   SET labels = $1::jsonb, labels_model = $2, labels_created_at = now()
-                 WHERE id = $3
+                   SET labels = $1::jsonb, labels_model = $2, labels_engine = $3,
+                       labels_created_at = now()
+                 WHERE id = $4
                 RETURNING labels_created_at
                 """,
                 json.dumps(labels, ensure_ascii=False),
-                settings.llm_model,
+                result.model,
+                result.engine_name,
                 rid,
             )
             if redaction_count:
@@ -160,14 +161,16 @@ async def infer_labels(
                     """
                     INSERT INTO lazarus_audit.security_events
                       (event_type, severity, payload_snippet, blocked_reason)
-                    VALUES ('pii_redacted', 'info', $1, 'PII withheld from LLM payload')
+                    VALUES ('pii_redacted', 'info', $1, 'PII withheld from answer-engine payload')
                     """,
                     f"resurrection {rid}: {summary}"[:500],
                 )
 
     return JSONResponse(content={
         "labels": labels,
-        "model": settings.llm_model,
+        "engine": result.engine_name,
+        "model": result.model,
+        "fallback_reason": result.fallback_reason,
         "created_at": created_at.isoformat() if created_at else None,
         "cached": False,
         "redaction_count": redaction_count,
