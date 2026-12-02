@@ -36,9 +36,9 @@ Work in order. Each task ends with its check passing, a kiro-notes entry and a c
 
 ## Task 4 — Catalog tools and resurrect_and_verify (R4)
 
-- [ ] `app/tools/catalog.py`: `list_tables`, `read_certificate`, `inspect_hex_headers`.
-- [ ] `app/tools/resurrect.py`: `resurrect_and_verify` with path containment.
-- [ ] Tests per R8.3.
+- [x] `app/tools/catalog.py`: `list_tables`, `read_certificate`, `inspect_hex_headers`.
+- [x] `app/tools/resurrect.py`: `resurrect_and_verify` with path containment.
+- [x] Tests per R8.3.
 
 **Check:** `pytest backend/tests/tools -q` passes.
 

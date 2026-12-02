@@ -227,3 +227,9 @@
 **What Kiro did:** `app/tools/guarded_query.py`: sqlglot SELECT-only ring (write/command nodes, function denylist, resurrected tables only), read-only transaction as `lazarus_readonly` with capped timeout and LIMIT 200, injection flagging, `query_audit_log` for allowed and blocked calls. 71 tests pass, including a write refused by the read-only transaction on a writable role.
 **Correction:** none
 **Kiro feature used:** spec
+
+**Date:** 2026-12-03
+**User prompt:** Spec 04 on Autopilot (continued): Task 4, catalog tools and resurrect_and_verify.
+**What Kiro did:** `app/tools/catalog.py` (`list_tables`, `read_certificate` with `verify_chain`, `inspect_hex_headers` with Header-Extracted facts and encoding evidence) and `app/tools/resurrect.py` (sample-data path containment, spec 02 pipeline). 24 tests pass; the symlink-escape test skips on Windows (no symlink privilege).
+**Correction:** none
+**Kiro feature used:** spec
