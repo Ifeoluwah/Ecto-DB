@@ -64,7 +64,7 @@ Work through these in order. Each task ends with its check passing, a kiro-notes
 
 ## Task 7 ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Inferred labels in the UI (R5)
 
-- [ ] `postLabels()` in `api.ts`; labels block with amber "Inferred" badge on `FieldCard`; hidden on failure.
+- [x] `postLabels()` in `api.ts`; labels block with amber "Inferred" badge on `FieldCard`; hidden on failure.
 
 **Check:** labels shown on 200, hidden on 503; build passes.
 

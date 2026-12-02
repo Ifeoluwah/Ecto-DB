@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, getResurrection, type ResurrectionDetail } from "../../api";
+import { ApiError, getResurrection, postLabels, type ResurrectionDetail } from "../../api";
 import { buildByteIndex, buildModel, fieldKey, headerFacts } from "../../lib/byteMap";
 import { base64ToBytes } from "../../lib/hex";
 import { FieldCard } from "./FieldCard";
@@ -63,6 +63,21 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
   const [active, setActive] = useState<string | null>(null);
   const { revealed, done, skip } = useReveal(detail.id, model.spans.length);
   const hexRef = useRef<HTMLDivElement>(null);
+  const [inferred, setInferred] = useState<{ labels: Record<string, string>; model: string | null } | null>(null);
+
+  // Inferred labels are optional: any failure (503 when no model is
+  // configured or reachable, network error) simply leaves them hidden.
+  useEffect(() => {
+    let cancelled = false;
+    postLabels(detail.id)
+      .then((r) => {
+        if (!cancelled) setInferred({ labels: r.labels ?? {}, model: r.model });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [detail.id]);
 
   const scrollToGroup = useCallback((key: string) => {
     const starts = hexRef.current?.querySelectorAll<HTMLElement>("[data-span-start]") ?? [];
@@ -133,6 +148,8 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
                 active={active === fieldKey(f.name)}
                 onActivate={setActive}
                 onFocusGroup={scrollToGroup}
+                label={inferred?.labels[f.name]}
+                labelModel={inferred?.model}
               />
             ))}
           </section>

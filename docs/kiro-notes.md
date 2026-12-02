@@ -167,3 +167,11 @@
 **What Kiro did:** Added the span model (`lib/byteMap.ts`: groups header scalars, field descriptors and terminator, keeps underscores in field names, extracts the zero-length first-record marker), hex helpers, `HexDump` (offset, 16 hex bytes, ASCII; per-span outlines; memoised rows), `HeaderFacts`, `FieldCard`, `useReveal` (2 s file-order reveal, Skip, reduced motion, once per session) and `XRay`. Tests build a real 2-field DBF header with the parser's span names: frontend total 54 passed, 0 React warnings; build passed.
 **Correction:** My first hex cells mixed the `borderColor` shorthand with per-side colours; React warned this can drop span edges on re-render, so they now use longhands only. Tightened my own tests: the keyboard test now checks the exact element scrolled into view, and the reveal test no longer assumes zero spans lit after loading.
 **Kiro feature used:** spec
+
+---
+
+**Date:** 2026-12-02
+**User prompt:** Spec 05 Task 7 (Inferred labels in the UI).
+**What Kiro did:** The X-Ray calls `POST /api/resurrections/{id}/labels` after loading; labelled cards get a separate block with an amber Inferred badge and the model name, kept out of header facts; any failure hides labels with no error. Tests: shown on 200, partial labels, hidden on 503 and network failure, hostile label text rendered as text (no HTML). Frontend total 59 passed; build passed.
+**Correction:** none
+**Kiro feature used:** spec
