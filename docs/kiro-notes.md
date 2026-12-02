@@ -245,3 +245,9 @@
 **What Kiro did:** `backend/scripts/resurrect_cli.py` (stdlib only; path from argv or the hook's stdin JSON; upload, injection scan, plain-text summary) and command hook `.kiro/hooks/resurrect-on-drop.json` (PostFileCreate on `sample-data/*.dbf`). 6 CLI tests pass against a stub API; a live run resurrected the fixture (round_trip_verified true) and printed row 1 as flagged, not followed.
 **Correction:** none
 **Kiro feature used:** hook
+
+**Date:** 2026-12-03
+**User prompt:** Spec 04 on Autopilot (continued): Task 7, integration and acceptance.
+**What Kiro did:** Backend 303 passed, 1 skipped (symlink test on Windows); frontend 76 passed; build OK. Stdio round trip via `docker exec` listed six tools, resurrected and inspected the fixture, flagged row 1. Scoped security-event test lookups by `seq`, since dropped table names are reused. Still open for the user: add `.kiro/settings/mcp.json` from the README (path blocked for Kiro), then run R8.7 in Kiro chat.
+**Correction:** none
+**Kiro feature used:** spec

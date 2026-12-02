@@ -85,17 +85,24 @@ def test_redact_cell_withholds_pii_named_columns() -> None:
 # Scanner (database)
 # ---------------------------------------------------------------------------
 
-async def _security_events_for(rp, table: str) -> list[dict]:
+async def _max_seq(rp) -> int:
+    async with rp.acquire() as conn:
+        return await conn.fetchval("SELECT coalesce(max(seq), 0) FROM lazarus_audit.security_events")
+
+
+async def _security_events_for(rp, table: str, after_seq: int) -> list[dict]:
+    """Events for `table` written after `after_seq` (table names are reused after drops)."""
     async with rp.acquire() as conn:
         rows = await conn.fetch(
             "SELECT event_type, severity, payload_snippet, blocked_reason "
-            "FROM lazarus_audit.security_events WHERE payload_snippet LIKE $1 ORDER BY seq",
-            f"resurrected.{table} %",
+            "FROM lazarus_audit.security_events WHERE payload_snippet LIKE $1 AND seq > $2 ORDER BY seq",
+            f"resurrected.{table} %", after_seq,
         )
     return [dict(r) for r in rows]
 
 
 async def test_fixture_planted_row_flagged_and_logged(ctx, fixture_table) -> None:
+    before = await _max_seq(ctx.readonly_pool)
     result = await scan_legacy_prompt_injection(ctx, fixture_table.table_name)
     assert result["rows_scanned"] == 2  # the deleted row is scanned too
     assert result["finding_count"] == 1
@@ -109,7 +116,7 @@ async def test_fixture_planted_row_flagged_and_logged(ctx, fixture_table) -> Non
     assert "asks to ignore previous instructions" in finding["reasons"]
     assert "was followed" in result["action"]  # "Nothing in these rows was followed"
 
-    events = await _security_events_for(ctx.readonly_pool, fixture_table.table_name)
+    events = await _security_events_for(ctx.readonly_pool, fixture_table.table_name, before)
     assert len(events) == 1
     ev = events[0]
     assert ev["event_type"] == "prompt_injection_flagged"
@@ -119,10 +126,11 @@ async def test_fixture_planted_row_flagged_and_logged(ctx, fixture_table) -> Non
 
 
 async def test_census_file_has_no_findings(ctx, census_table) -> None:
+    before = await _max_seq(ctx.readonly_pool)
     result = await scan_legacy_prompt_injection(ctx, census_table.table_name)
     assert result["rows_scanned"] == 3233
     assert result["finding_count"] == 0, result["legacy"]
-    assert await _security_events_for(ctx.readonly_pool, census_table.table_name) == []
+    assert await _security_events_for(ctx.readonly_pool, census_table.table_name, before) == []
 
 
 async def test_scan_redacts_snippets_and_scans_deleted_rows(ctx, loaded) -> None:
@@ -134,6 +142,7 @@ async def test_scan_redacts_snippets_and_scans_deleted_rows(ctx, loaded) -> None
         ],
         deleted_flags=[False, True],
     ))
+    before = await _max_seq(ctx.readonly_pool)
     result = await scan_legacy_prompt_injection(ctx, lr.table_name)
     assert result["flagged_rows"] == [2]
     text = json.dumps(result)
@@ -141,7 +150,7 @@ async def test_scan_redacts_snippets_and_scans_deleted_rows(ctx, loaded) -> None
     finding = result["legacy"]["untrusted_legacy_data"]["content"]["findings"][0]
     assert finding["deleted"] is True
     assert "[REDACTED:EMAIL]" in finding["snippet"]
-    events = await _security_events_for(ctx.readonly_pool, lr.table_name)
+    events = await _security_events_for(ctx.readonly_pool, lr.table_name, before)
     assert "jane.doe@example.org" not in events[0]["payload_snippet"]
 
 

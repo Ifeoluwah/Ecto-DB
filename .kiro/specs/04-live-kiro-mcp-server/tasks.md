@@ -65,6 +65,6 @@ Work in order. Each task ends with its check passing, a kiro-notes entry and a c
 
 ## Task 7 — Integration and acceptance (R8)
 
-- [ ] Whole backend and frontend suites pass; frontend build passes.
-- [ ] Stdio round trip through `docker exec`: list tools, inspect the fixture, scan it.
-- [ ] Tick all boxes; record what can only be confirmed in Kiro chat (R8.7).
+- [x] Whole backend and frontend suites pass; frontend build passes.
+- [x] Stdio round trip through `docker exec`: list tools, inspect the fixture, scan it.
+- [x] Tick all boxes; record what can only be confirmed in Kiro chat (R8.7).
