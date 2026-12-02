@@ -8,6 +8,26 @@ import type { Span } from "../api";
 
 export type FieldPart = "name" | "type" | "length" | "decimal_count";
 
+/** Colour class of a span in the hex dump. */
+export type SpanKind = "header" | "name" | "type" | "size" | "terminator" | "other";
+
+export const KIND_COLOUR: Record<SpanKind, string> = {
+  header: "#7CF2B0", // header scalars
+  name: "#6FD3E8", // field name bytes
+  type: "#F2B84B", // field type byte
+  size: "#B79CFF", // length / decimal count
+  terminator: "#FF7A7A", // 0x0D header terminator
+  other: "#A9B3AD",
+};
+
+export const KIND_LABEL: Record<Exclude<SpanKind, "other">, string> = {
+  header: "Header scalars",
+  name: "Field name",
+  type: "Field type",
+  size: "Length / decimals",
+  terminator: "Terminator",
+};
+
 export type SpanModel = {
   id: number;
   offset: number;
@@ -15,6 +35,7 @@ export type SpanModel = {
   name: string;
   valueRepr: string;
   groupKey: string; // header:<fact> | field:<NAME> | header:terminator | other:<name>
+  kind: SpanKind;
   part: string; // human-readable part of the group this span holds
   order: number; // position in file order, used by the reveal animation
 };
@@ -81,18 +102,23 @@ export function buildModel(byteMap: Span[]): ByteMapModel {
     const field = parseFieldSpanName(s.name);
     let groupKey: string;
     let part: string;
+    let kind: SpanKind;
     if (header) {
       groupKey = headerKey(header.key);
       part = header.part;
+      kind = "header";
     } else if (field) {
       groupKey = fieldKey(field.field);
       part = `${field.field} ${FIELD_PART_LABEL[field.part]}`;
+      kind = field.part === "name" ? "name" : field.part === "type" ? "type" : "size";
     } else if (s.name === "header_terminator") {
       groupKey = headerKey("terminator");
       part = "header terminator";
+      kind = "terminator";
     } else {
       groupKey = `other:${s.name}`;
       part = s.name;
+      kind = "other";
     }
     return {
       id: i,
@@ -101,6 +127,7 @@ export function buildModel(byteMap: Span[]): ByteMapModel {
       name: s.name,
       valueRepr: s.value_repr,
       groupKey,
+      kind,
       part,
       order: i,
     };

@@ -8,7 +8,6 @@ type Props = {
   index: number;
   active: boolean;
   onActivate: (key: string | null) => void;
-  onFocusGroup: (key: string) => void;
   label?: string;
   labelEngine?: string | null;
   labelModel?: string | null;
@@ -19,7 +18,6 @@ export const FieldCard = memo(function FieldCard({
   index,
   active,
   onActivate,
-  onFocusGroup,
   label,
   labelEngine,
   labelModel,
@@ -40,12 +38,9 @@ export const FieldCard = memo(function FieldCard({
       aria-current={active ? "true" : undefined}
       onMouseEnter={() => onActivate(group)}
       onMouseLeave={() => onActivate(null)}
-      onFocus={() => {
-        onActivate(group);
-        onFocusGroup(group);
-      }}
+      onFocus={() => onActivate(group)}
       onBlur={() => onActivate(null)}
-      className={`panel p-4 transition-colors duration-150 ${active ? "border-ghost shadow-glow" : ""}`}
+      className={`panel p-4 transition-shadow duration-150 ${active ? "border-transparent outline outline-2 outline-ghost shadow-glow" : ""}`}
     >
       <div className="flex items-start justify-between gap-3">
         <h3 id={headingId} className="break-all font-mono text-base font-medium text-ghost">

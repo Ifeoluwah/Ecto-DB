@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, getResurrection, postLabels, type ResurrectionDetail } from "../../api";
+import { ApiError, getResurrection, requestLabelsOnce, type ResurrectionDetail } from "../../api";
 import { buildByteIndex, buildModel, fieldKey, headerFacts } from "../../lib/byteMap";
 import { base64ToBytes } from "../../lib/hex";
+import { EncodingCallout } from "./EncodingCallout";
 import { FieldCard } from "./FieldCard";
 import { HeaderFacts } from "./HeaderFacts";
-import { HexDump } from "./HexDump";
+import { HexDump, HexLegend } from "./HexDump";
+import { ShaLine } from "./ShaLine";
 import { useReveal } from "./useReveal";
 
 type State =
@@ -13,6 +15,24 @@ type State =
   | { kind: "error"; message: string }
   | { kind: "ready"; detail: ResurrectionDetail };
 
+type Inferred =
+  | { kind: "pending" }
+  | { kind: "hidden" }
+  | {
+      kind: "ready";
+      labels: Record<string, string>;
+      engine: string | null;
+      model: string | null;
+      fallbackReason: string | null;
+    };
+
+// Which pane the highlight came from: the other pane scrolls to follow it.
+type Source = "hex" | "side";
+
+function prefersReducedMotion(): boolean {
+  return typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
 export function XRay({ id }: { id: string }) {
   const [state, setState] = useState<State>({ kind: "loading" });
 
@@ -20,7 +40,9 @@ export function XRay({ id }: { id: string }) {
     let cancelled = false;
     setState({ kind: "loading" });
     getResurrection(id)
-      .then((detail) => !cancelled && setState({ kind: "ready", detail }))
+      .then((detail) => {
+        if (!cancelled) setState({ kind: "ready", detail });
+      })
       .catch((err: unknown) => {
         if (cancelled) return;
         if (err instanceof ApiError && err.status === 404) setState({ kind: "missing" });
@@ -60,41 +82,61 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
   const model = useMemo(() => buildModel(detail.byte_map), [detail.byte_map]);
   const byteIndex = useMemo(() => buildByteIndex(model.spans, bytes.length), [model.spans, bytes.length]);
   const facts = useMemo(() => headerFacts(detail.byte_map), [detail.byte_map]);
-  const [active, setActive] = useState<string | null>(null);
-  const { revealed, done, skip } = useReveal(detail.id, model.spans.length);
+  const { revealed, done, skip, replay, canReplay } = useReveal(detail.id, model.spans.length);
   const hexRef = useRef<HTMLDivElement>(null);
-  const [inferred, setInferred] = useState<{
-    labels: Record<string, string>;
-    engine: string | null;
-    model: string | null;
-    fallbackReason: string | null;
-  } | null>(null);
+  const sideRef = useRef<HTMLDivElement>(null);
+  const [highlight, setHighlight] = useState<{ key: string | null; source: Source }>({ key: null, source: "hex" });
+  const [inferred, setInferred] = useState<Inferred>({ kind: "pending" });
 
-  // Inferred labels are optional: any failure (503 when no model is
-  // configured or reachable, network error) simply leaves them hidden.
+  const fromHex = useCallback((key: string | null) => {
+    setHighlight((h) => (h.key === key && h.source === "hex" ? h : { key, source: "hex" }));
+  }, []);
+  const fromSide = useCallback((key: string | null) => {
+    setHighlight((h) => (h.key === key && h.source === "side" ? h : { key, source: "side" }));
+  }, []);
+
+  // Follow the highlight in the other pane: hovering or focusing a card or fact
+  // scrolls the hex to its first span; hovering a span scrolls to its card or fact.
+  useEffect(() => {
+    if (!highlight.key) return;
+    const behavior: ScrollBehavior = prefersReducedMotion() ? "auto" : "smooth";
+    const target =
+      highlight.source === "side"
+        ? Array.from(hexRef.current?.querySelectorAll<HTMLElement>("[data-span-start]") ?? []).find(
+            (el) => el.dataset.group === highlight.key
+          )
+        : Array.from(sideRef.current?.querySelectorAll<HTMLElement>("[data-group][tabindex]") ?? []).find(
+            (el) => el.dataset.group === highlight.key
+          );
+    target?.scrollIntoView({ block: "nearest", behavior });
+  }, [highlight]);
+
+  // Inferred labels are optional: one request per open; any failure (503 when
+  // no engine is available, network error) leaves them hidden.
   useEffect(() => {
     let cancelled = false;
-    postLabels(detail.id)
+    setInferred({ kind: "pending" });
+    requestLabelsOnce(detail.id)
       .then((r) => {
         if (!cancelled)
           setInferred({
+            kind: "ready",
             labels: r.labels ?? {},
             engine: r.engine ?? null,
             model: r.model ?? null,
             fallbackReason: r.fallback_reason ?? null,
           });
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) setInferred({ kind: "hidden" });
+      });
     return () => {
       cancelled = true;
     };
   }, [detail.id]);
 
-  const scrollToGroup = useCallback((key: string) => {
-    const starts = hexRef.current?.querySelectorAll<HTMLElement>("[data-span-start]") ?? [];
-    const first = Array.from(starts).find((el) => el.dataset.group === key);
-    first?.scrollIntoView({ block: "nearest" });
-  }, []);
+  const active = highlight.key;
+  const labels = inferred.kind === "ready" ? inferred : null;
 
   return (
     <div className="space-y-4">
@@ -105,11 +147,9 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
             <span className="font-mono text-bone">{detail.source_filename}</span> → table{" "}
             <span className="font-mono text-bone">resurrected.{detail.target_table}</span>
           </p>
-          <p className="truncate font-mono text-xs text-dust" title={detail.source_sha256}>
-            SHA-256 {detail.source_sha256}
-          </p>
+          <ShaLine sha={detail.source_sha256} />
         </div>
-        {!done && (
+        {!done ? (
           <button
             type="button"
             onClick={skip}
@@ -117,6 +157,16 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
           >
             Skip reveal
           </button>
+        ) : (
+          canReplay && (
+            <button
+              type="button"
+              onClick={replay}
+              className="rounded-md border border-edge px-3 py-1.5 text-sm text-ash hover:border-ghost/60 hover:text-bone"
+            >
+              Replay reveal
+            </button>
+          )
         )}
       </div>
 
@@ -125,7 +175,8 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
           <h2 id="hex-heading" className="label-caps mb-3">
             Raw header bytes
           </h2>
-          <div ref={hexRef} className="max-h-[70vh] overflow-auto pr-2">
+          <HexLegend />
+          <div ref={hexRef} className="max-h-[75vh] overflow-auto pr-2">
             <HexDump
               bytes={bytes}
               spans={model.spans}
@@ -133,42 +184,46 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
               firstRecordOffset={model.firstRecordOffset}
               activeGroup={active}
               revealed={revealed}
-              onActivate={setActive}
+              onActivate={fromHex}
             />
           </div>
         </section>
 
-        <div className="min-w-0 space-y-4">
+        <div ref={sideRef} className="min-w-0 space-y-4 xl:max-h-[calc(75vh+5rem)] xl:overflow-auto xl:p-1">
           <HeaderFacts
             facts={facts}
             encoding={detail.encoding}
             encodingSource={detail.encoding_source}
             activeGroup={active}
-            onActivate={setActive}
-            onFocusGroup={scrollToGroup}
+            onActivate={fromSide}
+          />
+          <EncodingCallout
+            source={detail.encoding_source}
+            encoding={detail.encoding}
+            languageDriver={facts.languageDriver}
+            evidence={detail.encoding_evidence ?? null}
           />
           <section aria-labelledby="fields-heading" className="space-y-3">
             <h2 id="fields-heading" className="label-caps">
               Fields ({detail.field_list.length})
             </h2>
-            {inferred?.engine && (
-              <p data-testid="engine-note" className="text-xs text-dust">
-                Inferred labels by {inferred.engine}
-                {inferred.model ? ` (${inferred.model})` : ""}
-                {inferred.fallbackReason ? `. Skipped first: ${inferred.fallbackReason}.` : "."}
-              </p>
-            )}
+            <p aria-live="polite" data-testid="engine-note" className="min-h-[1rem] text-xs text-dust">
+              {inferred.kind === "pending" && "Inferring labels…"}
+              {labels?.engine &&
+                `Inferred labels by ${labels.engine}${labels.model ? ` (${labels.model})` : ""}${
+                  labels.fallbackReason ? `. Skipped first: ${labels.fallbackReason}.` : "."
+                }`}
+            </p>
             {detail.field_list.map((f, i) => (
               <FieldCard
                 key={`${f.name}-${i}`}
                 field={f}
                 index={i}
                 active={active === fieldKey(f.name)}
-                onActivate={setActive}
-                onFocusGroup={scrollToGroup}
-                label={inferred?.labels[f.name]}
-                labelEngine={inferred?.engine}
-                labelModel={inferred?.model}
+                onActivate={fromSide}
+                label={labels?.labels[f.name]}
+                labelEngine={labels?.engine}
+                labelModel={labels?.model}
               />
             ))}
           </section>

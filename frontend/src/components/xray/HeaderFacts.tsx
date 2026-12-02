@@ -1,9 +1,12 @@
 import type { ReactNode } from "react";
 import type { EncodingSource } from "../../api";
 import { headerKey, type HeaderFacts as Facts } from "../../lib/byteMap";
+import { dormancy, formatHeaderDate } from "../../lib/time";
 import { Badge, EncodingSourceBadge } from "../Badge";
 
 type Row = { label: string; group: string; value: ReactNode };
+
+export const ACTIVE_RING = "outline outline-2 outline-ghost shadow-glow";
 
 export function HeaderFacts({
   facts,
@@ -11,14 +14,14 @@ export function HeaderFacts({
   encodingSource,
   activeGroup,
   onActivate,
-  onFocusGroup,
+  today = new Date(),
 }: {
   facts: Facts;
   encoding: string;
   encodingSource: EncodingSource;
   activeGroup: string | null;
   onActivate: (key: string | null) => void;
-  onFocusGroup: (key: string) => void;
+  today?: Date;
 }) {
   const rows: Row[] = [
     {
@@ -34,7 +37,9 @@ export function HeaderFacts({
       label: "Last update",
       group: headerKey("last_update"),
       value: facts.lastUpdate.iso ? (
-        <span className="font-mono">{facts.lastUpdate.iso}</span>
+        <span data-testid="time-of-death" title={`Header date ${facts.lastUpdate.iso}`}>
+          Last touched {formatHeaderDate(facts.lastUpdate.iso)} · {dormancy(facts.lastUpdate.iso, today)}
+        </span>
       ) : (
         <span className="text-ash">not a valid date ({facts.lastUpdate.raw})</span>
       ),
@@ -75,16 +80,13 @@ export function HeaderFacts({
         aria-current={active ? "true" : undefined}
         onMouseEnter={() => onActivate(group)}
         onMouseLeave={() => onActivate(null)}
-        onFocus={() => {
-          onActivate(group);
-          onFocusGroup(group);
-        }}
+        onFocus={() => onActivate(group)}
         onBlur={() => onActivate(null)}
-        className={`flex items-baseline justify-between gap-4 rounded-md border px-3 py-1.5 ${
-          active ? "border-ghost bg-ghost/10" : "border-transparent"
+        className={`flex items-baseline justify-between gap-4 rounded-md border px-3 py-1.5 transition-shadow duration-150 ${
+          active ? `border-transparent bg-ghost/10 ${ACTIVE_RING}` : "border-transparent"
         }`}
       >
-        <dt className="text-sm text-ash">{label}</dt>
+        <dt className="shrink-0 text-sm text-ash">{label}</dt>
         <dd className="text-right text-sm text-bone">{value}</dd>
       </div>
     );

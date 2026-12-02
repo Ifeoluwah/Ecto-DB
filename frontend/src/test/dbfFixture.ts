@@ -1,4 +1,4 @@
-import type { Field, ResurrectionDetail, Span } from "../api";
+import type { EncodingEvidence, EncodingSource, Field, ResurrectionDetail, Span } from "../api";
 
 type FieldSpec = { name: string; type: string; length: number; decimals: number; fallback?: boolean };
 
@@ -12,7 +12,18 @@ const DEFAULT_FIELDS: FieldSpec[] = [
  * exactly as backend/app/parsers/dbf.py names them, so the X-Ray is tested
  * against the same span names it gets in production.
  */
-export function makeDetail(opts: { fields?: FieldSpec[]; id?: string; asStrings?: boolean } = {}): ResurrectionDetail {
+export function makeDetail(
+  opts: {
+    fields?: FieldSpec[];
+    id?: string;
+    asStrings?: boolean;
+    langDriver?: number;
+    encoding?: string;
+    encodingSource?: EncodingSource;
+    evidence?: EncodingEvidence | null;
+  } = {}
+): ResurrectionDetail {
+  const langDriver = opts.langDriver ?? 0x57;
   const fields = opts.fields ?? DEFAULT_FIELDS;
   const headerLength = 32 + 32 * fields.length + 1;
   const recordLength = 1 + fields.reduce((n, f) => n + f.length, 0);
@@ -26,7 +37,7 @@ export function makeDetail(opts: { fields?: FieldSpec[]; id?: string; asStrings?
   view.setUint32(4, 1, true);
   view.setUint16(8, headerLength, true);
   view.setUint16(10, recordLength, true);
-  bytes[29] = 0x57;
+  bytes[29] = langDriver;
 
   const spans: Span[] = [
     { offset: 0, length: 1, name: "version", value_repr: "0x03" },
@@ -36,7 +47,12 @@ export function makeDetail(opts: { fields?: FieldSpec[]; id?: string; asStrings?
     { offset: 4, length: 4, name: "record_count", value_repr: "1" },
     { offset: 8, length: 2, name: "header_length", value_repr: String(headerLength) },
     { offset: 10, length: 2, name: "record_length", value_repr: String(recordLength) },
-    { offset: 29, length: 1, name: "language_driver_byte", value_repr: "0x57" },
+    {
+      offset: 29,
+      length: 1,
+      name: "language_driver_byte",
+      value_repr: `0x${langDriver.toString(16).toUpperCase().padStart(2, "0")}`,
+    },
   ];
 
   fields.forEach((f, i) => {
@@ -78,8 +94,9 @@ export function makeDetail(opts: { fields?: FieldSpec[]; id?: string; asStrings?
     id: opts.id ?? "res-1",
     source_filename: "county.dbf",
     target_table: "county",
-    encoding: "cp1252",
-    encoding_source: "Header-Extracted",
+    encoding: opts.encoding ?? "cp1252",
+    encoding_source: opts.encodingSource ?? "Header-Extracted",
+    encoding_evidence: opts.evidence ?? null,
     created_at: "2026-12-01T10:00:00Z",
     source_sha256: "ab".repeat(32),
     // The real GET endpoint returns these two as JSON strings.

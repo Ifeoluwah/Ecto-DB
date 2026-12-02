@@ -49,5 +49,8 @@ export function useReveal(id: string, total: number) {
   }, [done, id, total]);
 
   const skip = useCallback(() => setRevealed(total), [total]);
-  return { revealed, done, skip };
+  // Replays the animation on demand (hidden when reduced motion is preferred).
+  const replay = useCallback(() => setRevealed(0), []);
+  const canReplay = total > 0 && !prefersReducedMotion();
+  return { revealed, done, skip, replay, canReplay };
 }

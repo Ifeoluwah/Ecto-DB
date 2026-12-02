@@ -10,6 +10,7 @@ GET  /api/resurrections/{id} — single resurrection (raw_header_bytes base64-en
 from __future__ import annotations
 
 import base64
+import json
 import logging
 from typing import Any
 
@@ -17,6 +18,7 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 
 from .dbf import MemoFieldError, ParseError, parse_dbf
+from .evidence import encoding_evidence
 from .loader import load
 from .normalise import normalise
 from ..verifier.verify import verify
@@ -188,6 +190,15 @@ async def get_resurrection(resurrection_id: str) -> JSONResponse:
     if row is None:
         raise HTTPException(status_code=404, detail="Resurrection not found")
 
+    # Evidence for the X-Ray encoding callout, only when the encoding was not
+    # declared by the header (Detected or Assumed).
+    evidence = None
+    if row["encoding_source"] in ("Detected", "Assumed"):
+        fields = row["field_list"]
+        fields = json.loads(fields) if isinstance(fields, str) else fields
+        async with readonly_pool.acquire() as conn:
+            evidence = await encoding_evidence(conn, row["target_table"], fields, row["encoding"])
+
     return JSONResponse(content={
         "id": str(row["id"]),
         "source_filename": row["source_filename"],
@@ -198,5 +209,6 @@ async def get_resurrection(resurrection_id: str) -> JSONResponse:
         "byte_map": row["byte_map"],
         "field_list": row["field_list"],
         "raw_header_bytes": base64.b64encode(row["raw_header_bytes"]).decode(),
+        "encoding_evidence": evidence,
         "created_at": row["created_at"].isoformat(),
     })

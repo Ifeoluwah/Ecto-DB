@@ -1,9 +1,20 @@
 import { memo, useMemo, type CSSProperties, type FocusEvent, type MouseEvent } from "react";
-import type { SpanModel } from "../../lib/byteMap";
+import { KIND_COLOUR, KIND_LABEL, type SpanKind, type SpanModel } from "../../lib/byteMap";
 import { BYTES_PER_ROW, asciiChar, hexByte, offsetLabel, rowCount } from "../../lib/hex";
 
-const GHOST = "#7CF2B0";
-const GHOST_DIM = "rgba(124, 242, 176, 0.45)";
+// Fill opacities per state. Text stays at >= 4.5:1 on every fill: bone on the
+// 15% / 30% fills (>= 6.5:1), and muted text on the dimmed fill (>= 4.57:1).
+const FILL = { idle: 0.15, active: 0.3, dim: 0.05 }; // dim = about 35% of the idle fill
+const EDGE_DIM = 0.35;
+const RECORD_MARK = "#7CF2B0";
+
+type CellState = "hidden" | "idle" | "dim" | "active";
+
+export function rgba(hex: string, alpha: number): string {
+  const h = hex.replace("#", "");
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
 
 type Props = {
   bytes: Uint8Array;
@@ -22,23 +33,53 @@ type RowProps = {
   byteIndex: Int32Array;
   firstRecordOffset: number | null;
   active: string | null; // the active group, only when this row contains it
-  revealed: number; // the reveal threshold, only when this row contains spans
+  dimming: boolean; // something is active and this row has spans
+  revealed: number; // reveal threshold, only when this row contains spans
 };
 
-function cellStyle(span: SpanModel, offset: number, col: number, lastInRow: boolean, colour: string): CSSProperties {
-  const startEdge = offset === span.offset || col === 0;
-  const endEdge = offset === span.offset + span.length - 1 || lastInRow;
+function cellStyle(state: CellState, kind: SpanKind, startEdge: boolean, endEdge: boolean): CSSProperties {
+  const colour = KIND_COLOUR[kind];
+  if (state === "hidden") {
+    return {
+      backgroundColor: "transparent",
+      borderTopColor: "transparent",
+      borderBottomColor: "transparent",
+      borderLeftColor: "transparent",
+      borderRightColor: "transparent",
+    };
+  }
+  const edge = state === "dim" ? rgba(colour, EDGE_DIM) : colour;
   // Longhands only: mixing the borderColor shorthand with per-side colours lets
   // React drop a side's colour on re-render.
-  return {
-    borderTopColor: colour,
-    borderBottomColor: colour,
-    borderLeftColor: startEdge ? colour : "transparent",
-    borderRightColor: endEdge ? colour : "transparent",
+  const style: CSSProperties = {
+    backgroundColor: rgba(colour, FILL[state]),
+    borderTopColor: edge,
+    borderBottomColor: edge,
+    borderLeftColor: startEdge ? edge : "transparent",
+    borderRightColor: endEdge ? edge : "transparent",
   };
+  if (state === "active") {
+    // A second inset pixel on the span's outer edges makes a 2px outline,
+    // plus a soft glow in the span's own colour.
+    const rings = [`inset 0 1px 0 ${colour}`, `inset 0 -1px 0 ${colour}`];
+    if (startEdge) rings.push(`inset 1px 0 0 ${colour}`);
+    if (endEdge) rings.push(`inset -1px 0 0 ${colour}`);
+    rings.push(`0 0 8px ${rgba(colour, 0.55)}`);
+    style.boxShadow = rings.join(", ");
+  }
+  return style;
 }
 
-const HexRow = memo(function HexRow({ row, bytes, spans, byteIndex, firstRecordOffset, active, revealed }: RowProps) {
+const HexRow = memo(function HexRow({
+  row,
+  bytes,
+  spans,
+  byteIndex,
+  firstRecordOffset,
+  active,
+  dimming,
+  revealed,
+}: RowProps) {
   const start = row * BYTES_PER_ROW;
   const end = Math.min(bytes.length, start + BYTES_PER_ROW);
 
@@ -59,7 +100,7 @@ const HexRow = memo(function HexRow({ row, bytes, spans, byteIndex, firstRecordO
           key={`${kind}-${offset}`}
           aria-hidden="true"
           className={`inline-block border border-transparent text-center text-dust ${width}${gap}`}
-          style={dataStart ? { borderLeftColor: GHOST } : undefined}
+          style={dataStart ? { borderLeftColor: RECORD_MARK } : undefined}
         >
           {text}
         </span>
@@ -68,18 +109,18 @@ const HexRow = memo(function HexRow({ row, bytes, spans, byteIndex, firstRecordO
     const span = spans[sid];
     const isActive = active === span.groupKey;
     const shown = span.order < revealed;
-    const colour = isActive ? GHOST : shown ? GHOST_DIM : "transparent";
+    const state: CellState = isActive ? "active" : !shown ? "hidden" : dimming ? "dim" : "idle";
+    const startEdge = offset === span.offset || col === 0;
+    const endEdge = offset === span.offset + span.length - 1 || offset === end - 1 || col === BYTES_PER_ROW - 1;
     const isStart = kind === "hex" && offset === span.offset;
-    const tone = isActive
-      ? "bg-ghost/15 text-ghost shadow-[0_0_8px_rgba(124,242,176,0.35)]"
-      : shown
-        ? "text-bone"
-        : "text-ash";
+    const textClass = state === "dim" || state === "hidden" ? "text-dust" : "text-bone";
     return (
       <span
         key={`${kind}-${offset}`}
         data-group={span.groupKey}
         data-span={span.id}
+        data-kind={span.kind}
+        data-state={state}
         data-active={isActive ? "true" : "false"}
         data-revealed={shown ? "true" : "false"}
         data-span-start={isStart ? "" : undefined}
@@ -91,8 +132,8 @@ const HexRow = memo(function HexRow({ row, bytes, spans, byteIndex, firstRecordO
         }
         aria-hidden={isStart ? undefined : "true"}
         title={`${span.part}: ${span.valueRepr} (offset ${span.offset})`}
-        className={`inline-block cursor-default border text-center transition-colors duration-150 ${width}${gap} ${tone}`}
-        style={cellStyle(span, offset, col, offset === end - 1 || col === BYTES_PER_ROW - 1, colour)}
+        className={`inline-block cursor-default border text-center transition-[background-color,box-shadow,color] duration-150 ${width}${gap} ${textClass}`}
+        style={cellStyle(state, span.kind, startEdge, endEdge)}
       >
         {text}
       </span>
@@ -115,6 +156,28 @@ const HexRow = memo(function HexRow({ row, bytes, spans, byteIndex, firstRecordO
   );
 });
 
+export function HexLegend() {
+  const kinds = Object.keys(KIND_LABEL) as Exclude<SpanKind, "other">[];
+  return (
+    <ul aria-label="Byte colour legend" className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ash">
+      {kinds.map((k) => (
+        <li key={k} data-testid={`legend-${k}`} className="flex items-center gap-1.5">
+          <span
+            aria-hidden="true"
+            className="inline-block h-3 w-3 rounded-sm border"
+            style={{ backgroundColor: rgba(KIND_COLOUR[k], FILL.idle), borderColor: KIND_COLOUR[k] }}
+          />
+          {KIND_LABEL[k]}
+        </li>
+      ))}
+      <li className="flex items-center gap-1.5">
+        <span aria-hidden="true" className="inline-block h-3 w-3 rounded-sm border border-edge" />
+        Reserved or record data
+      </li>
+    </ul>
+  );
+}
+
 function groupFrom(target: EventTarget | null): string | null {
   const el = target instanceof HTMLElement ? target.closest<HTMLElement>("[data-group]") : null;
   return el?.dataset.group ?? null;
@@ -132,7 +195,7 @@ export const HexDump = memo(function HexDump({
   const rows = rowCount(bytes.length);
 
   // Per row: which groups it contains and whether it has any spans. Rows only
-  // re-render when the highlight or reveal state that concerns them changes.
+  // re-render when the highlight, dimming or reveal state that concerns them changes.
   const rowInfo = useMemo(() => {
     const info = Array.from({ length: rows }, () => ({ groups: new Set<string>(), hasSpans: false }));
     for (let o = 0; o < bytes.length; o++) {
@@ -175,25 +238,29 @@ export const HexDump = memo(function HexDump({
         </span>
         <span>ASCII</span>
       </div>
-      {Array.from({ length: rows }, (_, r) => (
-        <div key={r}>
-          {r === boundaryRow && firstRecordOffset !== null && (
-            <p data-testid="records-boundary" className="my-1 border-t border-edge pt-1 text-xs text-ash">
-              Records begin at offset {firstRecordOffset} (0x{firstRecordOffset.toString(16).toUpperCase()}), marked with
-              a green bar below
-            </p>
-          )}
-          <HexRow
-            row={r}
-            bytes={bytes}
-            spans={spans}
-            byteIndex={byteIndex}
-            firstRecordOffset={firstRecordOffset}
-            active={activeGroup !== null && rowInfo[r].groups.has(activeGroup) ? activeGroup : null}
-            revealed={rowInfo[r].hasSpans ? revealed : 0}
-          />
-        </div>
-      ))}
+      {Array.from({ length: rows }, (_, r) => {
+        const info = rowInfo[r];
+        return (
+          <div key={r}>
+            {r === boundaryRow && firstRecordOffset !== null && (
+              <p data-testid="records-boundary" className="my-1 border-t border-edge pt-1 text-xs text-ash">
+                Records begin at offset {firstRecordOffset} (0x{firstRecordOffset.toString(16).toUpperCase()}), marked
+                with a green bar below
+              </p>
+            )}
+            <HexRow
+              row={r}
+              bytes={bytes}
+              spans={spans}
+              byteIndex={byteIndex}
+              firstRecordOffset={firstRecordOffset}
+              active={activeGroup !== null && info.groups.has(activeGroup) ? activeGroup : null}
+              dimming={activeGroup !== null && info.hasSpans}
+              revealed={info.hasSpans ? revealed : 0}
+            />
+          </div>
+        );
+      })}
     </div>
   );
 });

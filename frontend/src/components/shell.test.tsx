@@ -105,24 +105,66 @@ describe("routing and navigation", () => {
   });
 });
 
-describe("past resurrections", () => {
-  const row = (i: number) => ({
+describe("past resurrections drawer", () => {
+  const row = (i: number, sha = `sha-${i}`, created = `2026-12-01T10:${String(59 - (i % 60)).padStart(2, "0")}:00Z`) => ({
     id: `id-${i}`,
     source_filename: `file_${i}.dbf`,
+    source_sha256: sha,
     target_table: `file_${i}`,
     encoding: "cp1252",
     encoding_source: "Header-Extracted",
-    created_at: "2026-12-01T10:00:00Z",
+    created_at: created,
     byte_map: "[]",
     field_list: "[]",
   });
 
-  it("lists 25, links each to its X-Ray, and shows more on request", async () => {
+  const openDrawer = () => fireEvent.click(screen.getByRole("button", { name: "History" }));
+
+  it("starts closed and toggles with aria-expanded", async () => {
+    mockFetch({
+      "GET /api/health": { status: 200, body: HEALTH_OK },
+      "GET /api/resurrections": { status: 200, body: [row(0)] },
+    });
+    render(<App />);
+    const toggle = screen.getByRole("button", { name: "History" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("complementary", { name: "Past resurrections drawer" })).not.toBeInTheDocument();
+    openDrawer();
+    expect(screen.getByRole("button", { name: "Hide history" })).toHaveAttribute("aria-expanded", "true");
+    expect(await screen.findByText("file_0.dbf")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Hide history" }));
+    expect(screen.queryByText("file_0.dbf")).not.toBeInTheDocument();
+  });
+
+  it("keeps one entry per source SHA-256, linking to the latest upload", async () => {
+    mockFetch({
+      "GET /api/health": { status: 200, body: HEALTH_OK },
+      "GET /api/resurrections": {
+        status: 200,
+        body: [
+          { ...row(1, "same"), source_filename: "county.dbf", created_at: "2026-12-01T09:00:00Z" },
+          { ...row(2, "same"), source_filename: "county.dbf", created_at: "2026-12-02T09:00:00Z" },
+          { ...row(3, "same"), source_filename: "county.dbf", created_at: "2026-11-30T09:00:00Z" },
+          row(4, "other"),
+        ],
+      },
+    });
+    render(<App />);
+    openDrawer();
+    const entries = await screen.findAllByText("county.dbf");
+    expect(entries).toHaveLength(1);
+    expect(entries[0].closest("a")).toHaveAttribute("href", "#/xray/id-2");
+    expect(screen.getByText(/latest of 3 uploads/)).toBeInTheDocument();
+    expect(screen.getByText("file_4.dbf")).toBeInTheDocument();
+  });
+
+  it("lists 25 sources, links each to its X-Ray, and shows more on request", async () => {
     mockFetch({
       "GET /api/health": { status: 200, body: HEALTH_OK },
       "GET /api/resurrections": { status: 200, body: Array.from({ length: 30 }, (_, i) => row(i)) },
     });
     render(<App />);
+    openDrawer();
     await screen.findByText("file_0.dbf");
     expect(screen.getByText("file_24.dbf")).toBeInTheDocument();
     expect(screen.queryByText("file_25.dbf")).not.toBeInTheDocument();
@@ -139,6 +181,7 @@ describe("past resurrections", () => {
       "GET /api/resurrections": { status: 200, body: [] },
     });
     render(<App />);
+    openDrawer();
     expect(await screen.findByText(/None yet/)).toBeInTheDocument();
   });
 });

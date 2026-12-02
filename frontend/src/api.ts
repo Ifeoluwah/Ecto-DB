@@ -35,17 +35,24 @@ export type EncodingSource =
 export type ResurrectionSummary = {
   id: string;
   source_filename: string;
+  source_sha256: string;
   target_table: string;
   encoding: string;
   encoding_source: EncodingSource;
   created_at: string;
 };
 
+/** Present for Detected / Assumed encodings; counted from the resurrected table. */
+export type EncodingEvidence = {
+  non_ascii_bytes: number;
+  example: string | null;
+};
+
 export type ResurrectionDetail = ResurrectionSummary & {
-  source_sha256: string;
   byte_map: Span[];
   field_list: Field[];
   raw_header_bytes: string; // base64
+  encoding_evidence?: EncodingEvidence | null;
 };
 
 export type ResurrectResult = {
@@ -122,6 +129,7 @@ export async function listResurrections(): Promise<ResurrectionSummary[]> {
   return rows.map((r) => ({
     id: r.id,
     source_filename: r.source_filename,
+    source_sha256: r.source_sha256,
     target_table: r.target_table,
     encoding: r.encoding,
     encoding_source: r.encoding_source,
@@ -158,4 +166,22 @@ export async function postLabels(id: string): Promise<LabelsResponse> {
   });
   if (!res.ok) throw await errorFrom(res);
   return (await res.json()) as LabelsResponse;
+}
+
+// One labels request per resurrection per page session. React StrictMode runs
+// effects twice in development, which would otherwise send two engine calls.
+// Failures are forgotten so a later open (e.g. after a key is added) retries.
+const labelRequests = new Map<string, Promise<LabelsResponse>>();
+
+export function requestLabelsOnce(id: string): Promise<LabelsResponse> {
+  const existing = labelRequests.get(id);
+  if (existing) return existing;
+  const request = postLabels(id);
+  labelRequests.set(id, request);
+  request.catch(() => labelRequests.delete(id));
+  return request;
+}
+
+export function resetLabelRequests(): void {
+  labelRequests.clear();
 }

@@ -4,6 +4,20 @@ import { xrayHref } from "../router";
 
 export const PAGE_SIZE = 25;
 
+export type SourceEntry = { latest: ResurrectionSummary; uploads: number };
+
+/** One entry per source file (by SHA-256), keeping the most recent upload. */
+export function latestPerSource(rows: ResurrectionSummary[]): SourceEntry[] {
+  const sorted = [...rows].sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const bySha = new Map<string, SourceEntry>();
+  for (const r of sorted) {
+    const entry = bySha.get(r.source_sha256);
+    if (entry) entry.uploads += 1;
+    else bySha.set(r.source_sha256, { latest: r, uploads: 1 });
+  }
+  return [...bySha.values()];
+}
+
 export function ResurrectionList({
   refreshKey,
   activeId,
@@ -11,7 +25,7 @@ export function ResurrectionList({
   refreshKey: number;
   activeId: string | null;
 }) {
-  const [rows, setRows] = useState<ResurrectionSummary[] | null>(null);
+  const [entries, setEntries] = useState<SourceEntry[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [shown, setShown] = useState(PAGE_SIZE);
 
@@ -20,7 +34,7 @@ export function ResurrectionList({
     listResurrections()
       .then((r) => {
         if (!cancelled) {
-          setRows(r);
+          setEntries(latestPerSource(r));
           setFailed(false);
         }
       })
@@ -33,32 +47,34 @@ export function ResurrectionList({
   }, [refreshKey]);
 
   return (
-    <section aria-labelledby="past-heading" className="panel p-4">
-      <h2 id="past-heading" className="label-caps mb-3">
+    <section aria-labelledby="past-heading" className="panel p-3">
+      <h2 id="past-heading" className="label-caps mb-2">
         Past resurrections
       </h2>
       {failed && <p className="text-sm text-blood">Could not load past resurrections.</p>}
-      {!failed && rows === null && <p className="text-sm text-dust">Loading…</p>}
-      {rows !== null && rows.length === 0 && (
+      {!failed && entries === null && <p className="text-sm text-dust">Loading…</p>}
+      {entries !== null && entries.length === 0 && (
         <p className="text-sm text-dust">None yet. Upload a .dbf file to begin.</p>
       )}
-      {rows !== null && rows.length > 0 && (
+      {entries !== null && entries.length > 0 && (
         <>
           <ul className="space-y-1">
-            {rows.slice(0, shown).map((r) => {
+            {entries.slice(0, shown).map(({ latest: r, uploads }) => {
               const active = r.id === activeId;
               return (
-                <li key={r.id}>
+                <li key={r.source_sha256}>
                   <a
                     href={xrayHref(r.id)}
                     aria-current={active ? "true" : undefined}
-                    className={`block rounded-md border px-3 py-2 ${
+                    title={`${r.source_filename} · SHA-256 ${r.source_sha256}`}
+                    className={`block rounded-md border px-2.5 py-1.5 ${
                       active ? "border-ghost/50 bg-crypt" : "border-transparent hover:border-edge"
                     }`}
                   >
                     <span className="block truncate font-mono text-sm text-bone">{r.source_filename}</span>
                     <span className="block truncate text-xs text-ash">
-                      {r.target_table} · {r.encoding}
+                      {r.encoding}
+                      {uploads > 1 ? ` · latest of ${uploads} uploads` : ""}
                     </span>
                     <span className="block text-xs text-dust">
                       <time dateTime={r.created_at}>{new Date(r.created_at).toLocaleString()}</time>
@@ -68,13 +84,13 @@ export function ResurrectionList({
               );
             })}
           </ul>
-          {rows.length > shown && (
+          {entries.length > shown && (
             <button
               type="button"
               onClick={() => setShown((n) => n + PAGE_SIZE)}
-              className="mt-3 text-sm text-ghost hover:underline"
+              className="mt-2 text-sm text-ghost hover:underline"
             >
-              Show more ({rows.length - shown} older)
+              Show more ({entries.length - shown} older)
             </button>
           )}
         </>

@@ -73,7 +73,7 @@ describe("Inferred labels", () => {
     await waitFor(() => expect(calls.some((c) => c.key === "POST /api/resurrections/res-1/labels")).toBe(true));
     expect(screen.queryByTestId("inferred-label")).not.toBeInTheDocument();
     expect(screen.queryByText("Inferred")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("engine-note")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("engine-note")).toBeEmptyDOMElement());
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 

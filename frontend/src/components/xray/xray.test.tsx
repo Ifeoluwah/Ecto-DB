@@ -61,7 +61,10 @@ describe("X-Ray layout", () => {
     const facts = screen.getByRole("region", { name: "Header facts" });
     expect(within(facts).getByText("0x03")).toBeInTheDocument();
     expect(within(facts).getByText("dBASE III, no memo")).toBeInTheDocument();
-    expect(within(facts).getByText("2019-08-02")).toBeInTheDocument();
+    expect(within(facts).getByTestId("time-of-death")).toHaveTextContent(
+      /^Last touched 2 Aug 2019 · dormant \d+ years?$/
+    );
+    expect(within(facts).getByTestId("time-of-death")).toHaveAttribute("title", "Header date 2019-08-02");
     expect(within(facts).getByText("97 bytes")).toBeInTheDocument();
     expect(within(facts).getByText("31 bytes")).toBeInTheDocument();
     expect(within(facts).getByText("cp1252")).toBeInTheDocument();
@@ -151,16 +154,21 @@ describe("linked highlighting", () => {
     expect(starts).toHaveLength(8 + 4 * 2 + 1);
     expect(starts[0]).toHaveAttribute("aria-label", "version byte, offset 0, 1 byte, value 0x03");
 
-    await user.tab(); // first focusable element: the version byte
+    // Tab: first focusable is the SHA copy button, then the version byte
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Copy SHA-256" }));
+    await user.tab();
     expect(document.activeElement).toBe(starts[0]);
     expect(fact("Version")).toHaveAttribute("data-active", "true");
+    // Focusing a span scrolls its header fact into view in the side pane
+    expect(scrolled).toEqual([fact("Version")]);
 
     act(() => card("TEL_NO").focus());
     expect(card("TEL_NO")).toHaveAttribute("aria-current", "true");
     expect(cells("field:TEL_NO").every((c) => c.dataset.active === "true")).toBe(true);
     // Focusing the card scrolls its first span (the name bytes) into view
     const telStart = Array.from(starts).find((s) => s.dataset.group === "field:TEL_NO")!;
-    expect(scrolled).toEqual([telStart]);
+    expect(scrolled).toEqual([fact("Version"), telStart]);
     expect(telStart.getAttribute("aria-label")).toBe("TEL_NO field name, offset 64, 11 bytes, value TEL_NO");
   });
 });
