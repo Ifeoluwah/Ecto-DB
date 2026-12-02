@@ -117,3 +117,13 @@
 **What Kiro did:** Added `raw_records` (raw field bytes) to `ParseResult`; rewrote `test_parser_parity` to compare raw bytes against `DBF(..., raw=True)` (own active vs `dbf.records`, own deleted vs `dbf.deleted`, counts asserted); added `test_checksum_roundtrip_property` (25 fast / 100 full, drops each table); made `test_failed_load_rollback` force a COPY failure and assert no table and no meta row. Full profile: 1600 examples over 4 properties. Whole suite: 56 passed, 0 failed.
 **Correction:** Parity test had silent early returns and compared decoded strings; replaced with strict raw-byte comparison with correct active/deleted alignment; added DB checksum property. Also found: pbt_summary.json recorded configured max_examples, not examples run (Hypothesis's own plugin shadowed the collector), so the earlier "1500 examples" figure was a guess; now counts real valid test cases. The old rollback test never triggered a rollback.
 **Kiro feature used:** property-based testing
+
+## Spec 05: hex-xray-and-field-cards
+
+---
+
+**Date:** 2026-12-02
+**User prompt:** Create and implement spec 05 (hex X-ray, field cards, app shell with status badges and navigation, optional Inferred labels) without waiting for approval.
+**What Kiro did:** Wrote spec 05 requirements, design and tasks. Task 1: added migration `002-resurrection-labels.sql` (nullable `labels`, `labels_model`, `labels_created_at`) and replaced the 001-only runner with one that applies every `NNN-*.sql` in order. Columns confirmed; health ok; backend suite 56 passed.
+**Correction:** The prompt was cut off at "Cache labels in lazarus_meta (new nullable"; assumed a nullable labels column added by migration 002. Found that GET `/api/resurrections` returns `byte_map`/`field_list` as JSON strings (POST returns arrays); left the backend as is and made the frontend accept both.
+**Kiro feature used:** spec

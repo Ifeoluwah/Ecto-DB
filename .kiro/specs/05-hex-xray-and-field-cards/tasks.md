@@ -1,20 +1,20 @@
-# Spec 05 — Tasks
+# Spec 05 â€” Tasks
 
 Work through these in order. Each task ends with its check passing, a kiro-notes entry and a commit `Spec 05 Task N: <title>`.
 
 ---
 
-## Task 1 — Migrations: labels columns and runner (R6.1, R6.2)
+## Task 1 â€” Migrations: labels columns and runner (R6.1, R6.2)
 
-- [ ] Write `backend/db/migrations/002-resurrection-labels.sql` (three nullable columns, `ADD COLUMN IF NOT EXISTS`).
-- [ ] Replace the 001-only runner in `backend/app/main.py` with one that applies every `NNN-*.sql` in filename order.
-- [ ] Rebuild the backend; confirm the columns exist and `/api/health` is `ok`.
+- [x] Write `backend/db/migrations/002-resurrection-labels.sql` (three nullable columns, `ADD COLUMN IF NOT EXISTS`).
+- [x] Replace the 001-only runner in `backend/app/main.py` with one that applies every `NNN-*.sql` in filename order.
+- [x] Rebuild the backend; confirm the columns exist and `/api/health` is `ok`.
 
 **Check:** `\d lazarus_meta.resurrections` lists `labels`, `labels_model`, `labels_created_at`; backend suite still passes.
 
 ---
 
-## Task 2 — PII redaction (R6.5, R7.1)
+## Task 2 â€” PII redaction (R6.5, R7.1)
 
 - [ ] `backend/app/privacy/pii.py`: `redact()`, `field_name_suggests_pii()`, NHS Modulus 11.
 - [ ] `backend/tests/privacy/test_pii.py`: every kind, valid and invalid NHS numbers, name hints, and unchanged ordinary values (county names, FIPS codes, `-086.6464395`, `+32.5322367`).
@@ -23,7 +23,7 @@ Work through these in order. Each task ends with its check passing, a kiro-notes
 
 ---
 
-## Task 3 — Labels endpoint (R6.3, R6.4, R6.6–R6.10, R7.2)
+## Task 3 â€” Labels endpoint (R6.3, R6.4, R6.6â€“R6.10, R7.2)
 
 - [ ] `config.py`: optional `llm_api_key`; `.env.example` documents `LLM_API_KEY`.
 - [ ] `backend/app/labels/llm.py`: `request_labels()`, `parse_labels()`, `LabelError`.
@@ -35,7 +35,7 @@ Work through these in order. Each task ends with its check passing, a kiro-notes
 
 ---
 
-## Task 4 — Frontend foundation and app shell (R1, R2)
+## Task 4 â€” Frontend foundation and app shell (R1, R2)
 
 - [ ] Add dependencies: `@fontsource/space-grotesk`, `@fontsource/ibm-plex-mono`; dev: `vitest`, `jsdom`, `@testing-library/react`, `@testing-library/dom`, `@testing-library/user-event`, `@testing-library/jest-dom`. Add `npm test`.
 - [ ] Theme tokens in `tailwind.config.js`; base styles in `index.css`.
@@ -45,7 +45,7 @@ Work through these in order. Each task ends with its check passing, a kiro-notes
 
 ---
 
-## Task 5 — Altar upload (R3)
+## Task 5 â€” Altar upload (R3)
 
 - [ ] `Altar.tsx`: drop zone + picker, encoding dropdown, upload state, error alert, navigate on success.
 
@@ -53,7 +53,7 @@ Work through these in order. Each task ends with its check passing, a kiro-notes
 
 ---
 
-## Task 6 — Hex-to-Soul X-Ray (R4)
+## Task 6 â€” Hex-to-Soul X-Ray (R4)
 
 - [ ] `lib/byteMap.ts`, `lib/hex.ts`.
 - [ ] `HexDump`, `HeaderFacts`, `FieldCard`, `XRay`, `useReveal`.
@@ -62,7 +62,7 @@ Work through these in order. Each task ends with its check passing, a kiro-notes
 
 ---
 
-## Task 7 — Inferred labels in the UI (R5)
+## Task 7 â€” Inferred labels in the UI (R5)
 
 - [ ] `postLabels()` in `api.ts`; labels block with amber "Inferred" badge on `FieldCard`; hidden on failure.
 
@@ -70,7 +70,7 @@ Work through these in order. Each task ends with its check passing, a kiro-notes
 
 ---
 
-## Task 8 — Integration and acceptance (R7.4, R7.5)
+## Task 8 â€” Integration and acceptance (R7.4, R7.5)
 
 - [ ] Rebuild the stack (`docker compose up -d --build`).
 - [ ] Full backend suite and frontend tests pass; `npm run build` passes.

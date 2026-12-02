@@ -17,34 +17,33 @@ from .db.pools import close_pools, ingestor_pool, open_pools, readonly_pool
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
-# Migration: 001-lazarus-meta.sql
+# Migrations: every backend/db/migrations/NNN-*.sql, in filename order
 # ---------------------------------------------------------------------------
 
-MIGRATION_PATH = Path(__file__).parent.parent / "db" / "migrations" / "001-lazarus-meta.sql"
+MIGRATIONS_DIR = Path(__file__).parent.parent / "db" / "migrations"
 
 
-async def _apply_migration() -> None:
-    """Apply 001-lazarus-meta.sql via ingestor_pool if the table doesn't yet exist."""
+def _migration_files() -> list[Path]:
+    return sorted(MIGRATIONS_DIR.glob("[0-9][0-9][0-9]-*.sql"))
+
+
+async def _apply_migrations() -> None:
+    """
+    Apply every migration via ingestor_pool. Each file is idempotent, so all
+    of them run on every startup. A failure is logged and stops later files
+    (they may depend on earlier ones); startup continues so /api/health can
+    still report the problem.
+    """
     from .db.pools import ingestor_pool as ip
-    try:
-        # Check whether the table already exists
-        async with ip.acquire() as conn:
-            exists = await conn.fetchval(
-                """
-                SELECT 1 FROM information_schema.tables
-                 WHERE table_schema = 'lazarus_meta'
-                   AND table_name   = 'resurrections'
-                """
-            )
-        if not exists:
-            sql = MIGRATION_PATH.read_text(encoding="utf-8")
+    for path in _migration_files():
+        try:
+            sql = path.read_text(encoding="utf-8")
             async with ip.acquire() as conn:
                 await conn.execute(sql)
-            logger.info("Migration 001-lazarus-meta.sql applied.")
-        else:
-            logger.info("Migration 001-lazarus-meta.sql already applied; skipping.")
-    except Exception:
-        logger.exception("Failed to apply migration 001-lazarus-meta.sql — continuing.")
+            logger.info("Migration %s applied.", path.name)
+        except Exception:
+            logger.exception("Migration %s failed; skipping later migrations.", path.name)
+            return
 
 
 # ---------------------------------------------------------------------------
@@ -54,7 +53,7 @@ async def _apply_migration() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await open_pools(settings.ingestor_database_url, settings.readonly_database_url)
-    await _apply_migration()
+    await _apply_migrations()
     yield
     await close_pools()
 
