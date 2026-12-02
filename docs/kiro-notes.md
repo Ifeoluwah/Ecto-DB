@@ -207,3 +207,11 @@
 **What Kiro did:** Migration `004-labels-fallback-reason.sql`; the labels endpoint stores the chain's fallback reason with the labels, returns it for cached labels, and clears it when a refresh is answered by the first engine. Backend test covers store, cached return and clear-on-refresh; frontend test covers the cached note.
 **Correction:** none
 **Kiro feature used:** spec
+
+## Spec 04: live-kiro-mcp-server
+
+**Date:** 2026-12-03
+**User prompt:** Create and implement spec 04-live-kiro-mcp-server on Autopilot: shared guarded tool layer, FastMCP server, file-drop command hook, tests and acceptance (summary).
+**What Kiro did:** Task 1: moved the resurrection pipeline into `app/parsers/pipeline.py` (`resurrect_bytes`, `PipelineError`); added `sqlglot` and `mcp>=1.9,<2`; compose pins `name: lazarus-db` and mounts `sample-data` read-only; `sample_data_dir` setting; `app/tools/context.py` and `envelope.py`. Backend rebuilt; 154 backend tests pass.
+**Correction:** none
+**Kiro feature used:** spec

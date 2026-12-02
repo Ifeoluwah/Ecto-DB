@@ -1,3 +1,6 @@
+# Pinned project name keeps container names stable (docker exec in .kiro/settings/mcp.json).
+name: lazarus-db
+
 services:
 
   # -----------------------------------------------------------
@@ -60,6 +63,9 @@ services:
       LLM_BASE_URL: ${LLM_BASE_URL}
       LLM_MODEL: ${LLM_MODEL}
       POSTGRAPHILE_URL: ${POSTGRAPHILE_URL}
+      SAMPLE_DATA_DIR: /sample-data
+    volumes:
+      - ./sample-data:/sample-data:ro
     ports:
       - "8000:8000"
     depends_on:

@@ -4,3 +4,5 @@ asyncpg
 pydantic-settings
 httpx
 python-multipart
+sqlglot
+mcp>=1.9,<2

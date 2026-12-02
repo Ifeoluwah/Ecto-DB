@@ -6,10 +6,10 @@ Work in order. Each task ends with its check passing, a kiro-notes entry and a c
 
 ## Task 1 — Foundations: pipeline extraction, dependencies, compose (R7)
 
-- [ ] `app/parsers/pipeline.py` with `resurrect_bytes()` and `PipelineError`; POST handler delegates, responses unchanged.
-- [ ] `requirements.txt`: `sqlglot`, `mcp>=1.9,<2`.
-- [ ] `docker-compose.yml`: `name: lazarus-db`; backend mounts `./sample-data:/sample-data:ro`, `SAMPLE_DATA_DIR=/sample-data`; `config.py` setting `sample_data_dir`.
-- [ ] `app/tools/context.py` (`ToolContext`, `ToolError`, `NotFound`) and `app/tools/envelope.py`.
+- [x] `app/parsers/pipeline.py` with `resurrect_bytes()` and `PipelineError`; POST handler delegates, responses unchanged.
+- [x] `requirements.txt`: `sqlglot`, `mcp>=1.9,<2`.
+- [x] `docker-compose.yml`: `name: lazarus-db`; backend mounts `./sample-data:/sample-data:ro`, `SAMPLE_DATA_DIR=/sample-data`; `config.py` setting `sample_data_dir`.
+- [x] `app/tools/context.py` (`ToolContext`, `ToolError`, `NotFound`) and `app/tools/envelope.py`.
 
 **Check:** backend rebuilt; whole backend suite passes; health ok.
 

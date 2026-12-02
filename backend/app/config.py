@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -17,6 +19,9 @@ class Settings(BaseSettings):
     kiro_engine_enabled: bool = False
 
     postgraphile_url: str = "http://postgraphile:5000/graphql"
+    # Directory resurrect_and_verify may read from. Resolves to /sample-data in the
+    # backend container and to <repo>/sample-data on the host.
+    sample_data_dir: Path = Path(__file__).resolve().parents[2] / "sample-data"
 
 
 settings = Settings()
