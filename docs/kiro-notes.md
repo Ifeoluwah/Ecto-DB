@@ -221,3 +221,9 @@
 **What Kiro did:** `app/tools/injection.py` (`detect`, `scan_legacy_prompt_injection`, findings logged to `security_events`), `POST /api/resurrections/{id}/injection-scan`, `tests/tools/` fixtures and 44 tests: fixture row 1 flagged and logged, Census file (3233 rows) clean, snippets redacted. All pass.
 **Correction:** none
 **Kiro feature used:** spec
+
+**Date:** 2026-12-03
+**User prompt:** Spec 04 on Autopilot (continued): Task 3, guarded_query.
+**What Kiro did:** `app/tools/guarded_query.py`: sqlglot SELECT-only ring (write/command nodes, function denylist, resurrected tables only), read-only transaction as `lazarus_readonly` with capped timeout and LIMIT 200, injection flagging, `query_audit_log` for allowed and blocked calls. 71 tests pass, including a write refused by the read-only transaction on a writable role.
+**Correction:** none
+**Kiro feature used:** spec

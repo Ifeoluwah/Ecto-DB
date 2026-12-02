@@ -27,8 +27,8 @@ Work in order. Each task ends with its check passing, a kiro-notes entry and a c
 
 ## Task 3 — guarded_query (R2, R1)
 
-- [ ] `app/tools/guarded_query.py`: three rings, LIMIT 200, timeout, audit log.
-- [ ] Tests per R8.1.
+- [x] `app/tools/guarded_query.py`: three rings, LIMIT 200, timeout, audit log.
+- [x] Tests per R8.1.
 
 **Check:** `pytest backend/tests/tools -q` passes.
 
