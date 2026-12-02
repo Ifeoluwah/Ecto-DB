@@ -46,9 +46,9 @@ Work in order. Each task ends with its check passing, a kiro-notes entry and a c
 
 ## Task 5 — MCP server and registration (R5)
 
-- [ ] `app/mcp_server/` FastMCP server with exactly six tools; stdio entry point.
+- [x] `app/mcp_server/` FastMCP server with exactly six tools; stdio entry point.
 - [ ] `.kiro/settings/mcp.json`; README section.
-- [ ] In-process MCP tests.
+- [x] In-process MCP tests.
 
 **Check:** MCP tests pass; `docker exec -i lazarus-db-backend-1 python -m app.mcp_server` answers a stdio `tools/list`.
 

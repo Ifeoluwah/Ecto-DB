@@ -233,3 +233,9 @@
 **What Kiro did:** `app/tools/catalog.py` (`list_tables`, `read_certificate` with `verify_chain`, `inspect_hex_headers` with Header-Extracted facts and encoding evidence) and `app/tools/resurrect.py` (sample-data path containment, spec 02 pipeline). 24 tests pass; the symlink-escape test skips on Windows (no symlink privilege).
 **Correction:** none
 **Kiro feature used:** spec
+
+**Date:** 2026-12-03
+**User prompt:** Spec 04 on Autopilot (continued): Task 5, MCP server and registration.
+**What Kiro did:** FastMCP server `app/mcp_server/` with exactly six tools (read-only annotations, errors returned as `{"error": ...}`), `backend/scripts/mcp_roundtrip.py`, README section with the `mcp.json` config. 4 in-process MCP tests pass; stdio round trip through `docker exec` lists the tools and flags fixture row 1. `.kiro/settings/mcp.json` not written: a permission rule blocks Kiro from that path, so the user adds it from the README.
+**Correction:** none
+**Kiro feature used:** MCP
