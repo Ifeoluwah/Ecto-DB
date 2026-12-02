@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Resurrect dropped .dbf",
+      "trigger": "PostFileCreate",
+      "description": "When a .dbf file is created directly under sample-data/, run backend/scripts/resurrect_cli.py: it calls POST /api/resurrect, then the injection scan, and prints the certificate summary and any flagged rows (flagged only, not followed). Command only, no agent.",
+      "matcher": "sample-data[\\\\/][^\\\\/]+\\.[dD][bB][fF]$",
+      "action": {
+        "type": "command",
+        "command": "py backend/scripts/resurrect_cli.py",
+        "timeout": 300
+      }
+    }
+  ]
+}

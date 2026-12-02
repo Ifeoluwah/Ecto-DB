@@ -239,3 +239,9 @@
 **What Kiro did:** FastMCP server `app/mcp_server/` with exactly six tools (read-only annotations, errors returned as `{"error": ...}`), `backend/scripts/mcp_roundtrip.py`, README section with the `mcp.json` config. 4 in-process MCP tests pass; stdio round trip through `docker exec` lists the tools and flags fixture row 1. `.kiro/settings/mcp.json` not written: a permission rule blocks Kiro from that path, so the user adds it from the README.
 **Correction:** none
 **Kiro feature used:** MCP
+
+**Date:** 2026-12-03
+**User prompt:** Spec 04 on Autopilot (continued): Task 6, CLI and file-drop hook.
+**What Kiro did:** `backend/scripts/resurrect_cli.py` (stdlib only; path from argv or the hook's stdin JSON; upload, injection scan, plain-text summary) and command hook `.kiro/hooks/resurrect-on-drop.json` (PostFileCreate on `sample-data/*.dbf`). 6 CLI tests pass against a stub API; a live run resurrected the fixture (round_trip_verified true) and printed row 1 as flagged, not followed.
+**Correction:** none
+**Kiro feature used:** hook

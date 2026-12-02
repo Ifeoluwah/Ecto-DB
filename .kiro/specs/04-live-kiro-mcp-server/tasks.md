@@ -56,8 +56,8 @@ Work in order. Each task ends with its check passing, a kiro-notes entry and a c
 
 ## Task 6 — CLI and file-drop hook (R6)
 
-- [ ] `backend/scripts/resurrect_cli.py`; tests against a stub API.
-- [ ] `.kiro/hooks/resurrect-on-drop.json` (command hook).
+- [x] `backend/scripts/resurrect_cli.py`; tests against a stub API.
+- [x] `.kiro/hooks/resurrect-on-drop.json` (command hook).
 
 **Check:** CLI tests pass; the CLI resurrects `sample-data/injection_fixture.dbf` against the live stack and prints the flagged row.
 
