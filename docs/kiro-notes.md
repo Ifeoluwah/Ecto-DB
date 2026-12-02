@@ -175,3 +175,11 @@
 **What Kiro did:** The X-Ray calls `POST /api/resurrections/{id}/labels` after loading; labelled cards get a separate block with an amber Inferred badge and the model name, kept out of header facts; any failure hides labels with no error. Tests: shown on 200, partial labels, hidden on 503 and network failure, hostile label text rendered as text (no HTML). Frontend total 59 passed; build passed.
 **Correction:** none
 **Kiro feature used:** spec
+
+---
+
+**Date:** 2026-12-02
+**User prompt:** Spec 05 Task 8 (integration and acceptance).
+**What Kiro did:** Rebuilt the stack and ran acceptance through the Vite proxy on :5173: page and TSX modules served from the container; health ok; `injection_fixture.dbf` and `tl_2019_us_county.dbf` uploaded with round_trip_verified true (Census: utf-8 / Detected / 3233 rows); both details open (17 and 77 drawable spans, 2 and 17 field cards); labels endpoint returns 503 (no model running), so the UI hides labels; `verify_chain` NULL for all three audit tables. Final: backend 129 passed, frontend 59 passed, build passed.
+**Correction:** The frontend image had no `.dockerignore`, so `COPY . .` copied the host's Windows `node_modules` into the Linux image; added one and switched to `npm ci` from the lockfile.
+**Kiro feature used:** spec

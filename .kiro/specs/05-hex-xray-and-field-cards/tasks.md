@@ -72,9 +72,9 @@ Work through these in order. Each task ends with its check passing, a kiro-notes
 
 ## Task 8 ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Integration and acceptance (R7.4, R7.5)
 
-- [ ] Rebuild the stack (`docker compose up -d --build`).
-- [ ] Full backend suite and frontend tests pass; `npm run build` passes.
-- [ ] Upload `injection_fixture.dbf` and `tl_2019_us_county.dbf` through the frontend proxy (`http://localhost:5173/api/resurrect`); open each detail through the proxy; `/api/health` is `ok`; `verify_chain` NULL for all three audit tables.
-- [ ] Tick all checkboxes.
+- [x] Rebuild the stack (`docker compose up -d --build`).
+- [x] Full backend suite and frontend tests pass; `npm run build` passes.
+- [x] Upload `injection_fixture.dbf` and `tl_2019_us_county.dbf` through the frontend proxy (`http://localhost:5173/api/resurrect`); open each detail through the proxy; `/api/health` is `ok`; `verify_chain` NULL for all three audit tables.
+- [x] Tick all checkboxes.
 
 **Check:** all of the above confirmed.

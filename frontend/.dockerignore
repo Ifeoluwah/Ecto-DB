@@ -1,0 +1,4 @@
+# Host-installed dependencies contain platform-specific binaries (e.g. esbuild
+# for Windows); the image installs its own for Linux.
+node_modules
+dist
