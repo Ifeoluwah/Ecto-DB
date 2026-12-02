@@ -1,10 +1,11 @@
 {
-  "total_examples": 1500,
+  "total_examples": 1600,
   "per_property": {
     "tests/parsers/test_export.py::test_record_count_reconciles": 500,
     "tests/parsers/test_normalise.py::test_dbf_round_trip": 500,
-    "tests/parsers/test_parser.py::test_parser_parity": 500
+    "tests/parsers/test_parser.py::test_parser_parity": 500,
+    "tests/verifier/test_verifier.py::test_checksum_roundtrip_property": 100
   },
   "profile": "full",
-  "last_run": "2026-12-01T10:44:42.014689Z"
+  "last_run": "2026-12-02T22:20:33.699093Z"
 }

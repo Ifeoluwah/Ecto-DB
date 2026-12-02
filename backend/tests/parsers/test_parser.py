@@ -275,7 +275,7 @@ def test_trailing_nul_in_c_field_stripped():
 
 
 # ---------------------------------------------------------------------------
-# Hypothesis property (a): parser parity with dbfread
+# Hypothesis property (a): parser parity with dbfread (raw bytes, no early returns)
 # ---------------------------------------------------------------------------
 
 from hypothesis.strategies import composite
@@ -286,32 +286,32 @@ _ENCODINGS = [
     ("cp437",  0x01),
     ("cp850",  0x02),
     ("cp1252", 0x57),
-    ("utf-8",  0x00),   # lang driver 0x00 for UTF-8
+    ("utf-8",  0x00),   # lang driver 0x00 for UTF-8 Detected path
 ]
 
 
 @composite
-def _c_field_strategy(draw, encoding: str, length: int = 20):
+def _c_field_value(draw, encoding: str, length: int):
     """
-    Generate a C field value as a string that can be encoded in `encoding`.
-    Includes NUL-padded values (trailing NUL, no embedded NUL).
+    Generate a C field value as a string encodable in `encoding`, including
+    NUL-padded variants (trailing NUL, never embedded NUL).
     """
-    # Generate printable ASCII + some encoding-specific chars
+    # Keep values short so they fit when NUL-padded
+    max_text = max(1, length - 2)
     text = draw(st.text(
         alphabet=st.characters(
             whitelist_categories=("L", "N", "P", "Zs"),
             blacklist_characters="\x00",
         ),
         min_size=0,
-        max_size=length - 2,
+        max_size=max_text,
     ))
-    # Sometimes add trailing NUL padding
-    add_nul = draw(st.booleans())
-    if add_nul:
+    # Occasionally add a trailing NUL to exercise that strip path
+    if draw(st.booleans()):
         text = text + "\x00"
-    # Ensure it encodes in the target encoding
+    # Reject if it can't be encoded
     try:
-        text.encode(encoding)
+        text.rstrip("\x00").encode(encoding)
     except (UnicodeEncodeError, LookupError):
         assume(False)
     return text
@@ -323,19 +323,17 @@ def dbf_strategy(draw):
     enc_choice = draw(st.sampled_from(_ENCODINGS))
     encoding, lang_driver = enc_choice
 
-    # Generate 1-4 fields (C and N only for simplicity in raw comparison)
     n_fields = draw(st.integers(min_value=1, max_value=4))
     fields = []
-    for _ in range(n_fields):
+    for i in range(n_fields):
         ftype = draw(st.sampled_from(["C", "N"]))
         if ftype == "C":
-            length = draw(st.integers(min_value=2, max_value=30))
-            fields.append({"name": f"F{len(fields)+1}", "type": "C", "length": length})
+            length = draw(st.integers(min_value=4, max_value=30))
+            fields.append({"name": f"F{i+1}", "type": "C", "length": length})
         else:
             length = draw(st.integers(min_value=4, max_value=12))
-            fields.append({"name": f"F{len(fields)+1}", "type": "N", "length": length, "decimal_count": 0})
+            fields.append({"name": f"F{i+1}", "type": "N", "length": length, "decimal_count": 0})
 
-    # Generate 0-20 records
     n_records = draw(st.integers(min_value=0, max_value=20))
     records = []
     deleted_flags = []
@@ -343,11 +341,12 @@ def dbf_strategy(draw):
         rec = {}
         for f in fields:
             if f["type"] == "C":
-                val = draw(_c_field_strategy(encoding=encoding, length=f["length"]))
-                # Pad to field length (spaces)
+                val = draw(_c_field_value(encoding=encoding, length=f["length"]))
+                # Encode to bytes then decode back — ensures the string round-trips
+                # exactly through the writer (which uses errors='replace')
                 val_b = val.encode(encoding, errors="replace")
                 val_b = (val_b + b" " * f["length"])[:f["length"]]
-                # Decode back for the dict
+                # Decode strictly; if that fails, replace with spaces
                 try:
                     rec[f["name"]] = val_b.decode(encoding, errors="strict")
                 except UnicodeDecodeError:
@@ -373,52 +372,69 @@ def test_parser_parity(generated):
     """
     Property (a): own parser raw field bytes == dbfread raw field bytes for every
     field of every record (including deleted).
+
+    Alignment:
+    - own active records  (file order, _deleted=False) == list(dbf.records)
+    - own deleted records (file order, _deleted=True)  == list(dbf.deleted)
+
+    Both group counts must be equal. No early returns. If dbfread raises, the
+    test fails (we expect both parsers to handle any generated file).
     """
     from dbfread import DBF
     import io
 
     dbf_bytes, fields, records, deleted_flags, encoding = generated
 
-    # Own parser
-    result = parse_dbf(dbf_bytes)
+    # --- Own parser ---
+    # May raise MemoFieldError or ParseError for edge cases; that's a test failure.
+    own_result = parse_dbf(dbf_bytes)
 
-    # dbfread oracle
-    with io.BytesIO(dbf_bytes) as f:
-        try:
-            dbf = DBF(None, fileobj=f, raw=True, ignore_missing_memofile=True)
-            oracle_records = list(dbf)
-            oracle_deleted = list(dbf.deleted) if hasattr(dbf, "deleted") else []
-        except Exception:
-            # If dbfread can't parse it, skip the check
-            return
+    # Split own records into active and deleted, preserving file order
+    own_active  = [r for r in own_result.raw_records if not r["_deleted"]]
+    own_deleted = [r for r in own_result.raw_records if     r["_deleted"]]
 
-    # Combine active + deleted for comparison
-    # own parser includes both in result.records with _deleted flag
-    # dbfread: .records (active) + .deleted (deleted)
-    oracle_all = oracle_records + oracle_deleted
+    # --- dbfread oracle (must not raise) ---
+    import tempfile, pathlib
+    with tempfile.NamedTemporaryFile(suffix=".dbf", delete=False) as tmp:
+        tmp.write(dbf_bytes)
+        tmp_path = tmp.name
+    try:
+        dbf = DBF(tmp_path, raw=True, ignore_missing_memofile=True)
+        oracle_active  = list(dbf)
+        oracle_deleted = list(dbf.deleted)
+    finally:
+        pathlib.Path(tmp_path).unlink(missing_ok=True)
 
-    # We only compare field-by-field on records that exist in both
-    own_all = result.records
-    if len(own_all) != len(oracle_all):
-        # Record count mismatch — skip rather than fail (dbfread may have edge cases)
-        return
+    # --- Assert equal counts for both groups ---
+    assert len(own_active) == len(oracle_active), (
+        f"Active record count mismatch: own={len(own_active)} oracle={len(oracle_active)}"
+    )
+    assert len(own_deleted) == len(oracle_deleted), (
+        f"Deleted record count mismatch: own={len(own_deleted)} oracle={len(oracle_deleted)}"
+    )
 
-    for own_rec, oracle_rec in zip(own_all, oracle_all):
-        for f in result.fields:
-            fname = f.name
-            if fname not in oracle_rec:
-                continue
-            own_raw = own_rec[fname]
-            oracle_raw = oracle_rec[fname]
-            # dbfread returns bytes in raw mode; decode for comparison
-            if isinstance(oracle_raw, bytes):
-                try:
-                    oracle_str = oracle_raw.decode(result.encoding, errors="replace")
-                except Exception:
-                    oracle_str = oracle_raw.decode("latin-1")
-                # Both should be stripped of trailing spaces and NULs
-                own_stripped = own_raw.rstrip(" \x00")
-                oracle_stripped = oracle_str.rstrip(" \x00")
-                assert own_stripped == oracle_stripped, (
-                    f"Field {fname}: own={own_stripped!r} oracle={oracle_stripped!r}"
+    # --- Compare raw field bytes for every field in every record ---
+    for group_name, own_group, oracle_group in [
+        ("active",  own_active,  oracle_active),
+        ("deleted", own_deleted, oracle_deleted),
+    ]:
+        for rec_idx, (own_rec, oracle_rec) in enumerate(zip(own_group, oracle_group)):
+            for fd in own_result.fields:
+                fname = fd.name
+                assert fname in oracle_rec, (
+                    f"{group_name} record {rec_idx}: field {fname!r} missing from dbfread"
+                )
+                own_raw    = own_rec[fname]           # bytes from our parser
+                oracle_raw = oracle_rec[fname]        # bytes from dbfread (raw=True)
+                assert isinstance(own_raw, bytes), (
+                    f"{group_name} record {rec_idx}, field {fname!r}: "
+                    f"own raw_records should be bytes, got {type(own_raw)}"
+                )
+                assert isinstance(oracle_raw, bytes), (
+                    f"{group_name} record {rec_idx}, field {fname!r}: "
+                    f"dbfread raw should be bytes, got {type(oracle_raw)}"
+                )
+                assert own_raw == oracle_raw, (
+                    f"{group_name} record {rec_idx}, field {fname!r}: "
+                    f"own={own_raw!r} oracle={oracle_raw!r}"
                 )

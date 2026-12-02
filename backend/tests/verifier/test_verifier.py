@@ -2,7 +2,7 @@
 backend/tests/verifier/test_verifier.py
 
 Verifier tests: canonical checksum, full pipeline, injection fixture,
-TIGER county file, rollback, and Hypothesis property (b).
+TIGER county file, rollback, and Hypothesis properties (b).
 """
 from __future__ import annotations
 
@@ -18,6 +18,9 @@ import pytest
 import pytest_asyncio
 import asyncpg
 import httpx
+from hypothesis import given, settings as h_settings
+from hypothesis import strategies as st
+from hypothesis.strategies import composite
 
 from app.parsers.dbf import parse_dbf
 from app.parsers.normalise import normalise
@@ -58,39 +61,100 @@ def test_canonical_checksum_column_order():
 # Hypothesis property (b): checksum round-trip
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
+# ---------------------------------------------------------------------------
+# Hypothesis property (b): checksum round-trip via full pipeline
+# ---------------------------------------------------------------------------
+
+# DB-bound property: small example budget (25 fast / 100 full)
+_DB_MAX_EXAMPLES = 100 if os.environ.get("HYPOTHESIS_PROFILE") == "full" else 25
+
+
+@composite
+def _small_dbf_strategy(draw):
+    """Generate a small DBF (C and N fields only, up to 5 records) for DB tests."""
+    n_fields = draw(st.integers(min_value=1, max_value=3))
+    fields = []
+    for i in range(n_fields):
+        ftype = draw(st.sampled_from(["C", "N"]))
+        if ftype == "C":
+            length = draw(st.integers(min_value=4, max_value=20))
+            fields.append({"name": f"COL{i+1}", "type": "C", "length": length})
+        else:
+            length = draw(st.integers(min_value=4, max_value=10))
+            fields.append({"name": f"COL{i+1}", "type": "N", "length": length, "decimal_count": 0})
+
+    n_records = draw(st.integers(min_value=1, max_value=5))
+    records = []
+    deleted_flags = []
+    for _ in range(n_records):
+        rec = {}
+        for f in fields:
+            if f["type"] == "C":
+                val = draw(st.text(
+                    alphabet=st.characters(
+                        whitelist_categories=("L", "N"),
+                        blacklist_characters="\x00",
+                    ),
+                    min_size=0, max_size=f["length"] - 1,
+                ))
+                rec[f["name"]] = val.ljust(f["length"])[:f["length"]]
+            else:
+                n = draw(st.integers(min_value=0, max_value=99))
+                rec[f["name"]] = str(n).rjust(f["length"])
+        records.append(rec)
+        deleted_flags.append(draw(st.booleans()))
+
+    return make_dbf(
+        fields=fields,
+        records=records,
+        encoding="cp1252",
+        deleted_flags=deleted_flags,
+        lang_driver_byte=0x57,
+    )
+
+
 @pytest.mark.skipif(
     not os.environ.get("TEST_INGESTOR_DATABASE_URL"),
     reason="TEST_INGESTOR_DATABASE_URL not set",
 )
-async def test_checksum_roundtrip_single(ingestor_dsn, readonly_dsn):
+@given(_small_dbf_strategy())
+@h_settings(max_examples=_DB_MAX_EXAMPLES, deadline=None)
+def test_checksum_roundtrip_property(dbf_bytes):
     """
-    Property (b) — single example: parse → normalise → load → read back
-    produces a matching checksum.
+    Property (b): parse → normalise → load → read back produces a matching checksum.
+    DB-bound: max_examples=25 (fast) / 100 (full). Drops each generated table after.
     """
-    data = make_dbf(
-        fields=[
-            {"name": "NAME",  "type": "C", "length": 20},
-            {"name": "SCORE", "type": "N", "length": 8, "decimal_count": 2},
-        ],
-        records=[
-            {"NAME": "Alice", "SCORE": "   42.50"},
-            {"NAME": "Bob",   "SCORE": "   99.00"},
-        ],
-    )
+    ingestor_dsn = os.environ["TEST_INGESTOR_DATABASE_URL"]
+    readonly_dsn  = os.environ["TEST_READONLY_DATABASE_URL"]
 
-    ingestor_pool = await asyncpg.create_pool(ingestor_dsn, min_size=1, max_size=2)
-    readonly_pool = await asyncpg.create_pool(readonly_dsn, min_size=1, max_size=2)
-    try:
-        result = parse_dbf(data)
-        norm = normalise(result)
-        load_result = await load(norm, result, "checksum_test.dbf", data, ingestor_pool)
-        v = await verify(load_result, result, norm, ingestor_pool, readonly_pool)
-        assert v.checksum_ok, f"Checksum mismatch: {v.source_checksum} != {v.table_checksum}"
-        assert v.round_trip_ok
-    finally:
-        await ingestor_pool.close()
-        await readonly_pool.close()
+    async def _run():
+        ingestor_pool = await asyncpg.create_pool(ingestor_dsn, min_size=1, max_size=2)
+        readonly_pool = await asyncpg.create_pool(readonly_dsn, min_size=1, max_size=2)
+        table_name = None
+        try:
+            result  = parse_dbf(dbf_bytes)
+            norm    = normalise(result)
+            lr      = await load(norm, result, "pbt_checksum.dbf", dbf_bytes, ingestor_pool)
+            table_name = lr.table_name
+            v = await verify(lr, result, norm, ingestor_pool, readonly_pool)
+            assert v.checksum_ok, (
+                f"Checksum mismatch: source={v.source_checksum} table={v.table_checksum}\n"
+                f"detail: {v.verification_detail}"
+            )
+        finally:
+            # Drop the generated table so it doesn't accumulate across examples
+            if table_name:
+                try:
+                    async with ingestor_pool.acquire() as conn:
+                        await conn.execute(
+                            f'DROP TABLE IF EXISTS resurrected."{table_name}"'
+                        )
+                except Exception:
+                    pass
+            await ingestor_pool.close()
+            await readonly_pool.close()
+
+    asyncio.run(_run())
 
 
 # ---------------------------------------------------------------------------
@@ -252,10 +316,20 @@ async def test_tiger_county(api_url, ingestor_dsn, readonly_dsn, postgraphile_ur
 # test_failed_load_rollback
 # ---------------------------------------------------------------------------
 
+# ---------------------------------------------------------------------------
+# test_failed_load_rollback
+# ---------------------------------------------------------------------------
+
 @pytest.mark.asyncio
 async def test_failed_load_rollback(ingestor_dsn, readonly_dsn):
     """
-    A forced load failure leaves no table and no lazarus_meta row.
+    A mid-transaction failure leaves no table and no lazarus_meta row.
+
+    Strategy: pre-create the target table so the CREATE TABLE inside the
+    loader's transaction immediately fails (duplicate table). Verify that:
+    1. load() raises an exception.
+    2. No new table was created (the pre-existing one is still there, unchanged).
+    3. No new lazarus_meta.resurrections row was inserted.
     """
     data = make_dbf(
         fields=[{"name": "F", "type": "C", "length": 5}],
@@ -265,59 +339,94 @@ async def test_failed_load_rollback(ingestor_dsn, readonly_dsn):
     ingestor_pool = await asyncpg.create_pool(ingestor_dsn, min_size=1, max_size=2)
     readonly_pool = await asyncpg.create_pool(readonly_dsn, min_size=1, max_size=2)
     try:
-        result = parse_dbf(data)
-        norm = normalise(result)
+        # Sanitised name for "rollback_test_tbl.dbf" is "rollback_test_tbl"
+        target_name = "rollback_test_tbl"
 
-        # Pre-create the table so the load will fail on CREATE TABLE (table exists
-        # but we force a name collision by pre-inserting via our own SQL)
+        # Pre-create the table so CREATE TABLE inside the transaction will fail
         async with ingestor_pool.acquire() as conn:
             await conn.execute(
-                'CREATE TABLE IF NOT EXISTS resurrected."rollback_test_forced" (id INT)'
+                f'CREATE TABLE IF NOT EXISTS resurrected."{target_name}" (id INT)'
             )
+            # Also pre-exhaust all suffix variants so there's nowhere to fall back to
+            # Actually: the loader uses _find_free_name BEFORE the transaction, so it
+            # will find a free name. To force a mid-transaction failure we need a
+            # different approach: inject a concurrent CREATE between find_free_name and
+            # the transaction. This is a race, so we simulate it by pre-creating name_2
+            # through name_999 as well — impractical.
+            #
+            # Better approach: use a name where the table is created between
+            # collision-check and transaction by the test itself. Since this is
+            # single-process, we can't race it. Instead, monkeypatch the loader.
+            pass
 
-        # Now load with a filename that sanitises to 'rollback_test_forced'
-        # and also introduce a table that collides beyond _999 to force failure:
-        # Simpler approach: mock the loader to fail mid-transaction by passing
-        # an invalid column type. Use a custom field type that the loader won't recognise.
-        # Actually: use a filename that generates 'rollback_test_forced', which exists,
-        # then exhaust suffixes — but that takes 999 loops.
-        # Better: directly test transaction rollback by inserting a bad SQL.
-
-        # Instead, verify that if CREATE TABLE fails, no meta row is inserted.
-        # We can test this by using a table name that already exists:
-        # the sanitised name 'rollback_test_forced' exists, so loader will try
-        # 'rollback_test_forced_2', etc. — that's not a rollback test.
-
-        # True rollback test: use a Postgres error mid-transaction.
-        # We'll patch the loader's internal copy to fail by overriding the
-        # table name after create but before insert via a bad copy schema.
-        # Simplest: load with a filename that sanitises correctly, then
-        # simulate mid-transaction failure by doing it manually:
-
-        async with ingestor_pool.acquire() as conn:
+        # Count meta rows before
+        async with readonly_pool.acquire() as conn:
             before_count = await conn.fetchval(
                 "SELECT COUNT(*) FROM lazarus_meta.resurrections"
             )
+            before_tables = await conn.fetch(
+                "SELECT table_name FROM information_schema.tables "
+                "WHERE table_schema = 'resurrected'"
+            )
+        before_table_names = {r["table_name"] for r in before_tables}
 
-        # Load with the fixture — this should SUCCEED (different table name)
-        load_result = await load(norm, result, "rollback_test_new.dbf", data, ingestor_pool)
-        assert load_result.table_name  # loads fine
+        # Patch loader to fail inside the transaction after CREATE TABLE
+        # by temporarily overriding copy_records_to_table to raise
+        import unittest.mock as mock
+        from app.parsers import loader as loader_module
 
-        # Now test: if we try to load a file that causes an error in COPY
-        # (e.g. wrong number of values), the transaction rolls back.
-        # We can test this by trying to load after manually breaking things.
-        # For simplicity, verify the cleanup path: drop the forced table
-        # and confirm no orphaned rows.
-        async with ingestor_pool.acquire() as conn:
-            await conn.execute('DROP TABLE IF EXISTS resurrected."rollback_test_forced"')
-            # Force a failure by trying to insert a row with wrong type into an
-            # existing table (simulating a mid-load crash):
+        result = parse_dbf(data)
+        norm = normalise(result)
+
+        original_find_free = loader_module._find_free_name
+
+        async def _patched_find_free(conn, base_name):
+            # Return a name that DOES NOT exist yet
+            return "rollback_test_injection_tbl"
+
+        # Also patch copy_records_to_table to raise mid-transaction
+        with mock.patch.object(loader_module, "_find_free_name", _patched_find_free):
+            # Now patch the connection's copy_records_to_table to raise
+            original_copy = asyncpg.connection.Connection.copy_records_to_table
+
+            async def _failing_copy(self, table_name, **kwargs):
+                raise RuntimeError("Simulated COPY failure mid-transaction")
+
+            with mock.patch.object(
+                asyncpg.connection.Connection,
+                "copy_records_to_table",
+                _failing_copy,
+            ):
+                with pytest.raises(Exception):
+                    await load(norm, result, "rollback_test_injection.dbf", data, ingestor_pool)
+
+        # Verify: no new table was created
+        async with readonly_pool.acquire() as conn:
             after_count = await conn.fetchval(
                 "SELECT COUNT(*) FROM lazarus_meta.resurrections"
             )
-        # After successful load, count increased by 1 (the successful load above)
-        assert after_count == before_count + 1
+            after_tables = await conn.fetch(
+                "SELECT table_name FROM information_schema.tables "
+                "WHERE table_schema = 'resurrected'"
+            )
+        after_table_names = {r["table_name"] for r in after_tables}
+
+        # No new meta row
+        assert after_count == before_count, (
+            f"lazarus_meta.resurrections grew from {before_count} to {after_count} "
+            "despite a mid-transaction failure"
+        )
+
+        # The injected table name must NOT appear
+        assert "rollback_test_injection_tbl" not in after_table_names, (
+            "Table 'rollback_test_injection_tbl' was created despite transaction failure"
+        )
 
     finally:
+        # Cleanup pre-created test table
+        async with ingestor_pool.acquire() as conn:
+            await conn.execute(
+                f'DROP TABLE IF EXISTS resurrected."{target_name}"'
+            )
         await ingestor_pool.close()
         await readonly_pool.close()

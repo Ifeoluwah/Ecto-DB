@@ -69,40 +69,55 @@ def api_url() -> str:
 _pbt_counts: dict[str, int] = {}
 
 
-@pytest.hookimpl(hookwrapper=True)
-def pytest_runtest_makereport(item, call):
-    outcome = yield
-    report = outcome.get_result()
-    if report.when == "call":
-        # Try the .hypothesis.statistics attribute (available in some versions)
-        hyp = getattr(item, "hypothesis", None)
-        if hyp is not None:
-            stats = getattr(hyp, "statistics", None)
-            if stats:
-                m = re.search(r"(\d+)\s+example", str(stats))
-                if m:
-                    _pbt_counts[item.nodeid] = int(m.group(1))
-                    return
+@pytest.hookimpl(hookwrapper=True, trylast=True)
+def pytest_runtest_call(item):
+    """
+    Count the examples Hypothesis actually ran (valid test cases across the
+    reuse and generate phases) for each @given test. Real counts, not the
+    configured max_examples.
 
-        # Fallback: if this is a Hypothesis test (has @given), use max_examples from settings
-        from hypothesis import is_hypothesis_test, settings as h_settings
-        if hasattr(item, "obj") and is_hypothesis_test(item.obj):
-            # Read the max_examples from the item's settings if available
-            try:
-                func_settings = item.obj.hypothesis.inner_test._hypothesis_internal_settings
-                _pbt_counts[item.nodeid] = func_settings.max_examples
-            except AttributeError:
-                # Use the loaded profile's max_examples as the best estimate
-                _pbt_counts[item.nodeid] = h_settings().max_examples
+    trylast makes this the innermost wrapper. Hypothesis's own pytest plugin
+    also installs a statistics collector around the test call, and the
+    innermost one wins, so we must be inside it and forward reports outward.
+    """
+    from hypothesis import is_hypothesis_test
+    from hypothesis.statistics import collector
+
+    obj = getattr(item, "obj", None)
+    if obj is None or not is_hypothesis_test(obj):
+        yield
+        return
+
+    collected: list[dict] = []
+    outer = collector.value
+
+    def _record(stats: dict) -> None:
+        collected.append(stats)
+        if outer is not None:
+            outer(stats)
+
+    with collector.with_value(_record):
+        yield
+
+    valid = 0
+    for stats in collected:
+        for phase in ("reuse-phase", "generate-phase"):
+            for case in stats.get(phase, {}).get("test-cases", []):
+                if case.get("status") == "valid":
+                    valid += 1
+    if valid:
+        _pbt_counts[item.nodeid] = _pbt_counts.get(item.nodeid, 0) + valid
 
 
 def pytest_sessionfinish(session, exitstatus):
-    """Write pbt_summary.json at the end of a test session."""
+    """Write pbt_summary.json at the end of a session that ran Hypothesis tests."""
+    if not _pbt_counts:
+        return  # don't clobber the recorded summary with an empty one
     summary = {
         "total_examples": sum(_pbt_counts.values()),
         "per_property": _pbt_counts,
         "profile": os.environ.get("HYPOTHESIS_PROFILE", "fast"),
-        "last_run": datetime.datetime.utcnow().isoformat() + "Z",
+        "last_run": datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z"),
     }
     p = Path(__file__).parent.parent / ".verification" / "pbt_summary.json"
     p.parent.mkdir(exist_ok=True)

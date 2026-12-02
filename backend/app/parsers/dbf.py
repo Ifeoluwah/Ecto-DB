@@ -60,6 +60,7 @@ class ParseResult:
     header: dict[str, Any]
     fields: list[FieldDescriptor]
     records: list[dict]      # {field_name: decoded_string, '_deleted': bool}
+    raw_records: list[dict]  # {field_name: raw_bytes, '_deleted': bool} — for parity tests
     byte_map: list[ByteSpan]
     encoding: str
     encoding_source: str     # 'Header-Extracted' | 'Detected' | 'Assumed' | 'User-Specified'
@@ -235,6 +236,7 @@ def parse_dbf(data: bytes, encoding_override: str | None = None) -> ParseResult:
 
     # --- Step 11: iterate records ---
     records: list[dict] = []
+    raw_records: list[dict] = []
     deleted_count = 0
 
     rec_start = header_length
@@ -246,9 +248,11 @@ def parse_dbf(data: bytes, encoding_override: str | None = None) -> ParseResult:
             deleted_count += 1
 
         row: dict = {}
+        raw_row: dict = {}
         field_byte_offset = 1  # first byte after the deletion flag
         for fd in fields:
             raw_field = rec_data[field_byte_offset: field_byte_offset + fd.length]
+            raw_row[fd.name] = bytes(raw_field)  # always store raw bytes
             try:
                 decoded = raw_field.decode(encoding, errors="strict")
             except UnicodeDecodeError as exc:
@@ -273,7 +277,9 @@ def parse_dbf(data: bytes, encoding_override: str | None = None) -> ParseResult:
             field_byte_offset += fd.length
 
         row["_deleted"] = deleted
+        raw_row["_deleted"] = deleted
         records.append(row)
+        raw_records.append(raw_row)
         rec_start += record_length
 
     header: dict[str, Any] = {
@@ -291,6 +297,7 @@ def parse_dbf(data: bytes, encoding_override: str | None = None) -> ParseResult:
         header=header,
         fields=fields,
         records=records,
+        raw_records=raw_records,
         byte_map=byte_map,
         encoding=encoding,
         encoding_source=encoding_source,
