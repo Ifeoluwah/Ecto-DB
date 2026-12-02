@@ -127,3 +127,11 @@
 **What Kiro did:** Wrote spec 05 requirements, design and tasks. Task 1: added migration `002-resurrection-labels.sql` (nullable `labels`, `labels_model`, `labels_created_at`) and replaced the 001-only runner with one that applies every `NNN-*.sql` in order. Columns confirmed; health ok; backend suite 56 passed.
 **Correction:** The prompt was cut off at "Cache labels in lazarus_meta (new nullable"; assumed a nullable labels column added by migration 002. Found that GET `/api/resurrections` returns `byte_map`/`field_list` as JSON strings (POST returns arrays); left the backend as is and made the frontend accept both.
 **Kiro feature used:** spec
+
+---
+
+**Date:** 2026-12-02
+**User prompt:** Spec 05 Task 2 (PII redaction for LLM payloads).
+**What Kiro did:** Added `backend/app/privacy/pii.py` (EMAIL, SSN, NINO, NHS with Modulus 11, PHONE; field-name hints withhold whole values) and `tests/privacy/test_pii.py`: 50 passed, including coordinates (`-086.6464395`, `+32.5322367`), FIPS codes and the planted injection text left unchanged.
+**Correction:** none
+**Kiro feature used:** spec
