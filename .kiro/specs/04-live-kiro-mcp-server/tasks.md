@@ -17,9 +17,9 @@ Work in order. Each task ends with its check passing, a kiro-notes entry and a c
 
 ## Task 2 — Injection detector and scanner (R3, R1)
 
-- [ ] `app/tools/injection.py`: `detect()`, `scan_legacy_prompt_injection()` with security-event logging.
-- [ ] `app/tools/router.py`: `POST /api/resurrections/{id}/injection-scan`; registered in `main.py`.
-- [ ] Tests: detector reasons and ordinary text; fixture flagged and logged; Census clean; endpoint; envelope redaction.
+- [x] `app/tools/injection.py`: `detect()`, `scan_legacy_prompt_injection()` with security-event logging.
+- [x] `app/tools/router.py`: `POST /api/resurrections/{id}/injection-scan`; registered in `main.py`.
+- [x] Tests: detector reasons and ordinary text; fixture flagged and logged; Census clean; endpoint; envelope redaction.
 
 **Check:** `pytest backend/tests/tools -q` passes.
 

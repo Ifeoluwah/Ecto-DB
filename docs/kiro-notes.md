@@ -215,3 +215,9 @@
 **What Kiro did:** Task 1: moved the resurrection pipeline into `app/parsers/pipeline.py` (`resurrect_bytes`, `PipelineError`); added `sqlglot` and `mcp>=1.9,<2`; compose pins `name: lazarus-db` and mounts `sample-data` read-only; `sample_data_dir` setting; `app/tools/context.py` and `envelope.py`. Backend rebuilt; 154 backend tests pass.
 **Correction:** none
 **Kiro feature used:** spec
+
+**Date:** 2026-12-03
+**User prompt:** Spec 04 on Autopilot (continued): Task 2, injection detector and scanner.
+**What Kiro did:** `app/tools/injection.py` (`detect`, `scan_legacy_prompt_injection`, findings logged to `security_events`), `POST /api/resurrections/{id}/injection-scan`, `tests/tools/` fixtures and 44 tests: fixture row 1 flagged and logged, Census file (3233 rows) clean, snippets redacted. All pass.
+**Correction:** none
+**Kiro feature used:** spec
