@@ -135,3 +135,11 @@
 **What Kiro did:** Added `backend/app/privacy/pii.py` (EMAIL, SSN, NINO, NHS with Modulus 11, PHONE; field-name hints withhold whole values) and `tests/privacy/test_pii.py`: 50 passed, including coordinates (`-086.6464395`, `+32.5322367`), FIPS codes and the planted injection text left unchanged.
 **Correction:** none
 **Kiro feature used:** spec
+
+---
+
+**Date:** 2026-12-02
+**User prompt:** Spec 05 Task 3 (POST /api/resurrections/{id}/labels).
+**What Kiro did:** Added `app/labels/llm.py` (OpenAI-compatible call, untrusted-data system prompt, strict output validation) and `app/labels/router.py` (samples via read-only role, PII redaction before the call, cache in `lazarus_meta`, `security_events` row on redaction, 503 on any failure); optional `LLM_API_KEY`. 23 in-process tests with a recording mock model; whole backend suite 129 passed. Live call returns 503 (no local model running), as designed.
+**Correction:** Host Python lacked the app's runtime packages (fastapi, pydantic-settings); installed `backend/requirements.txt` on the host. Caught a leak risk in my own code: samples were truncated before redaction, which could split an identifier past the pattern; now redacted first. Spec 02's DB property test now deletes its `lazarus_meta` rows (387 leftovers were filling the resurrections list).
+**Kiro feature used:** spec

@@ -142,12 +142,18 @@ def test_checksum_roundtrip_property(dbf_bytes):
                 f"detail: {v.verification_detail}"
             )
         finally:
-            # Drop the generated table so it doesn't accumulate across examples
+            # Drop the generated table and its lazarus_meta row so test runs
+            # don't fill the past-resurrections list with dangling entries.
+            # (The certificate row stays: the audit log is append-only.)
             if table_name:
                 try:
                     async with ingestor_pool.acquire() as conn:
                         await conn.execute(
                             f'DROP TABLE IF EXISTS resurrected."{table_name}"'
+                        )
+                        await conn.execute(
+                            "DELETE FROM lazarus_meta.resurrections WHERE id = $1::uuid",
+                            lr.resurrection_id,
                         )
                 except Exception:
                     pass

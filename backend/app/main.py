@@ -62,7 +62,9 @@ app = FastAPI(title="Lazarus DB", lifespan=lifespan)
 
 # Spec 02 router
 from .parsers.router import router as parsers_router  # noqa: E402
+from .labels.router import router as labels_router  # noqa: E402
 app.include_router(parsers_router)
+app.include_router(labels_router)
 
 
 # ---------------------------------------------------------------------------
