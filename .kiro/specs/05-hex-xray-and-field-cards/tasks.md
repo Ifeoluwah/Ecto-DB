@@ -37,9 +37,9 @@ Work through these in order. Each task ends with its check passing, a kiro-notes
 
 ## Task 4 ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Frontend foundation and app shell (R1, R2)
 
-- [ ] Add dependencies: `@fontsource/space-grotesk`, `@fontsource/ibm-plex-mono`; dev: `vitest`, `jsdom`, `@testing-library/react`, `@testing-library/dom`, `@testing-library/user-event`, `@testing-library/jest-dom`. Add `npm test`.
-- [ ] Theme tokens in `tailwind.config.js`; base styles in `index.css`.
-- [ ] `api.ts`, `router.ts`, `Header`, `StatusBadges`, `Nav`, `ResurrectionList`, `Placeholder`, `App`.
+- [x] Add dependencies: `@fontsource/space-grotesk`, `@fontsource/ibm-plex-mono`; dev: `vitest`, `jsdom`, `@testing-library/react`, `@testing-library/dom`, `@testing-library/user-event`, `@testing-library/jest-dom`. Add `npm test`.
+- [x] Theme tokens in `tailwind.config.js`; base styles in `index.css`.
+- [x] `api.ts`, `router.ts`, `Header`, `StatusBadges`, `Nav`, `ResurrectionList`, `Placeholder`, `App`.
 
 **Check:** `npm run build` passes; shell tests (badges incl. 503 and network failure, nav, placeholders, list) pass.
 

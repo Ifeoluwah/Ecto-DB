@@ -1,0 +1,159 @@
+// Typed helpers for the Lazarus DB backend. All paths are relative so the
+// Vite dev server (and later the prod proxy) forwards them to FastAPI.
+
+export type Health = {
+  status: string;
+  pools_reachable: boolean;
+  readonly_cannot_write: boolean;
+  audit_triggers_present: boolean;
+  chain_intact: boolean;
+  postgraphile_reachable: boolean;
+};
+
+export type Span = {
+  offset: number;
+  length: number;
+  name: string;
+  value_repr: string;
+};
+
+export type Field = {
+  name: string;
+  column_name: string;
+  type: string;
+  length: number;
+  decimal_count: number;
+  fallback: boolean;
+};
+
+export type EncodingSource =
+  | "Header-Extracted"
+  | "Detected"
+  | "Assumed"
+  | "User-Specified";
+
+export type ResurrectionSummary = {
+  id: string;
+  source_filename: string;
+  target_table: string;
+  encoding: string;
+  encoding_source: EncodingSource;
+  created_at: string;
+};
+
+export type ResurrectionDetail = ResurrectionSummary & {
+  source_sha256: string;
+  byte_map: Span[];
+  field_list: Field[];
+  raw_header_bytes: string; // base64
+};
+
+export type ResurrectResult = {
+  resurrection_id: string;
+  table_name: string;
+  row_count: number;
+  encoding: string;
+  encoding_source: EncodingSource;
+  warnings: string[];
+};
+
+export type LabelsResponse = {
+  labels: Record<string, string>;
+  model: string | null;
+  created_at: string | null;
+  cached: boolean;
+  redaction_count: number;
+};
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    public detail: string
+  ) {
+    super(detail);
+    this.name = "ApiError";
+  }
+}
+
+/**
+ * The GET endpoints currently return byte_map and field_list as JSON-encoded
+ * strings (asyncpg returns JSONB as text); POST /api/resurrect returns arrays.
+ * Accept both.
+ */
+export function asArray<T>(value: unknown): T[] {
+  if (Array.isArray(value)) return value as T[];
+  if (typeof value === "string") {
+    const parsed: unknown = JSON.parse(value);
+    if (Array.isArray(parsed)) return parsed as T[];
+  }
+  throw new Error("expected an array or a JSON-encoded array");
+}
+
+async function errorFrom(res: Response): Promise<ApiError> {
+  let detail = res.statusText || `HTTP ${res.status}`;
+  try {
+    const body: unknown = await res.json();
+    const d = (body as { detail?: unknown })?.detail;
+    if (typeof d === "string") detail = d;
+    else if (Array.isArray(d))
+      detail = d
+        .map((x) => (x as { msg?: string })?.msg)
+        .filter(Boolean)
+        .join("; ");
+  } catch {
+    // keep statusText
+  }
+  return new ApiError(res.status, detail);
+}
+
+/** Health is read for both 200 (ok) and 503 (degraded); both carry the checks. */
+export async function getHealth(): Promise<Health> {
+  const res = await fetch("/api/health");
+  if (res.status !== 200 && res.status !== 503) throw await errorFrom(res);
+  return (await res.json()) as Health;
+}
+
+export async function listResurrections(): Promise<ResurrectionSummary[]> {
+  const res = await fetch("/api/resurrections");
+  if (!res.ok) throw await errorFrom(res);
+  const rows = (await res.json()) as ResurrectionSummary[];
+  return rows.map((r) => ({
+    id: r.id,
+    source_filename: r.source_filename,
+    target_table: r.target_table,
+    encoding: r.encoding,
+    encoding_source: r.encoding_source,
+    created_at: r.created_at,
+  }));
+}
+
+export async function getResurrection(id: string): Promise<ResurrectionDetail> {
+  const res = await fetch(`/api/resurrections/${encodeURIComponent(id)}`);
+  if (!res.ok) throw await errorFrom(res);
+  const raw = (await res.json()) as Record<string, unknown>;
+  return {
+    ...(raw as unknown as ResurrectionDetail),
+    byte_map: asArray<Span>(raw.byte_map),
+    field_list: asArray<Field>(raw.field_list),
+  };
+}
+
+export async function resurrect(
+  file: File,
+  encoding: string | null
+): Promise<ResurrectResult> {
+  const form = new FormData();
+  form.append("file", file, file.name);
+  if (encoding) form.append("encoding", encoding);
+  const res = await fetch("/api/resurrect", { method: "POST", body: form });
+  if (!res.ok) throw await errorFrom(res);
+  return (await res.json()) as ResurrectResult;
+}
+
+export async function postLabels(id: string): Promise<LabelsResponse> {
+  const res = await fetch(`/api/resurrections/${encodeURIComponent(id)}/labels`, {
+    method: "POST",
+  });
+  if (!res.ok) throw await errorFrom(res);
+  return (await res.json()) as LabelsResponse;
+}

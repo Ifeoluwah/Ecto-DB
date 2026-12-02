@@ -1,0 +1,153 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { asArray } from "../api";
+import App from "../App";
+import { parseHash } from "../router";
+import { HEALTH_OK, mockFetch } from "../test/fetchMock";
+import { HEALTH_POLL_MS, StatusBadges } from "./StatusBadges";
+
+const state = (key: string) => screen.getByTestId(`status-${key}`).getAttribute("data-state");
+
+describe("StatusBadges", () => {
+  it("shows all three checks live when health is ok", async () => {
+    mockFetch({ "GET /api/health": { status: 200, body: HEALTH_OK } });
+    render(<StatusBadges />);
+    await waitFor(() => expect(state("vault")).toBe("live"));
+    expect(state("watch")).toBe("live");
+    expect(state("audit")).toBe("live");
+    // State is in text, not only colour
+    expect(screen.getByTestId("status-vault")).toHaveTextContent("Read-Only Vault");
+    expect(screen.getByTestId("status-vault")).toHaveTextContent("live");
+  });
+
+  it("reads the 503 body: only the failing checks go red", async () => {
+    mockFetch({
+      "GET /api/health": {
+        status: 503,
+        body: { ...HEALTH_OK, status: "degraded", chain_intact: false, postgraphile_reachable: false },
+      },
+    });
+    render(<StatusBadges />);
+    await waitFor(() => expect(state("audit")).toBe("down"));
+    expect(state("watch")).toBe("down");
+    expect(state("vault")).toBe("live");
+    expect(screen.getByTestId("status-audit")).toHaveTextContent("down");
+  });
+
+  it("audit badge needs both triggers and an intact chain", async () => {
+    mockFetch({ "GET /api/health": { status: 503, body: { ...HEALTH_OK, audit_triggers_present: false } } });
+    render(<StatusBadges />);
+    await waitFor(() => expect(state("audit")).toBe("down"));
+  });
+
+  it("all red when the API is unreachable", async () => {
+    mockFetch({
+      "GET /api/health": () => {
+        throw new TypeError("Failed to fetch");
+      },
+    });
+    render(<StatusBadges />);
+    await waitFor(() => expect(state("vault")).toBe("down"));
+    expect(state("watch")).toBe("down");
+    expect(state("audit")).toBe("down");
+    expect(screen.getByTestId("status-vault")).toHaveAttribute("title", "Read-Only Vault: API unreachable");
+  });
+
+  it("refreshes every 10 seconds", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let healthy = true;
+    const { fn } = mockFetch({
+      "GET /api/health": () => ({ status: healthy ? 200 : 503, body: { ...HEALTH_OK, readonly_cannot_write: healthy } }),
+    });
+    render(<StatusBadges />);
+    await waitFor(() => expect(state("vault")).toBe("live"));
+    expect(fn).toHaveBeenCalledTimes(1);
+
+    healthy = false;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(HEALTH_POLL_MS);
+    });
+    await waitFor(() => expect(state("vault")).toBe("down"));
+    expect(fn).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("routing and navigation", () => {
+  it("parses hash routes", () => {
+    expect(parseHash("")).toEqual({ view: "altar" });
+    expect(parseHash("#/altar")).toEqual({ view: "altar" });
+    expect(parseHash("#/xray/abc-123")).toEqual({ view: "xray", id: "abc-123" });
+    expect(parseHash("#/ghost-diff")).toEqual({ view: "ghost-diff" });
+    expect(parseHash("#/seance")).toEqual({ view: "seance" });
+    expect(parseHash("#/nonsense")).toEqual({ view: "altar" });
+  });
+
+  it("renders the placeholders with aria-current on the active item", async () => {
+    mockFetch({
+      "GET /api/health": { status: 200, body: HEALTH_OK },
+      "GET /api/resurrections": { status: 200, body: [] },
+    });
+    window.location.hash = "#/ghost-diff";
+    render(<App />);
+    expect(screen.getByRole("heading", { name: "Ghost Diff & Certificate" })).toBeInTheDocument();
+    expect(screen.getByText("Arrives in spec 06.")).toBeInTheDocument();
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    expect(within(nav).getByRole("link", { name: "Ghost Diff & Certificate" })).toHaveAttribute("aria-current", "page");
+    expect(within(nav).getByRole("link", { name: "Altar & Hex X-Ray" })).not.toHaveAttribute("aria-current");
+
+    await act(async () => {
+      window.location.hash = "#/seance";
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    expect(screen.getByRole("heading", { name: "Séance Console" })).toBeInTheDocument();
+    expect(screen.getByText("Arrives in spec 03.")).toBeInTheDocument();
+    expect(within(nav).getByRole("link", { name: "Séance Console" })).toHaveAttribute("aria-current", "page");
+  });
+});
+
+describe("past resurrections", () => {
+  const row = (i: number) => ({
+    id: `id-${i}`,
+    source_filename: `file_${i}.dbf`,
+    target_table: `file_${i}`,
+    encoding: "cp1252",
+    encoding_source: "Header-Extracted",
+    created_at: "2026-12-01T10:00:00Z",
+    byte_map: "[]",
+    field_list: "[]",
+  });
+
+  it("lists 25, links each to its X-Ray, and shows more on request", async () => {
+    mockFetch({
+      "GET /api/health": { status: 200, body: HEALTH_OK },
+      "GET /api/resurrections": { status: 200, body: Array.from({ length: 30 }, (_, i) => row(i)) },
+    });
+    render(<App />);
+    await screen.findByText("file_0.dbf");
+    expect(screen.getByText("file_24.dbf")).toBeInTheDocument();
+    expect(screen.queryByText("file_25.dbf")).not.toBeInTheDocument();
+    expect(screen.getByText("file_0.dbf").closest("a")).toHaveAttribute("href", "#/xray/id-0");
+
+    fireEvent.click(screen.getByRole("button", { name: /Show more \(5 older\)/ }));
+    await screen.findByText("file_29.dbf");
+    expect(screen.queryByRole("button", { name: /Show more/ })).not.toBeInTheDocument();
+  });
+
+  it("shows an empty state", async () => {
+    mockFetch({
+      "GET /api/health": { status: 200, body: HEALTH_OK },
+      "GET /api/resurrections": { status: 200, body: [] },
+    });
+    render(<App />);
+    expect(await screen.findByText(/None yet/)).toBeInTheDocument();
+  });
+});
+
+describe("asArray", () => {
+  it("accepts arrays and JSON-encoded arrays, rejects other shapes", () => {
+    expect(asArray([1, 2])).toEqual([1, 2]);
+    expect(asArray('[{"a":1}]')).toEqual([{ a: 1 }]);
+    expect(() => asArray('{"a":1}')).toThrow();
+    expect(() => asArray(5)).toThrow();
+  });
+});

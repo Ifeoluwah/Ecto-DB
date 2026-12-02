@@ -1,3 +1,25 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-crypt text-bone font-sans antialiased;
+  }
+  :focus-visible {
+    outline: 2px solid #7cf2b0;
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .panel {
+    @apply bg-panel border border-edge rounded-panel;
+  }
+  .label-caps {
+    @apply text-xs font-medium uppercase tracking-[0.14em] text-ash;
+  }
+}
