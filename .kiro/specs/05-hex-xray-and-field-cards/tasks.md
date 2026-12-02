@@ -55,8 +55,8 @@ Work through these in order. Each task ends with its check passing, a kiro-notes
 
 ## Task 6 ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Hex-to-Soul X-Ray (R4)
 
-- [ ] `lib/byteMap.ts`, `lib/hex.ts`.
-- [ ] `HexDump`, `HeaderFacts`, `FieldCard`, `XRay`, `useReveal`.
+- [x] `lib/byteMap.ts`, `lib/hex.ts`.
+- [x] `HexDump`, `HeaderFacts`, `FieldCard`, `XRay`, `useReveal`.
 
 **Check:** tests for byte-map parsing, header facts, hex layout, linked hover/focus both ways, reveal skip and reduced motion pass; build passes.
 

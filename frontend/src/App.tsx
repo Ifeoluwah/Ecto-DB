@@ -4,6 +4,7 @@ import { Header } from "./components/Header";
 import { Nav } from "./components/Nav";
 import { Placeholder } from "./components/Placeholder";
 import { ResurrectionList } from "./components/ResurrectionList";
+import { XRay } from "./components/xray/XRay";
 import { navigate, useHashRoute, xrayHref } from "./router";
 
 export default function App() {
@@ -39,9 +40,7 @@ export default function App() {
             />
           )}
           {route.view === "altar" && <Altar onResurrected={onResurrected} />}
-          {route.view === "xray" && (
-            <Placeholder title="Hex X-Ray" spec="spec 05, Task 6" summary={`Resurrection ${route.id}`} />
-          )}
+          {route.view === "xray" && <XRay key={route.id} id={route.id} />}
         </main>
       </div>
     </div>
