@@ -67,6 +67,26 @@ describe("Inferred labels", () => {
     expect(screen.getByTestId("engine-note")).toHaveTextContent("Inferred labels by Groq (m).");
   });
 
+  it("shows the stored fallback reason for cached labels", async () => {
+    serveWithLabels({
+      status: 200,
+      body: {
+        labels: { NAME: "County name" },
+        engine: "Groq",
+        model: "openai/gpt-oss-120b",
+        fallback_reason: "Kiro: disabled",
+        created_at: "2026-12-02T10:00:00Z",
+        cached: true,
+        redaction_count: 0,
+      },
+    });
+    const block = await within(await screen.findByRole("article", { name: "NAME" })).findByTestId("inferred-label");
+    expect(within(block).getByText("by Groq")).toBeInTheDocument();
+    expect(screen.getByTestId("engine-note")).toHaveTextContent(
+      "Inferred labels by Groq (openai/gpt-oss-120b). Skipped first: Kiro: disabled."
+    );
+  });
+
   it("hides labels silently on 503", async () => {
     const { calls } = serveWithLabels({ status: 503, body: { detail: "LLM not configured" } });
     await screen.findByRole("article", { name: "NAME" });

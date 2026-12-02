@@ -63,7 +63,8 @@ async def infer_labels(
     async with readonly_pool.acquire() as conn:
         row = await conn.fetchrow(
             """
-            SELECT field_list, target_table, labels, labels_model, labels_engine, labels_created_at
+            SELECT field_list, target_table, labels, labels_model, labels_engine,
+                   labels_fallback_reason, labels_created_at
               FROM lazarus_meta.resurrections
              WHERE id = $1
             """,
@@ -77,7 +78,7 @@ async def infer_labels(
             "labels": _as_json(row["labels"]),
             "engine": row["labels_engine"],
             "model": row["labels_model"],
-            "fallback_reason": None,
+            "fallback_reason": row["labels_fallback_reason"],
             "created_at": row["labels_created_at"].isoformat() if row["labels_created_at"] else None,
             "cached": True,
             "redaction_count": 0,
@@ -143,13 +144,14 @@ async def infer_labels(
                 """
                 UPDATE lazarus_meta.resurrections
                    SET labels = $1::jsonb, labels_model = $2, labels_engine = $3,
-                       labels_created_at = now()
-                 WHERE id = $4
+                       labels_fallback_reason = $4, labels_created_at = now()
+                 WHERE id = $5
                 RETURNING labels_created_at
                 """,
                 json.dumps(labels, ensure_ascii=False),
                 result.model,
                 result.engine_name,
+                result.fallback_reason,
                 rid,
             )
             if redaction_count:

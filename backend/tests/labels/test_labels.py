@@ -211,8 +211,48 @@ async def test_success_then_cached(call, resurrection, pools) -> None:
     assert second.status_code == 200
     assert second.json()["cached"] is True
     assert second.json()["engine"] == "Groq"
+    assert second.json()["fallback_reason"] == "Kiro: disabled"
     assert second.json()["labels"] == body["labels"]
     assert len(fake.requests) == 1, "cached labels must not reach the engine again"
+
+
+async def test_cached_labels_keep_the_fallback_reason(call, resurrection, pools, llm_settings, monkeypatch) -> None:
+    """The reason is stored with the labels, survives the cache, and is replaced on refresh."""
+    first = await call(resurrection.resurrection_id, FakeModel())
+    assert first.json()["fallback_reason"] == "Kiro: disabled"
+    async with pools[1].acquire() as conn:
+        stored = await conn.fetchval(
+            "SELECT labels_fallback_reason FROM lazarus_meta.resurrections WHERE id = $1::uuid",
+            resurrection.resurrection_id,
+        )
+    assert stored == "Kiro: disabled"
+
+    fake = FakeModel()
+    cached = await call(resurrection.resurrection_id, fake)
+    assert cached.json()["cached"] is True
+    assert (cached.json()["engine"], cached.json()["fallback_reason"]) == ("Groq", "Kiro: disabled")
+    assert fake.requests == []
+
+    # If the first engine answers on refresh, the stored reason is cleared, not left stale
+    from app.engines import EngineChain, GroqEngine
+    from app.labels.router import get_engine_chain
+    from app.main import app
+
+    direct = FakeModel()
+    app.dependency_overrides[get_engine_chain] = lambda: EngineChain([
+        GroqEngine(llm_settings.llm_base_url, llm_settings.llm_model, llm_settings.llm_api_key, direct.transport)
+    ])
+    try:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+            refreshed = await client.post(
+                f"/api/resurrections/{resurrection.resurrection_id}/labels", params={"refresh": "true"}
+            )
+    finally:
+        app.dependency_overrides.pop(get_engine_chain, None)
+    assert refreshed.json()["fallback_reason"] is None
+    again = await call(resurrection.resurrection_id, FakeModel())
+    assert again.json()["cached"] is True
+    assert again.json()["fallback_reason"] is None
 
 
 async def test_refresh_calls_model_again(call, resurrection) -> None:

@@ -199,3 +199,11 @@
 **What Kiro did:** Added `encoding_evidence` to `GET /api/resurrections/{id}` (count rebuilt from the table; tests match it byte for byte against the raw file, including the Census file); kind colours with legend, 2px ring + glow on the active group, other spans dimmed, the other pane scrolls to follow; "Last touched 2 Aug 2019 · dormant 7 years"; "Inferring labels…" state with one request per open even under StrictMode; History drawer (260px, one entry per SHA-256); SHA line with Copy; Replay reveal; README "Clear test history". Backend 153 passed, frontend 75 passed, strict build passed. Checked in headless Edge: colours, callout and live Groq labels render; reveal lights 4, 24, 54, 84 of 84 cells at 0.3, 0.9, 1.5, 3.5 s.
 **Correction:** Dimming text to 35% opacity would fail 4.5:1, so only fill and outline dim and text switches to the muted colour (>= 4.57:1). The reveal "not running" on this PC is Windows animations being off (prefers-reduced-motion), which the X-Ray respects by design. Node 26's built-in localStorage broke the tests; added an in-memory Storage in test setup.
 **Kiro feature used:** spec
+
+---
+
+**Date:** 2026-12-03
+**User prompt:** Store labels_fallback_reason with the cached labels and return it, so cached labels show "by Groq · Skipped first: Kiro: disabled". Add a test.
+**What Kiro did:** Migration `004-labels-fallback-reason.sql`; the labels endpoint stores the chain's fallback reason with the labels, returns it for cached labels, and clears it when a refresh is answered by the first engine. Backend test covers store, cached return and clear-on-refresh; frontend test covers the cached note.
+**Correction:** none
+**Kiro feature used:** spec
