@@ -19,23 +19,15 @@ from ..parsers.loader import _qi
 from ..tools.catalog import CHAIN_NOTE, read_certificate
 from ..tools.context import NotFound, ToolContext
 from .source import Source, load_source
-from .verify import canonical_checksum, check_results, round_trip_check
+from .verify import canonical_checksum, canonical_value, check_results, round_trip_check
 
 METRICS = ["non_null", "null", "distinct", "sum", "sha256"]
 
 
-def _json_default(o: Any) -> Any:
-    # Same rules as canonical_checksum.
-    if isinstance(o, decimal.Decimal):
-        return str(o)
-    if isinstance(o, (datetime.date, datetime.datetime)):
-        return o.isoformat()
-    raise TypeError(f"not serialisable: {type(o)}")
-
 
 def column_sha256(values: list[Any]) -> str:
     """SHA-256 of a column's normalised values in _lazarus_row order."""
-    payload = json.dumps(values, default=_json_default, ensure_ascii=False, separators=(",", ":"))
+    payload = json.dumps(values, default=canonical_value, ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 

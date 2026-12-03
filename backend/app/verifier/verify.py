@@ -47,6 +47,22 @@ def _read_pbt_summary() -> dict:
 # Canonical checksum
 # ---------------------------------------------------------------------------
 
+def canonical_value(o: Any) -> Any:
+    """The one canonical JSON form for non-JSON values, used by every checksum.
+
+    Decimals are written in fixed-point notation with their own scale:
+    Decimal("40000") and Decimal("4E+4") (asyncpg decodes a Postgres numeric
+    with trailing integer zeros in exponent form) both become "40000", while
+    "12.50" and "12.5" stay different, because the stored scale is part of the
+    value Lazarus promises to keep.
+    """
+    if isinstance(o, decimal.Decimal):
+        return format(o, "f")
+    if isinstance(o, (datetime.date, datetime.datetime)):
+        return o.isoformat()
+    raise TypeError(f"not serialisable: {type(o)}")
+
+
 def canonical_checksum(records: list[dict], column_names: list[str]) -> str:
     """
     Compute SHA-256 over the canonical JSON of all records.
@@ -57,20 +73,12 @@ def canonical_checksum(records: list[dict], column_names: list[str]) -> str:
     keys in the order: *column_names, '_lazarus_row', '_lazarus_deleted'.
     """
     ordered_keys = list(column_names) + ["_lazarus_row", "_lazarus_deleted"]
-
-    def _default(o: Any) -> Any:
-        if isinstance(o, decimal.Decimal):
-            return str(o)
-        if isinstance(o, (datetime.date, datetime.datetime)):
-            return o.isoformat()
-        raise TypeError(f"not serialisable: {type(o)}")
-
     payload = json.dumps(
         [
             {k: row[k] for k in ordered_keys}
             for row in sorted(records, key=lambda r: r["_lazarus_row"])
         ],
-        default=_default,
+        default=canonical_value,
         ensure_ascii=False,
         separators=(",", ":"),
     )

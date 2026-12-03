@@ -361,3 +361,11 @@
 **What Kiro did:** verifier check_results() and first_difference() (PII-redacted), returned by POST /api/resurrect (verification.checks) and /proof (check_results); CheckDotsButton / CheckPanel / CheckDots shared by both pages; X-Ray fetches /proof for the dots. Updated two Ghost Diff assertions from the replaced check list to the dots, and added the dots button to the X-Ray tab-order test. Backend 393 passed, 1 skipped; frontend 133 passed; build OK; live tampered copy shows "row 1 · name · Cuming ≠ Cuming (tampered)".
 **Correction:** the earlier request for a "3 of 3 checks passed" line was replaced by this status-dot design before it was built.
 **Kiro feature used:** spec
+
+## Fix: checksum canonicalisation
+
+**Date:** 2026-12-03
+**User prompt:** The Natural Earth countries file fails the checksum while the round trip passes (43,344 values equal); show the first differing column and both values, fix the root cause with one canonical form, never loosen the check, regression test with backend/tests/fixtures/ne_10m_admin_0_countries.dbf (summary).
+**What Kiro did:** First canonical difference: row 26, column gdp_md (N, length 8, 0 decimals): source canonical "40000" (Decimal("40000")), table read-back canonical "4E+4" (asyncpg decoded the Postgres numeric as Decimal("4E+4")). The values are equal, so cell comparison and round trip passed; the canonical JSON used str(Decimal), which differs. Fix: one canonical_value() (Decimals in fixed-point with their own scale, so "12.50" and "12.5" still differ) used by canonical_checksum and the per-column SHA-256. Regression test fails on the old code and passes now; backend 399 passed, 1 skipped; the live API verifies the countries file (258 rows, all three checks).
+**Correction:** none
+**Kiro feature used:** chat
