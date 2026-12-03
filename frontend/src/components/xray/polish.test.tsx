@@ -70,6 +70,8 @@ describe("2. strong linked hover and focus", () => {
   it("brightens the hovered group, dims every other span, and restores on leave", async () => {
     setReducedMotion(true);
     await open();
+    // The hex view is compact by default; these checks need every row.
+    fireEvent.click(screen.getByRole("button", { name: "Show full X-Ray" }));
     fireEvent.mouseEnter(card("TEL_NO"));
     const tel = cells("field:TEL_NO");
     expect(tel.every((c) => c.dataset.state === "active")).toBe(true);
@@ -101,6 +103,8 @@ describe("2. strong linked hover and focus", () => {
       scrolled.push(this);
     };
     await open();
+    // The hex view is compact by default; these checks need every row.
+    fireEvent.click(screen.getByRole("button", { name: "Show full X-Ray" }));
     fireEvent.mouseOver(cells("field:NAME")[2]);
     expect(scrolled).toEqual([card("NAME")]);
 

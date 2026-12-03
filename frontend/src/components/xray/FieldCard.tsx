@@ -9,6 +9,8 @@ type Props = {
   index: number;
   active: boolean;
   onActivate: (key: string | null) => void;
+  /** Click or Enter: expand the hex view and jump to this field's descriptor bytes. */
+  onSelect?: (key: string) => void;
   label?: string;
   labelEngine?: string | null;
   labelModel?: string | null;
@@ -27,6 +29,7 @@ export const FieldCard = memo(function FieldCard({
   index,
   active,
   onActivate,
+  onSelect,
   label,
   labelEngine,
   labelModel,
@@ -51,6 +54,18 @@ export const FieldCard = memo(function FieldCard({
       onMouseLeave={() => onActivate(null)}
       onFocus={() => onActivate(group)}
       onBlur={() => onActivate(null)}
+      onClick={onSelect ? () => onSelect(group) : undefined}
+      onKeyDown={
+        onSelect
+          ? (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onSelect(group);
+              }
+            }
+          : undefined
+      }
+      title={onSelect ? "Show this field's bytes in the X-Ray" : undefined}
       style={animate ? { animationDelay: `${RITUAL.cardsStart + index * RITUAL.cardStagger}ms` } : undefined}
       className={`panel p-4 transition-shadow duration-150 ${active ? "border-transparent outline outline-2 outline-ghost shadow-glow" : ""}${
         animate ? " ritual-rise" : ""

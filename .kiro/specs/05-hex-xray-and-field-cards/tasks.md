@@ -91,3 +91,13 @@ Work through these in order. Each task ends with its check passing, a kiro-notes
 - [x] Roadmap: claim 4, spec 03 row and Tier 3 Kiro engine item updated.
 
 **Check:** backend and frontend suites pass; build passes; no real HTTP calls in tests.
+
+
+---
+
+## Follow-up: compact preview with expand
+
+- [x] Resurrection Certificate at the top of the X-Ray.
+- [x] Hex view collapsed by default to a compact card (header start and first record, 6 rows) with a one-line summary; "Show full X-Ray" expands in place (height animation, instant with reduced motion); "Collapse".
+- [x] Expanded view: search jumps to a field name or record number and highlights its bytes; clicking a field card auto-expands and highlights its bytes; expanded rows rendered virtually.
+- [x] Frontend tests (collapsed by default, expand/collapse, field-card auto-expand, search, virtual rendering); `npm run build` passes.

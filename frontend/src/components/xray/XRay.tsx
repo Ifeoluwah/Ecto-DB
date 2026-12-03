@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ApiError, getResurrection, recalledVerification, requestLabelsOnce, type ResurrectionDetail } from "../../api";
 import { buildByteIndex, buildModel, fieldKey, headerFacts } from "../../lib/byteMap";
 import { base64ToBytes } from "../../lib/hex";
@@ -8,7 +8,7 @@ import { Connectors } from "./Connectors";
 import { EncodingCallout } from "./EncodingCallout";
 import { FieldCard } from "./FieldCard";
 import { HeaderFacts } from "./HeaderFacts";
-import { HexDump, HexLegend } from "./HexDump";
+import { HexDump, HexLegend, type ByteRange } from "./HexDump";
 import { ShaLine } from "./ShaLine";
 import { prefersReducedMotion, useRitual } from "./useRitual";
 
@@ -96,8 +96,89 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const hexRef = useRef<HTMLDivElement>(null);
   const sideRef = useRef<HTMLDivElement>(null);
+  const hexSectionRef = useRef<HTMLElement>(null);
   const [highlight, setHighlight] = useState<{ key: string | null; source: Source }>({ key: null, source: "hex" });
   const [inferred, setInferred] = useState<Inferred>({ kind: "pending" });
+  // Compact preview by default; "Show full X-Ray" renders every row (virtually).
+  const [expanded, setExpanded] = useState(false);
+  // A field or record chosen by click or search stays highlighted after the pointer leaves.
+  const [pinned, setPinned] = useState<string | null>(null);
+  const [mark, setMark] = useState<ByteRange | null>(null);
+  const [jump, setJump] = useState<{ offset: number; nonce: number } | null>(null);
+  const [query, setQuery] = useState("");
+  const [searchNote, setSearchNote] = useState("");
+
+  const jumpTo = useCallback((offset: number) => setJump((j) => ({ offset, nonce: (j?.nonce ?? 0) + 1 })), []);
+
+  const firstOffset = useCallback(
+    (group: string) => model.spans.find((s) => s.groupKey === group)?.offset ?? null,
+    [model.spans]
+  );
+
+  // Clicking a field card: expand if collapsed, then scroll to and highlight its descriptor bytes.
+  const selectField = useCallback(
+    (group: string) => {
+      const offset = firstOffset(group);
+      setExpanded(true);
+      setPinned(group);
+      setMark(null);
+      if (offset !== null) jumpTo(offset);
+      const behavior: ScrollBehavior = prefersReducedMotion() ? "auto" : "smooth";
+      hexSectionRef.current?.scrollIntoView({ block: "nearest", behavior });
+    },
+    [firstOffset, jumpTo]
+  );
+
+  const headerLength = Number(facts.headerLength);
+  const recordLength = Number(facts.recordLength);
+  const recordCount = Number(facts.recordCount);
+
+  const search = (e: FormEvent) => {
+    e.preventDefault();
+    const q = query.trim();
+    if (!q) return;
+    const rec = /^(?:#|record\s*|row\s*)?(\d+)$/i.exec(q);
+    if (rec) {
+      const n = Number(rec[1]);
+      if (!Number.isFinite(recordLength) || recordLength <= 0 || n < 1 || n > recordCount) {
+        setSearchNote(`No record ${n}: this file has ${recordCount.toLocaleString("en-US")} record${recordCount === 1 ? "" : "s"}.`);
+        return;
+      }
+      const start = headerLength + (n - 1) * recordLength;
+      if (start >= bytes.length) {
+        setSearchNote(
+          `Record ${n} starts at offset ${start.toLocaleString("en-US")}, beyond the first ${bytes.length.toLocaleString("en-US")} bytes kept for the X-Ray.`
+        );
+        return;
+      }
+      const end = Math.min(bytes.length, start + recordLength);
+      setPinned(null);
+      setMark({ start, end });
+      jumpTo(start);
+      setSearchNote(`Record ${n}: offset ${start} to ${end - 1} (${end - start} bytes, deletion flag first).`);
+      return;
+    }
+    const lower = q.toLowerCase();
+    const field =
+      detail.field_list.find((f) => f.name.toLowerCase() === lower) ??
+      detail.field_list.find((f) => f.name.toLowerCase().startsWith(lower));
+    if (!field) {
+      setSearchNote(`No field or record matches "${q}".`);
+      return;
+    }
+    const group = fieldKey(field.name);
+    const offset = firstOffset(group);
+    setMark(null);
+    setPinned(group);
+    if (offset !== null) jumpTo(offset);
+    setSearchNote(`Field ${field.name}: descriptor at offset ${offset} (32 bytes).`);
+  };
+
+  const collapse = () => {
+    setExpanded(false);
+    setMark(null);
+    setSearchNote("");
+  };
 
   const fromHex = useCallback((key: string | null) => {
     setHighlight((h) => (h.key === key && h.source === "hex" ? h : { key, source: "hex" }));
@@ -110,6 +191,8 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
   // scrolls the hex to its first span; hovering a span scrolls to its card or fact.
   useEffect(() => {
     if (!highlight.key) return;
+    // The compact preview has no scroller of its own; following would scroll the page.
+    if (highlight.source === "side" && !expanded) return;
     const behavior: ScrollBehavior = prefersReducedMotion() ? "auto" : "smooth";
     const target =
       highlight.source === "side"
@@ -119,8 +202,13 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
         : Array.from(sideRef.current?.querySelectorAll<HTMLElement>("[data-group][tabindex]") ?? []).find(
             (el) => el.dataset.group === highlight.key
           );
-    target?.scrollIntoView({ block: "nearest", behavior });
-  }, [highlight]);
+    if (target) target.scrollIntoView({ block: "nearest", behavior });
+    else if (highlight.source === "side") {
+      // Not rendered (virtualised out of view): scroll the full view to it instead.
+      const offset = firstOffset(highlight.key);
+      if (offset !== null) jumpTo(offset);
+    }
+  }, [highlight, expanded, firstOffset, jumpTo]);
 
   // Inferred labels are optional: one request per open; any failure (503 when
   // no engine is available, network error) leaves them hidden.
@@ -146,7 +234,7 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
     };
   }, [detail.id]);
 
-  const active = highlight.key;
+  const active = highlight.key ?? pinned;
   const labels = inferred.kind === "ready" ? inferred : null;
 
   return (
@@ -182,6 +270,8 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
         </div>
       </div>
 
+      <CertificatePanel certificate={certificate} rowCount={rowCount} outcome={outcome} t={t} animating={animating} />
+
       <div ref={wrapRef} className="relative grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
         {connectorsOn && (
           <Connectors
@@ -193,28 +283,72 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
             version={`${runKey}:${inferred.kind}:${detail.field_list.length}`}
           />
         )}
-        <section aria-labelledby="hex-heading" className="panel crt min-w-0 p-4">
-          <h2 id="hex-heading" className="label-caps mb-3">
-            Raw header bytes
-          </h2>
+        <section ref={hexSectionRef} aria-labelledby="hex-heading" className="panel crt min-w-0 self-start p-4" data-testid="hex-panel" data-expanded={expanded ? "true" : "false"}>
+          <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 id="hex-heading" className="label-caps">
+                Raw header bytes
+              </h2>
+              <p data-testid="hex-summary" className="mt-1 text-xs text-ash">
+                {detail.field_list.length} field{detail.field_list.length === 1 ? "" : "s"} ·{" "}
+                {Number.isFinite(recordCount) ? recordCount.toLocaleString("en-US") : facts.recordCount} record{recordCount === 1 ? "" : "s"} ·{" "}
+                {facts.recordLength}-byte records · {facts.version.meaning} ({facts.version.raw})
+              </p>
+            </div>
+            <button
+              type="button"
+              aria-expanded={expanded}
+              aria-controls="hex-scroller"
+              onClick={() => (expanded ? collapse() : setExpanded(true))}
+              className="shrink-0 rounded-md border border-edge bg-panel px-3 py-1.5 text-sm text-bone hover:border-ghost/60"
+            >
+              {expanded ? "Collapse" : "Show full X-Ray"}
+            </button>
+          </div>
           <HexLegend />
-          <div ref={hexRef} className="max-h-[75vh] overflow-auto pr-2">
-            <HexDump
-              key={runKey}
-              streamMs={animating ? RITUAL.streamEnd : null}
-              bytes={bytes}
-              spans={model.spans}
-              byteIndex={byteIndex}
-              firstRecordOffset={model.firstRecordOffset}
-              activeGroup={active}
-              revealed={revealed}
-              onActivate={fromHex}
-            />
+          {expanded && (
+            <form onSubmit={search} className="mb-3 flex flex-wrap items-center gap-2 text-sm" role="search">
+              <label htmlFor="hex-search" className="text-ash">
+                Jump to field or record
+              </label>
+              <input
+                id="hex-search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="TEL_NO or 12"
+                className="w-44 rounded-md border border-edge bg-crypt px-2 py-1 font-mono text-bone placeholder:text-dust"
+              />
+              <button type="submit" className="rounded-md border border-edge px-3 py-1 text-bone hover:border-ghost/60">
+                Go
+              </button>
+              <span aria-live="polite" data-testid="hex-search-note" className="text-xs text-ash">
+                {searchNote}
+              </span>
+            </form>
+          )}
+          {/* Height animates from the compact card to the full view (instant with reduced motion). */}
+          <div className="overflow-hidden transition-[max-height] duration-300 ease-out" style={{ maxHeight: expanded ? "80vh" : "280px" }}>
+            <div id="hex-scroller" ref={hexRef} className={expanded ? "max-h-[75vh] overflow-auto pr-2" : "pr-2"}>
+              <HexDump
+                key={runKey}
+                mode={expanded ? "full" : "compact"}
+                scrollRef={hexRef}
+                jumpTo={jump}
+                mark={mark}
+                streamMs={animating ? RITUAL.streamEnd : null}
+                bytes={bytes}
+                spans={model.spans}
+                byteIndex={byteIndex}
+                firstRecordOffset={model.firstRecordOffset}
+                activeGroup={active}
+                revealed={revealed}
+                onActivate={fromHex}
+              />
+            </div>
           </div>
         </section>
 
         <div ref={sideRef} className="min-w-0 space-y-4 xl:max-h-[calc(75vh+5rem)] xl:overflow-auto xl:p-1">
-          <CertificatePanel certificate={certificate} rowCount={rowCount} outcome={outcome} t={t} animating={animating} />
           <HeaderFacts
             key={`facts-${runKey}`}
             animate={animating}
@@ -250,6 +384,7 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
                 index={i}
                 active={active === fieldKey(f.name)}
                 onActivate={fromSide}
+                onSelect={selectField}
                 label={labels?.labels[f.name]}
                 labelEngine={labels?.engine}
                 labelModel={labels?.model}

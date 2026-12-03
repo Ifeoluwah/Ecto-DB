@@ -106,6 +106,8 @@ describe("X-Ray layout", () => {
 describe("linked highlighting", () => {
   it("hovering a card highlights only its spans", async () => {
     await open();
+    // The hex view is compact by default; these checks need every row.
+    fireEvent.click(screen.getByRole("button", { name: "Show full X-Ray" }));
     fireEvent.mouseEnter(card("TEL_NO"));
     const tel = cells("field:TEL_NO");
     expect(tel).toHaveLength(28); // (11 + 1 + 1 + 1) bytes, in hex and ASCII
@@ -148,15 +150,24 @@ describe("linked highlighting", () => {
       scrolled.push(this);
     };
     await open();
+    // The hex view is compact by default; these checks need every row.
+    fireEvent.click(screen.getByRole("button", { name: "Show full X-Ray" }));
     const user = userEvent.setup();
     // Each span has exactly one focusable start cell
+
     const starts = document.querySelectorAll<HTMLElement>("[data-span-start]");
     expect(starts).toHaveLength(8 + 4 * 2 + 1);
     expect(starts[0]).toHaveAttribute("aria-label", "version byte, offset 0, 1 byte, value 0x03");
 
-    // Tab: first focusable is the SHA copy button, then the version byte
+    // Tab: the SHA copy button, the hex view's Collapse button and search, then the version byte
     await user.tab();
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Copy SHA-256" }));
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Collapse" }));
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByLabelText("Jump to field or record"));
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Go" }));
     await user.tab();
     expect(document.activeElement).toBe(starts[0]);
     expect(fact("Version")).toHaveAttribute("data-active", "true");

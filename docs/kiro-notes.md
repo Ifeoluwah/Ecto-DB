@@ -345,3 +345,11 @@
 **What Kiro did:** parse_dbf collects every unsupported field and refuses the file before decoding any record (MemoFieldError if any memo, else UnsupportedFieldTypeError, both with per-field reasons); upload and demo endpoints return 422 with refused + reasons; RefusalCard on the Altar and Graveyard; README Known limits; follow-up task added to spec 02 tasks.md and ticked. Backend 389 passed, 1 skipped; frontend 118 passed; build OK; live API refuses a 'Y' file.
 **Correction:** none
 **Kiro feature used:** spec
+
+## Spec 05 follow-up: X-Ray compact preview
+
+**Date:** 2026-12-03
+**User prompt:** X-Ray layout polish: certificate at the top, hex collapsed to a compact card with summary and "Show full X-Ray"/"Collapse", search by field or record, field-card click auto-expands and highlights, virtual rendering (summary).
+**What Kiro did:** HexDump renders a compact item list (header rows 0-2 + first-record rows, gap line) or the full dump virtually (fixed 26 px lines, overscan, jump-to-offset); XRay adds pinned highlight, record/field search with byte marking, field-card click/Enter to expand. Four existing tests now expand the view first (the default changed), and the keyboard test names the new Collapse/search tab stops; assertions unchanged. Frontend 126 passed; build OK; ritual e2e passes; live Census: 45 of 256 rows rendered.
+**Correction:** none
+**Kiro feature used:** spec
