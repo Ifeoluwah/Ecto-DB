@@ -161,9 +161,12 @@ describe("linked highlighting", () => {
     expect(starts).toHaveLength(8 + 4 * 2 + 1);
     expect(starts[0]).toHaveAttribute("aria-label", "version byte, offset 0, 1 byte, value 0x03");
 
-    // Tab: the SHA copy button, the certificate's dots, the hex view's Collapse button and search, then the version byte
+    // Tab: the SHA copy button, "+ New resurrection", the certificate's dots, the hex view's Collapse button and search,
+    // then the version byte
     await user.tab();
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Copy SHA-256" }));
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: "+ New resurrection" }));
     await user.tab();
     // The certificate's status dots (one button)
     expect(document.activeElement).toBe(screen.getByRole("button", { name: /Verification checks/ }));

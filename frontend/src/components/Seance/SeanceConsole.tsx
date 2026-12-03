@@ -4,14 +4,17 @@ import {
   demoResurrect,
   getAudit,
   getPresets,
+  listResurrections,
   runPreset,
   seanceAsk,
   seanceSql,
   type AuditTrail,
+  type ResurrectionSummary,
   type SeancePreset,
   type SeanceResult,
 } from "../../api";
 import { planChart } from "../../lib/chart";
+import { useCurrentResurrection } from "../../lib/current";
 import { engineLabel, engineTitle } from "../../lib/engine";
 import { buildReport } from "../../lib/report";
 import { Badge } from "../Badge";
@@ -195,6 +198,22 @@ export function SeanceConsole() {
   const [trail, setTrail] = useState<AuditTrail | null>(null);
   const [trailError, setTrailError] = useState<string | null>(null);
   const [raising, setRaising] = useState(false);
+  // Questions are scoped to the current resurrection's table (kept across tabs); "All archives" lifts the scope here only.
+  const [current, setCurrent] = useCurrentResurrection();
+  const [archives, setArchives] = useState<ResurrectionSummary[]>([]);
+  const [allArchives, setAllArchives] = useState(false);
+  useEffect(() => {
+    listResurrections()
+      .then((rows) => {
+        const seen = new Set<string>();
+        // One entry per source file (newest first); test-suite runs only if one is current.
+        setArchives(rows.filter((r) => (seen.has(r.source_sha256) ? false : (seen.add(r.source_sha256), true))));
+      })
+      .catch(() => setArchives([]));
+  }, []);
+  const listed = current ? archives.some((a) => a.id === current) : false;
+  const options = archives.filter((a) => !a.is_test_run || a.id === current);
+  const scope = !allArchives && current && listed ? current : null;
 
   const loadPresets = useCallback(async () => {
     try {
@@ -241,7 +260,7 @@ export function SeanceConsole() {
     const text = input.trim();
     if (!text) return;
     if (sqlMode) void go("Passing your SQL through the rings…", () => seanceSql(text), undefined, undefined);
-    else void go("Consulting the answer engine…", () => seanceAsk(text), undefined, text);
+    else void go("Consulting the answer engine…", () => seanceAsk(text, scope), undefined, text);
   };
 
   const raise = async () => {
@@ -272,6 +291,34 @@ export function SeanceConsole() {
 
       <section aria-label="Ask" className="panel space-y-2 p-3">
         <form onSubmit={submit} className="flex items-center gap-2">
+          {options.length > 0 && !sqlMode && (
+            <label className="shrink-0">
+              <span className="sr-only">Archive</span>
+              <select
+                aria-label="Archive"
+                data-testid="seance-archive"
+                value={scope ?? ""}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  if (v) {
+                    setAllArchives(false);
+                    setCurrent(v); // the current resurrection, everywhere
+                  } else {
+                    setAllArchives(true);
+                  }
+                }}
+                title="Questions are answered from this archive's table"
+                className="h-7 max-w-[14rem] truncate rounded-md border border-edge bg-well px-2 font-mono text-xs text-zinc-300"
+              >
+                <option value="">All archives</option>
+                {options.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.source_filename}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <button
             type="button"
             aria-pressed={sqlMode}

@@ -1,4 +1,4 @@
-import type { Route } from "../router";
+import { xrayHref, type Route } from "../router";
 
 const ITEMS: { href: string; label: string; views: Route["view"][] }[] = [
   { href: "#/altar", label: "Altar & Hex X-Ray", views: ["altar", "xray"] },
@@ -7,16 +7,18 @@ const ITEMS: { href: string; label: string; views: Route["view"][] }[] = [
   { href: "#/graveyard", label: "Graveyard", views: ["graveyard"] },
 ];
 
-export function Nav({ route }: { route: Route }) {
+export function Nav({ route, current = null }: { route: Route; current?: string | null }) {
   return (
     <nav aria-label="Main" className="border-b border-edge px-6">
       <ul className="flex gap-6">
         {ITEMS.map((item) => {
           const active = item.views.includes(route.view);
+          // "Altar & Hex X-Ray" returns to the current resurrection's X-Ray; the Altar when there is none.
+          const href = item.href === "#/altar" && current ? xrayHref(current) : item.href;
           return (
             <li key={item.href}>
               <a
-                href={item.href}
+                href={href}
                 aria-current={active ? "page" : undefined}
                 className={`inline-block border-b-2 py-3 text-sm font-medium ${
                   active ? "border-ghost text-bone" : "border-transparent text-ash hover:text-bone"

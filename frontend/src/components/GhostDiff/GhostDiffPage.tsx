@@ -12,6 +12,7 @@ import {
 } from "../../api";
 import { headerFacts } from "../../lib/byteMap";
 import { useProof } from "../../lib/useProof";
+import { setCurrent, useCurrentResurrection } from "../../lib/current";
 import { ghostHref, navigate, xrayHref } from "../../router";
 import { CertificateCard, CertificatePending } from "./CertificateCard";
 import { RealToolsHero } from "./RealTools";
@@ -37,20 +38,38 @@ export function GhostDiffPage({ id }: { id?: string }) {
   const [choices, setChoices] = useState<ResurrectionSummary[] | null>(null);
   const [state, setState] = useState<State>({ kind: "loading" });
   const [cracked, setCracked] = useState(false);
+  // Without an id in the URL, open the current resurrection (kept across tabs), not simply the latest.
+  const [remembered] = useCurrentResurrection();
+  const [wanted] = useState(() => id ?? remembered);
 
   useEffect(() => {
     listResurrections()
       .then((rows) => {
         const latest = latestPerSource(rows);
+        const requested = wanted ? rows.find((r) => r.id === wanted) : undefined;
+        // A remembered id that no longer exists is dropped quietly; the latest is shown instead.
+        if (!id && wanted && !requested) setCurrent(null);
         // Keep the requested resurrection selectable even if a newer one shares its source.
-        const requested = id ? rows.find((r) => r.id === id) : undefined;
         setChoices(requested && !latest.includes(requested) ? [requested, ...latest] : latest);
       })
       .catch((err) => setState({ kind: "error", message: message(err) }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const current = id ?? choices?.[0]?.id ?? null;
+  const current = id ?? (wanted && choices?.some((c) => c.id === wanted) ? wanted : null) ?? choices?.[0]?.id ?? null;
+
+  // What is shown becomes the current resurrection, and the URL names it (so a reload keeps it).
+  useEffect(() => {
+    if (choices === null || !current) return;
+    setCurrent(current);
+    if (!id) {
+      try {
+        window.history.replaceState(null, "", ghostHref(current));
+      } catch {
+        // history unavailable: the current id is still stored
+      }
+    }
+  }, [current, choices, id]);
 
   useEffect(() => {
     if (choices === null) return;

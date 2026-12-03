@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { getCurrent, setCurrent } from "../../lib/current";
 import {
   ApiError,
   getResurrection,
@@ -40,7 +41,15 @@ export function XRay({ id }: { id: string }) {
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        if (err instanceof ApiError && err.status === 404) setState({ kind: "missing" });
+        if (err instanceof ApiError && err.status === 404) {
+          // The remembered resurrection is gone (e.g. after `docker compose down -v`): back to the Altar, quietly.
+          if (getCurrent() === id) {
+            setCurrent(null);
+            window.location.replace("#/altar");
+            return;
+          }
+          setState({ kind: "missing" });
+        }
         else
           setState({
             kind: "error",
@@ -236,7 +245,14 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
           </p>
           <ShaLine sha={detail.source_sha256} resolve={done ? 1 : progress(t, RITUAL.shaStart, RITUAL.shaEnd)} />
         </div>
-        <div className="flex gap-2">
+        <div className="flex items-center gap-2">
+          <a
+            href="#/altar"
+            data-testid="new-resurrection"
+            className="rounded-md border border-edge px-3 py-1.5 text-sm text-ash hover:border-ghost/60 hover:text-bone"
+          >
+            + New resurrection
+          </a>
           {!done && (
             <button
               type="button"
