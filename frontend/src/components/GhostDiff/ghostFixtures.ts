@@ -1,4 +1,4 @@
-import type { GhostPage, NaiveSimulation, Proof } from "../../api";
+import type { GhostPage, NaiveSimulation, Proof, RealTools } from "../../api";
 import { makeDetail } from "../../test/dbfFixture";
 import { mockFetch, type Reply } from "../../test/fetchMock";
 export const ID = "res-1";
@@ -95,6 +95,46 @@ export const GHOST: GhostPage = {
   ],
 };
 
+const SETTINGS = (call: string) => ({ call, options: "defaults", files: [".dbf"], cpg_present: false });
+const classes = (counts: Partial<Record<"encoding" | "leading_zeros" | "float" | "deleted" | "other", number>>) =>
+  (["encoding", "leading_zeros", "float", "deleted", "other"] as const).map((id) => ({
+    id,
+    title: id,
+    count: counts[id] ?? 0,
+    unit: id === "deleted" ? ("records" as const) : ("values" as const),
+    examples: [],
+  }));
+
+export const REAL_TOOLS: RealTools = {
+  resurrection_id: ID,
+  source_sha256: "ab".repeat(32),
+  label: "Real tools, default settings",
+  lazarus_encoding: "utf-8",
+  records: 2,
+  fields: 2,
+  method: "compared cell by cell",
+  tools: [
+    {
+      tool: "gdal", name: "GDAL (pyogrio)", version: "GDAL 3.12.4 · pyogrio 0.13.0",
+      settings: SETTINGS("pyogrio.read_dataframe(path)"), settings_label: "settings: defaults, .dbf only",
+      run_at: "2026-12-03T10:00:00Z", cached: true, timed_out: false, status: "ok", error: null,
+      total_altered: 3, rows_returned: 1, records: 2, classes: classes({ encoding: 1, deleted: 1 }),
+      first_example: { class: "encoding", row: 1, column: "name", lazarus: "O’Brien", tool: "O\u0092Brien" },
+    },
+    {
+      tool: "dbfread_pandas", name: "pandas + dbfread", version: "dbfread 2.0.7 · pandas 3.1.2",
+      settings: SETTINGS("pandas.DataFrame(iter(dbfread.DBF(path)))"), settings_label: "settings: defaults, .dbf only",
+      run_at: "2026-12-03T10:00:00Z", cached: true, timed_out: false, status: "error",
+      error: "UnicodeDecodeError: 'ascii' codec can't decode byte 0xc3", total_altered: null, classes: [], first_example: null,
+    },
+    {
+      tool: "csv_round_trip", name: "pandas CSV round trip", version: "GDAL 3.12.4 · pandas 3.1.2",
+      settings: SETTINGS("df.to_csv(csv); pandas.read_csv(csv)"), settings_label: "settings: defaults, .dbf only",
+      run_at: "2026-12-03T10:00:00Z", cached: false, timed_out: false, status: "ok", error: null,
+      total_altered: 0, rows_returned: 2, records: 2, classes: classes({}), first_example: null,
+    },
+  ],
+};
 export function serveGhost(proof: Proof = PROOF, extra: Record<string, Reply> = {}) {
   const detail = makeDetail();
   return mockFetch({
@@ -103,6 +143,7 @@ export function serveGhost(proof: Proof = PROOF, extra: Record<string, Reply> = 
     [`GET /api/resurrections/${ID}/proof`]: { status: 200, body: proof },
     [`GET /api/resurrections/${ID}/naive`]: { status: 200, body: NAIVE },
     [`GET /api/resurrections/${ID}/ghost?row=1&limit=20`]: { status: 200, body: GHOST },
+    [`GET /api/resurrections/${ID}/real-tools`]: { status: 200, body: REAL_TOOLS },
     ...extra,
   });
 }

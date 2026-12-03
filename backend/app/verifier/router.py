@@ -24,6 +24,7 @@ from .ghost import ghost_rows
 from .manifest import build_manifest
 from .naive import headline, simulate_cached
 from .proof import column_proof, proof_for
+from .realtools import real_tools_for
 from .source import SourceMissing, load_source
 
 router = APIRouter()
@@ -85,6 +86,20 @@ async def ghost(
     except (NotFound, SourceMissing) as exc:
         raise _errors(exc) from None
     return JSONResponse(await ghost_rows(ctx, src, row, limit))
+
+
+@router.get("/api/resurrections/{resurrection_id}/real-tools")
+async def real_tools(resurrection_id: str, ctx: ToolContext = Depends(get_context)) -> JSONResponse:
+    """GDAL and pandas run with default settings on the stored .dbf, compared with Lazarus.
+
+    Runs lazily on first request (never during resurrection) and is stored per
+    source SHA-256 + encoding + tool version.
+    """
+    try:
+        src = await load_source(ctx, resurrection_id)
+    except (NotFound, SourceMissing) as exc:
+        raise _errors(exc) from None
+    return JSONResponse(await real_tools_for(ctx, src))
 
 
 @router.get("/api/resurrections/{resurrection_id}/manifest")

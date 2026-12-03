@@ -27,7 +27,7 @@ export function NaiveHero({ sim }: { sim: NaiveSimulation }) {
   return (
     <section aria-labelledby="naive-heading" className="panel space-y-3 p-5" data-testid="naive-hero">
       <Badge tone="inferred" title="A simulation of common naive import rules applied to the same bytes; nothing is loaded">
-        {sim.label}
+        {sim.label} (model)
       </Badge>
       <h2 id="naive-heading" className="text-2xl font-bold leading-snug text-bone" data-testid="naive-headline">
         {sim.headline}

@@ -15,6 +15,7 @@ import { useProof } from "../../lib/useProof";
 import { ghostHref, navigate, xrayHref } from "../../router";
 import { CertificateCard, CertificatePending } from "./CertificateCard";
 import { NaiveHero } from "./NaiveHero";
+import { RealTools } from "./RealTools";
 import { RecordDiff } from "./RecordDiff";
 import { Reverify } from "./Reverify";
 
@@ -120,6 +121,7 @@ export function GhostDiffPage({ id }: { id?: string }) {
       {state.kind === "ready" && facts && current && (
         <>
           <NaiveHero sim={state.data.naive} />
+          <RealTools key={current} id={current} />
 
           <RecordDiff
             key={current}

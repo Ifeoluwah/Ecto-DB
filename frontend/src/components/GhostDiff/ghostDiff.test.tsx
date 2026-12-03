@@ -10,7 +10,7 @@ describe("Ghost Diff page", () => {
     serveGhost();
     render(<GhostDiffPage />);
     expect(await screen.findByTestId("naive-headline")).toHaveTextContent("Naive import: 3 values silently altered. Lazarus: 0.");
-    expect(screen.getByText("Naive import simulation")).toBeInTheDocument();
+    expect(screen.getByText("Naive import simulation (model)")).toBeInTheDocument();
     const card = (id: string) => screen.getByTestId(`rule-${id}`);
     expect(within(card("encoding")).getByTestId("rule-count")).toHaveTextContent("1");
     expect(within(card("encoding")).getByText("Encoding garbled")).toBeInTheDocument();

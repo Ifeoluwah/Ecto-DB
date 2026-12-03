@@ -9,7 +9,7 @@ file, loaded consistently), so the comparison is always source vs table.
 from __future__ import annotations
 
 import datetime as _dt
-from typing import Any
+from typing import Any, Iterator, NamedTuple
 
 from ..tools.context import ToolContext
 from ..tools.envelope import redact_cell, to_jsonable
@@ -19,11 +19,39 @@ from .source import Source
 MAX_MISMATCHES = 20
 
 
+class Diff(NamedTuple):
+    row: int
+    column: str          # "*" for a whole row
+    expected: Any        # Lazarus value (the source record for a missing row)
+    actual: Any          # other side's value (the other row for an extra row)
+    kind: str            # "cell" | "missing" | "extra"
+
+
+def cell_diffs(records: list[dict], columns: list[str], others: dict[int, dict]) -> Iterator[Diff]:
+    """Every difference between Lazarus records and other rows keyed by _lazarus_row.
+
+    Shared by re-verify (other = the current table) and the real-tool comparison
+    (other = what GDAL or pandas returned). Values are compared with ==.
+    """
+    seen = set()
+    for rec in records:
+        row = rec["_lazarus_row"]
+        seen.add(row)
+        other = others.get(row)
+        if other is None:
+            yield Diff(row, "*", rec, None, "missing")
+            continue
+        for c in columns:
+            if rec[c] != other[c]:
+                yield Diff(row, c, rec[c], other[c], "cell")
+    for row in sorted(set(others) - seen):
+        yield Diff(row, "*", None, others[row], "extra")
+
+
 def compare(src: Source, readback: list[dict]) -> tuple[int, list[dict[str, Any]]]:
     """(mismatch count, first MAX_MISMATCHES mismatches) between source records and table rows."""
     columns = [f.column_name for f in src.normalised.fields] + ["_lazarus_deleted"]
     table = {r["_lazarus_row"]: r for r in readback}
-    source_rows = set()
     count = 0
     out: list[dict[str, Any]] = []
 
@@ -38,18 +66,13 @@ def compare(src: Source, readback: list[dict]) -> tuple[int, list[dict[str, Any]
                 "actual": redact_cell(column, to_jsonable(actual)) if column != "*" else actual,
             })
 
-    for rec in src.normalised.records:
-        row = rec["_lazarus_row"]
-        source_rows.add(row)
-        current = table.get(row)
-        if current is None:
-            add(row, "*", "present in source", "missing from table")
-            continue
-        for c in columns:
-            if rec[c] != current[c]:
-                add(row, c, rec[c], current[c])
-    for row in sorted(set(table) - source_rows):
-        add(row, "*", "absent from source", "extra row in table")
+    for d in cell_diffs(src.normalised.records, columns, table):
+        if d.kind == "missing":
+            add(d.row, "*", "present in source", "missing from table")
+        elif d.kind == "extra":
+            add(d.row, "*", "absent from source", "extra row in table")
+        else:
+            add(d.row, d.column, d.expected, d.actual)
     return count, out
 
 

@@ -492,6 +492,45 @@ export const getNaive = (id: string) => getJson<NaiveSimulation>(`/api/resurrect
 export const getGhost = (id: string, row = 1) => getJson<GhostPage>(`/api/resurrections/${rid(id)}/ghost?row=${row}&limit=20`);
 export const manifestUrl = (id: string) => `/api/resurrections/${rid(id)}/manifest`;
 
+/** Real-tool comparison: GDAL and pandas with default settings on the stored .dbf. */
+export type RealToolClassId = NaiveRule["id"] | "other";
+export type RealToolExample = { row: number; column: string | null; lazarus: unknown; tool: unknown };
+export type RealToolClass = {
+  id: RealToolClassId;
+  title: string;
+  count: number;
+  unit: "values" | "records";
+  examples: RealToolExample[];
+};
+export type RealToolResult = {
+  tool: string;
+  name: string;
+  version: string | null;
+  settings: { call: string; options: string; files: string[]; cpg_present: boolean };
+  settings_label: string;
+  run_at: string;
+  cached: boolean;
+  timed_out: boolean;
+  status: "ok" | "error";
+  error: string | null;
+  total_altered: number | null;
+  rows_returned?: number;
+  records?: number;
+  classes: RealToolClass[];
+  first_example: (RealToolExample & { class: RealToolClassId }) | null;
+};
+export type RealTools = {
+  resurrection_id: string;
+  source_sha256: string;
+  label: string;
+  lazarus_encoding: string;
+  records: number;
+  fields: number;
+  method: string;
+  tools: RealToolResult[];
+};
+export const getRealTools = (id: string) => getJson<RealTools>(`/api/resurrections/${rid(id)}/real-tools`);
+
 export type ReverifyResult = {
   resurrection_id: string;
   table: string;

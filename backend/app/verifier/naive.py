@@ -37,12 +37,13 @@ RULES = [
 ]
 
 
-def _example(row: int, column: str, lazarus: Any, naive: Any) -> dict[str, Any]:
+def _example(row: int, column: str, lazarus: Any, naive: Any, side: str = "naive") -> dict[str, Any]:
+    """One redacted example; `side` names the other value ("naive", or "tool" for real tools)."""
     return {
         "row": row,
         "column": column,
         "lazarus": redact_cell(column, lazarus),
-        "naive": redact_cell(column, naive),
+        side: redact_cell(column, naive),
     }
 
 
