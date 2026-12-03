@@ -19,7 +19,7 @@ from ..parsers.loader import _qi
 from ..tools.catalog import CHAIN_NOTE, read_certificate
 from ..tools.context import NotFound, ToolContext
 from .source import Source, load_source
-from .verify import canonical_checksum, round_trip_check
+from .verify import canonical_checksum, check_results, round_trip_check
 
 METRICS = ["non_null", "null", "distinct", "sum", "sha256"]
 
@@ -140,6 +140,12 @@ async def column_proof(ctx: ToolContext, src: Source) -> dict[str, Any]:
         "source_checksum": source_checksum,
         "table_checksum": table_checksum,
         "checks": checks,
+        "check_results": check_results(
+            header_count=header_count, loaded_count=len(readback),
+            source_checksum=source_checksum, table_checksum=table_checksum,
+            source_records=src.normalised.records, table_records=readback, column_names=names,
+            round_trip_ok=rt_ok, round_trip_detail=rt_detail,
+        ),
         "round_trip_detail": rt_detail or None,
         "metrics": METRICS,
         "columns": columns,

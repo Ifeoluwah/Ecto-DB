@@ -66,6 +66,15 @@ export type ResurrectionDetail = ResurrectionSummary & {
   certificate?: Certificate | null;
 };
 
+/** One verification check with short evidence; on failure, the first difference (PII-redacted). */
+export type CheckResult = {
+  id: "record_count" | "checksum" | "round_trip";
+  name: string;
+  passed: boolean;
+  evidence: string;
+  failure: { row: number | null; column: string | null; expected: unknown; actual: unknown } | null;
+};
+
 /** The three checks from a fresh POST /api/resurrect (or a reused verified demo). */
 export type Verification = {
   record_count_ok: boolean;
@@ -73,6 +82,7 @@ export type Verification = {
   round_trip_ok: boolean;
   round_trip_verified: boolean;
   table_checksum?: string;
+  checks?: CheckResult[];
 };
 
 export type ResurrectResult = {
@@ -388,6 +398,7 @@ export type Proof = {
   source_checksum: string;
   table_checksum: string;
   checks: { record_count_ok: boolean; checksum_ok: boolean; round_trip_ok: boolean };
+  check_results: CheckResult[];
   metrics: ProofMetric[];
   columns: ColumnProof[];
   all_match: boolean;

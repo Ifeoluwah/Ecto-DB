@@ -37,3 +37,12 @@ Priority order. Each task ends with its check passing, a kiro-notes entry, a com
 - [x] `GET /api/graveyard`; demo allowlist `graveyard:<file>`; Graveyard page and nav item.
 - [x] Tests: 0 and 2 files, allowlist; frontend list and headline.
 - [x] Whole suites and build pass; live check; tick all boxes; push.
+
+
+---
+
+## Follow-up: minimal certificate with expandable details
+
+- [x] Verify results include per-check entries (record count, checksum, round trip) with pass/fail, short evidence and, for a failure, the first differing row, column, expected and actual (PII-redacted): in `POST /api/resurrect` and in `/proof`.
+- [x] Three status dots next to the stamp (tooltips on hover); the dots (a button with aria-expanded) or the stamp expand a thin monospace panel; collapsed by default; smooth expand, instant with reduced motion; on the X-Ray and the Ghost Diff pages.
+- [x] Tests: backend pass and forced failures; frontend collapsed default, expand, tooltip, failure line.

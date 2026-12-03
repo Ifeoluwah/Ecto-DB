@@ -57,7 +57,8 @@ describe("Ghost Diff page", () => {
     render(<GhostDiffPage />);
     const cert = await screen.findByTestId("ghost-certificate");
     expect(cert).toHaveAttribute("data-state", "verified");
-    expect(within(cert).getAllByText("✓ passed")).toHaveLength(3);
+    // The three verification checks, as status dots (all pass)
+    expect(["record_count", "checksum", "round_trip"].map((id) => within(cert).getByTestId(`dot-${id}`).dataset.state)).toEqual(["pass", "pass", "pass"]);
     expect(within(cert).getByTestId("ghost-dormant")).toHaveTextContent(/^Last touched 2 Aug 2019 · dormant \d+ years?$/);
     expect(within(cert).getByTestId("ghost-chain")).toHaveTextContent("Audit chain intact ✓ · certificate #42");
     expect(within(cert).getByText("1,600")).toBeInTheDocument();
@@ -75,6 +76,7 @@ describe("Ghost Diff page", () => {
       ...PROOF,
       all_match: false,
       checks: { ...PROOF.checks, checksum_ok: false },
+      check_results: PROOF.check_results.map((c) => (c.id === "checksum" ? { ...c, passed: false, evidence: "SHA-256 source aa ≠ table bb", failure: { row: 1, column: "amount", expected: "12.50", actual: "99" } } : c)),
       columns: [PROOF.columns[0], { ...PROOF.columns[1], all_match: false, match: { ...PROOF.columns[1].match, sum: false, sha256: false } }],
     };
     serveGhost(broken);
@@ -83,7 +85,7 @@ describe("Ghost Diff page", () => {
     expect(cert).toHaveAttribute("data-state", "mismatch");
     expect(within(cert).getByTestId("proof-amount")).toHaveAttribute("data-match", "false");
     expect(within(cert).getAllByLabelText("does not match")).toHaveLength(2);
-    expect(within(cert).getByText("✕ failed")).toBeInTheDocument();
+    expect(within(cert).getByTestId("dot-checksum")).toHaveAttribute("data-state", "fail");
   });
 
   it("explains a missing source file", async () => {

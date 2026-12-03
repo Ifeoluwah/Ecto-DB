@@ -353,3 +353,11 @@
 **What Kiro did:** HexDump renders a compact item list (header rows 0-2 + first-record rows, gap line) or the full dump virtually (fixed 26 px lines, overscan, jump-to-offset); XRay adds pinned highlight, record/field search with byte marking, field-card click/Enter to expand. Four existing tests now expand the view first (the default changed), and the keyboard test names the new Collapse/search tab stops; assertions unchanged. Frontend 126 passed; build OK; ritual e2e passes; live Census: 45 of 256 rows rendered.
 **Correction:** none
 **Kiro feature used:** spec
+
+## Spec 06 follow-up: certificate status dots
+
+**Date:** 2026-12-03
+**User prompt:** Minimal certificate: per-check results (record count, checksum, round trip) with evidence and the first difference on failure; three status dots by the stamp with tooltips; dots or stamp expand a thin monospace panel; on the X-Ray and Ghost Diff pages (summary).
+**What Kiro did:** verifier check_results() and first_difference() (PII-redacted), returned by POST /api/resurrect (verification.checks) and /proof (check_results); CheckDotsButton / CheckPanel / CheckDots shared by both pages; X-Ray fetches /proof for the dots. Updated two Ghost Diff assertions from the replaced check list to the dots, and added the dots button to the X-Ray tab-order test. Backend 393 passed, 1 skipped; frontend 133 passed; build OK; live tampered copy shows "row 1 · name · Cuming ≠ Cuming (tampered)".
+**Correction:** the earlier request for a "3 of 3 checks passed" line was replaced by this status-dot design before it was built.
+**Kiro feature used:** spec

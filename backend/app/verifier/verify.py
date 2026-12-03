@@ -15,7 +15,7 @@ import decimal
 import hashlib
 import json
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -129,6 +129,94 @@ def round_trip_check(
 
 
 # ---------------------------------------------------------------------------
+# Per-check results (shown as the certificate's status dots)
+# ---------------------------------------------------------------------------
+
+def _shown(column: str, value: Any) -> Any:
+    from ..tools.envelope import redact_cell, to_jsonable  # PII-redacted for display
+    return redact_cell(column, to_jsonable(value))
+
+
+def first_difference(source_records: list[dict], table_records: list[dict], column_names: list[str]) -> dict | None:
+    """The first cell (in _lazarus_row, then column order) where source and table differ."""
+    columns = list(column_names) + ["_lazarus_deleted"]
+    table = {r["_lazarus_row"]: r for r in table_records}
+    for rec in sorted(source_records, key=lambda r: r["_lazarus_row"]):
+        current = table.get(rec["_lazarus_row"])
+        if current is None:
+            return {"row": rec["_lazarus_row"], "column": "*", "expected": "row present", "actual": "row missing"}
+        for c in columns:
+            if rec[c] != current[c]:
+                return {"row": rec["_lazarus_row"], "column": c,
+                        "expected": _shown(c, rec[c]), "actual": _shown(c, current[c])}
+    source_rows = {r["_lazarus_row"] for r in source_records}
+    extra = sorted(set(table) - source_rows)
+    if extra:
+        return {"row": extra[0], "column": "*", "expected": "no such row", "actual": "extra row"}
+    return None
+
+
+def check_results(
+    *,
+    header_count: int,
+    loaded_count: int,
+    source_checksum: str,
+    table_checksum: str,
+    source_records: list[dict],
+    table_records: list[dict],
+    column_names: list[str],
+    round_trip_ok: bool,
+    round_trip_detail: dict,
+) -> list[dict]:
+    """One entry per verification check: id, name, passed, short evidence, first failure."""
+    short = lambda h: f"{h[:8]}…{h[-4:]}"  # noqa: E731
+    count_ok = header_count == loaded_count
+    checksum_ok = source_checksum == table_checksum
+    checksum_failure = None if checksum_ok else first_difference(source_records, table_records, column_names)
+
+    rt_failure = None
+    values = len(source_records) * len(column_names)
+    if round_trip_ok:
+        rt_evidence = f"export → re-parse: {values:,} values equal"
+    elif "round_trip" in round_trip_detail and "mismatches" in round_trip_detail["round_trip"]:
+        m = round_trip_detail["round_trip"]["mismatches"][0]
+        rt_failure = {"row": m["row"], "column": m["column"],
+                      "expected": _shown(m["column"], m["original"]), "actual": _shown(m["column"], m["exported"])}
+        rt_evidence = "export → re-parse changed a value"
+    elif "round_trip" in round_trip_detail:
+        d = round_trip_detail["round_trip"]
+        rt_evidence = f"export → re-parse: {d.get('original_count')} records became {d.get('exported_count')}"
+    else:
+        rt_evidence = f"export failed: {round_trip_detail.get('round_trip_error', 'unknown error')}"[:160]
+
+    return [
+        {
+            "id": "record_count",
+            "name": "record count",
+            "passed": count_ok,
+            "evidence": f"header {header_count:,} {'=' if count_ok else '≠'} table {loaded_count:,}",
+            "failure": None if count_ok else {"row": None, "column": None,
+                                              "expected": header_count, "actual": loaded_count},
+        },
+        {
+            "id": "checksum",
+            "name": "checksum",
+            "passed": checksum_ok,
+            "evidence": (f"SHA-256 {short(table_checksum)} on both sides" if checksum_ok
+                         else f"SHA-256 source {short(source_checksum)} ≠ table {short(table_checksum)}"),
+            "failure": checksum_failure,
+        },
+        {
+            "id": "round_trip",
+            "name": "round trip",
+            "passed": round_trip_ok,
+            "evidence": rt_evidence,
+            "failure": rt_failure,
+        },
+    ]
+
+
+# ---------------------------------------------------------------------------
 # VerificationResult
 # ---------------------------------------------------------------------------
 
@@ -144,6 +232,7 @@ class VerificationResult:
     pbt_examples: int
     pbt_profile: str | None
     pbt_last_run: str | None
+    checks: list = field(default_factory=list)  # check_results(): per-check pass/fail and evidence
 
 
 # ---------------------------------------------------------------------------
@@ -263,4 +352,15 @@ async def verify(
         pbt_examples=pbt_examples,
         pbt_profile=pbt_profile,
         pbt_last_run=pbt_last_run,
+        checks=check_results(
+            header_count=expected_count,
+            loaded_count=loaded_count,
+            source_checksum=source_checksum,
+            table_checksum=table_checksum,
+            source_records=normalised.records,
+            table_records=readback_records,
+            column_names=column_names,
+            round_trip_ok=round_trip_ok,
+            round_trip_detail=detail,
+        ),
     )

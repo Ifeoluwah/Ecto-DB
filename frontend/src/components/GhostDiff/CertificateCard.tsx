@@ -3,6 +3,7 @@ import { manifestUrl, type Proof, type ProofMetric } from "../../api";
 import type { HeaderFacts } from "../../lib/byteMap";
 import { dormancy, formatHeaderDate } from "../../lib/time";
 import { Badge } from "../Badge";
+import { CheckDots } from "../CheckDots";
 
 const METRIC_LABEL: Record<ProofMetric, string> = {
   non_null: "non-null",
@@ -18,15 +19,6 @@ function Tick({ ok }: { ok: boolean | null }) {
     <span className="text-ghost" aria-label="matches">✓</span>
   ) : (
     <span className="font-bold text-blood" aria-label="does not match">✕</span>
-  );
-}
-
-function Check({ label, ok }: { label: string; ok: boolean }) {
-  return (
-    <li className="flex items-center justify-between gap-3 rounded-md border border-edge px-3 py-1.5 text-sm">
-      <span className="text-bone">{label}</span>
-      <span className={ok ? "text-ghost" : "text-blood"}>{ok ? "✓ passed" : "✕ failed"}</span>
-    </li>
   );
 }
 
@@ -137,13 +129,8 @@ export function CertificateCard({
         </div>
       </dl>
 
-      <div>
-        <h3 className="label-caps mb-2">Verification checks (re-checked now against the stored source)</h3>
-        <ul className="grid gap-2 sm:grid-cols-3">
-          <Check label="Record count" ok={proof.checks.record_count_ok} />
-          <Check label="Checksum" ok={proof.checks.checksum_ok} />
-          <Check label="Round-trip export" ok={proof.checks.round_trip_ok} />
-        </ul>
+      <div className="flex flex-col items-end" aria-label="Verification checks, re-checked now against the stored source" role="group">
+        <CheckDots checks={proof.check_results ?? null} />
       </div>
 
       <div>

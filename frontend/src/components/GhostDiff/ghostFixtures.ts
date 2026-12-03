@@ -12,6 +12,11 @@ export const PROOF: Proof = {
   source_checksum: "cd".repeat(32),
   table_checksum: "cd".repeat(32),
   checks: { record_count_ok: true, checksum_ok: true, round_trip_ok: true },
+  check_results: [
+    { id: "record_count", name: "record count", passed: true, evidence: "header 2 = table 2", failure: null },
+    { id: "checksum", name: "checksum", passed: true, evidence: "SHA-256 cdcdcdcd…cdcd on both sides", failure: null },
+    { id: "round_trip", name: "round trip", passed: true, evidence: "export → re-parse: 4 values equal", failure: null },
+  ],
   metrics: ["non_null", "null", "distinct", "sum", "sha256"],
   columns: [
     {

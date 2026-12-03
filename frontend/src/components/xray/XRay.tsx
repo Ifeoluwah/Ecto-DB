@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { ApiError, getResurrection, recalledVerification, requestLabelsOnce, type ResurrectionDetail } from "../../api";
+import {
+  ApiError,
+  getProof,
+  getResurrection,
+  recalledVerification,
+  requestLabelsOnce,
+  type CheckResult,
+  type ResurrectionDetail,
+} from "../../api";
 import { buildByteIndex, buildModel, fieldKey, headerFacts } from "../../lib/byteMap";
 import { base64ToBytes } from "../../lib/hex";
 import { progress, RITUAL, spansIgnited, stampOutcome } from "../../lib/ritual";
@@ -99,6 +107,22 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
   const hexSectionRef = useRef<HTMLElement>(null);
   const [highlight, setHighlight] = useState<{ key: string | null; source: Source }>({ key: null, source: "hex" });
   const [inferred, setInferred] = useState<Inferred>({ kind: "pending" });
+  // Per-check results, re-checked against the stored source. Null while loading,
+  // or when the source file is not stored (then the dots stay grey).
+  const [checks, setChecks] = useState<CheckResult[] | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    getProof(detail.id)
+      .then((p) => {
+        if (!cancelled) setChecks(p.check_results ?? null);
+      })
+      .catch(() => {
+        if (!cancelled) setChecks(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [detail.id]);
   // Compact preview by default; "Show full X-Ray" renders every row (virtually).
   const [expanded, setExpanded] = useState(false);
   // A field or record chosen by click or search stays highlighted after the pointer leaves.
@@ -270,7 +294,7 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
         </div>
       </div>
 
-      <CertificatePanel certificate={certificate} rowCount={rowCount} outcome={outcome} t={t} animating={animating} />
+      <CertificatePanel certificate={certificate} rowCount={rowCount} outcome={outcome} t={t} animating={animating} checks={checks} />
 
       <div ref={wrapRef} className="relative grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
         {connectorsOn && (

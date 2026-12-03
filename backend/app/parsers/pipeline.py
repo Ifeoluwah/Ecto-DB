@@ -99,6 +99,7 @@ async def resurrect_bytes(
             "source_checksum": result.source_checksum,
             "table_checksum": result.table_checksum,
             "verification_detail": result.verification_detail,
+            "checks": result.checks,
         },
         "certificate_id": result.certificate_id,
         "property_tests": {
