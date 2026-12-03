@@ -17,8 +17,8 @@ Priority order. Each task ends with its check passing, a kiro-notes entry, a com
 
 ## Task C: Naive import simulation (R3)
 
-- [ ] `verifier/naive.py`; `GET /api/resurrections/{id}/naive`.
-- [ ] Tests: hand-built DBF with known answers per rule; headline with N > 0 and N = 0.
+- [x] `verifier/naive.py`; `GET /api/resurrections/{id}/naive`.
+- [x] Tests: hand-built DBF with known answers per rule; headline with N > 0 and N = 0.
 
 ## Task D: Ghost Diff & Certificate page (R4)
 
