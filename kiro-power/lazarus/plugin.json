@@ -1,0 +1,13 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "lazarus",
+  "version": "1.0.0",
+  "description": "Resurrect legacy dBASE / FoxPro .dbf archives into typed Postgres tables with hash-based verification, and query them through guarded, read-only MCP tools.",
+  "author": {
+    "name": "Lazarus DB",
+    "url": "https://github.com/Ifeoluwah/Lazarus-DB"
+  },
+  "keywords": ["dbf", "dBASE", "FoxPro", "legacy archive", "resurrect", "legacy data"],
+  "homepage": "https://github.com/Ifeoluwah/Lazarus-DB#readme",
+  "repository": "https://github.com/Ifeoluwah/Lazarus-DB"
+}

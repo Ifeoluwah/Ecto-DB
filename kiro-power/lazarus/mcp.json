@@ -1,0 +1,10 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "lazarus-db": {
+      "type": "stdio",
+      "command": "docker",
+      "args": ["exec", "-i", "lazarus-db-backend-1", "python", "-m", "app.mcp_server"]
+    }
+  }
+}

@@ -56,6 +56,20 @@ Legacy text in tool output is redacted for PII and wrapped in an `untrusted_lega
 
 To check the server without Kiro, run `py backend/scripts/mcp_roundtrip.py` on the host (needs `pip install "mcp>=1.9,<2"`). It lists the tools, resurrects `sample-data/injection_fixture.dbf`, inspects its header and scans it.
 
+## Kiro features used
+
+| Feature | What it does here | Files |
+|---------|-------------------|-------|
+| Specs | One spec per feature (requirements, design, tasks), built in roadmap order | [01 foundation](.kiro/specs/01-foundation-db-and-hooks/), [02 parser and verifier](.kiro/specs/02-dbf-parser-and-verifier/), [03 Séance engine](.kiro/specs/03-hardened-seance-engine/), [04 MCP server](.kiro/specs/04-live-kiro-mcp-server/), [05 X-Ray](.kiro/specs/05-hex-xray-and-field-cards/) |
+| Steering | Product, tech and structure rules, the roadmap, and the build-log rule | [.kiro/steering/](.kiro/steering/) |
+| Hooks (4) | Build log on agent stop, parser/verifier tests on save, task coverage check, and resurrect-on-drop for new `sample-data/*.dbf` files | [auto-build-log](.kiro/hooks/auto-build-log.json), [parsers-verifier-tests](.kiro/hooks/parsers-verifier-tests.json), [tasks-coverage-check](.kiro/hooks/tasks-coverage-check.json), [resurrect-on-drop](.kiro/hooks/resurrect-on-drop.json) |
+| MCP (6 tools) | `list_tables`, `read_certificate`, `inspect_hex_headers`, `guarded_query`, `scan_legacy_prompt_injection`, `resurrect_and_verify` | [.kiro/settings/mcp.json](.kiro/settings/mcp.json), [backend/app/mcp_server/](backend/app/mcp_server/), [backend/app/tools/](backend/app/tools/) |
+| Property-based testing (1,600 cases) | Hypothesis round-trip, parser-parity, record-count and checksum properties | [pbt_summary.json](backend/.verification/pbt_summary.json), [tests/parsers/](backend/tests/parsers/), [tests/verifier/](backend/tests/verifier/) |
+| Custom agent | `lazarus-archivist`: only the six lazarus-db tools, no shell, file writes or web; treats legacy text as untrusted data | [.kiro/agents/lazarus-archivist.md](.kiro/agents/lazarus-archivist.md) |
+| Power | `lazarus` (Agent Plugins format): activates on dbf, dBASE, FoxPro, legacy archive, resurrect, legacy data; ships the MCP config and the safe-legacy-data steering guide | [kiro-power/lazarus/](kiro-power/lazarus/) |
+
+To install the power: Kiro → Powers → Add Custom Power → Import power from a folder → `kiro-power/lazarus`. It needs the Docker stack running (container `lazarus-db-backend-1`).
+
 ## Clear test history
 
 Every upload adds a table in `resurrected`, a row in `lazarus_meta.resurrections` and a Resurrection Certificate. The X-Ray's History drawer shows one entry per source file (by SHA-256, latest upload), so repeated test uploads do not crowd it, but the data is kept.

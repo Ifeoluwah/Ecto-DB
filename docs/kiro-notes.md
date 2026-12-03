@@ -291,3 +291,11 @@
 **What Kiro did:** Backend 351 passed, 1 skipped; frontend 102 passed; build OK. Live stack: six presets check_ok, water/Texas/per-state run (Texas 254 counties), haunted record flagged, delete and catalogue blocked at Ring 1; a real ask answered by Groq (Kiro disabled) passed all three rings; audit chain intact.
 **Correction:** none
 **Kiro feature used:** spec
+
+## Kiro features: custom agent and power
+
+**Date:** 2026-12-03
+**User prompt:** Add custom agent lazarus-archivist (six lazarus-db tools only) and a Kiro Power in kiro-power/lazarus/ (manifest, keywords, overview, onboarding, MCP config, safe-legacy-data steering), test activation, add a "Kiro features used" README section (summary).
+**What Kiro did:** `.kiro/agents/lazarus-archivist.md` (Markdown agent format, tools limited to `@lazarus-db/*`, deny rules for shell/fs_write/web); power in Agent Plugins format (`plugin.json`, `mcp.json`, `dev.kiro/INSTRUCTIONS.md`, `dev.kiro/steering/safe-legacy-data.md`); README section. Agent loaded and refused shell and file writes; its MCP calls failed "Not connected" (IDE session stale after a container rebuild). Power import and keyword activation not tested: it is a Powers-panel action Kiro cannot perform.
+**Correction:** none
+**Kiro feature used:** custom agent, power
