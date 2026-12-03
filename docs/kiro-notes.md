@@ -307,3 +307,9 @@
 **What Kiro did:** Migration 005 lazarus_meta.source_files (SHA-256 PK, 50 MB CHECK); loader stores the source in the same transaction; startup backfill of matching sample files; POST /api/resurrect returns already_resurrected unless force=true; Altar notice with Open X-Ray / Resurrect again. Backend 355 passed, 1 skipped; frontend 103 passed.
 **Correction:** none
 **Kiro feature used:** spec
+
+**Date:** 2026-12-03
+**User prompt:** Spec 06 on Autopilot (continued): Task B, column-level proof.
+**What Kiro did:** verifier/source.py (stored source, re-parse with the resurrection's encoding), verifier/proof.py (non-null, null, distinct, Decimal sum for N/F, per-column SHA-256; record count, checksum and round-trip re-checked), round_trip_check() extracted from verify() unchanged; GET /api/resurrections/{id}/proof. Proofs match for a generated fixture, the injection fixture and Census (3233 rows); a changed value fails sum and sha256.
+**Correction:** none
+**Kiro feature used:** spec

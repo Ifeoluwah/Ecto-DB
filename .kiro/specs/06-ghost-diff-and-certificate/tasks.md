@@ -12,8 +12,8 @@ Priority order. Each task ends with its check passing, a kiro-notes entry, a com
 
 ## Task B: Column-level proof (R2)
 
-- [ ] `verifier/source.py`, `verifier/proof.py`, `round_trip_check()` extracted; `GET /api/resurrections/{id}/proof`.
-- [ ] Tests: proofs match for a generated fixture, the injection fixture and Census; 409 without a source.
+- [x] `verifier/source.py`, `verifier/proof.py`, `round_trip_check()` extracted; `GET /api/resurrections/{id}/proof`.
+- [x] Tests: proofs match for a generated fixture, the injection fixture and Census; 409 without a source.
 
 ## Task C: Naive import simulation (R3)
 

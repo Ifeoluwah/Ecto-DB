@@ -76,6 +76,8 @@ app.include_router(tools_router)
 app.include_router(demo_router)
 from .seance.router import router as seance_router  # noqa: E402
 app.include_router(seance_router)
+from .verifier.router import router as verifier_router  # noqa: E402
+app.include_router(verifier_router)
 
 
 # ---------------------------------------------------------------------------

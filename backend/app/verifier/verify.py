@@ -78,6 +78,57 @@ def canonical_checksum(records: list[dict], column_names: list[str]) -> str:
 
 
 # ---------------------------------------------------------------------------
+# Round-trip export check (also used by spec 06's re-checks)
+# ---------------------------------------------------------------------------
+
+def round_trip_check(
+    parse_result: ParseResult, normalised: NormalisedResult, column_names: list[str]
+) -> tuple[bool, dict]:
+    """Export the normalised records as DBF, re-parse, and compare every value."""
+    detail: dict = {}
+    round_trip_ok = False
+    try:
+        exported_bytes = export_dbf(
+            fields=parse_result.fields,
+            records=normalised.records,
+            encoding=parse_result.encoding,
+            lang_driver_byte=parse_result.header["language_driver_byte"],
+        )
+        from ..parsers.dbf import parse_dbf
+        re_parsed = parse_dbf(exported_bytes, encoding_override=parse_result.encoding)
+        re_normalised = normalise(re_parsed)
+
+        # Element-by-element comparison (data values only, not _lazarus_* cols)
+        orig_records = normalised.records
+        rt_records = re_normalised.records
+
+        if len(orig_records) != len(rt_records):
+            detail["round_trip"] = {
+                "original_count": len(orig_records),
+                "exported_count": len(rt_records),
+            }
+        else:
+            mismatches = []
+            for i, (orig, rt) in enumerate(zip(orig_records, rt_records)):
+                for c in column_names:
+                    ov = orig.get(c)
+                    rv = rt.get(c)
+                    if ov != rv:
+                        mismatches.append({
+                            "row": i + 1, "column": c,
+                            "original": repr(ov), "exported": repr(rv),
+                        })
+            if mismatches:
+                detail["round_trip"] = {"mismatches": mismatches[:10]}
+            else:
+                round_trip_ok = True
+    except Exception as exc:
+        detail["round_trip_error"] = str(exc)
+        logger.exception("Round-trip export check failed")
+    return round_trip_ok, detail
+
+
+# ---------------------------------------------------------------------------
 # VerificationResult
 # ---------------------------------------------------------------------------
 
@@ -174,46 +225,8 @@ async def verify(
         }
 
     # --- Check 3: round-trip export ---
-    round_trip_ok = False
-    try:
-        exported_bytes = export_dbf(
-            fields=parse_result.fields,
-            records=normalised.records,
-            encoding=parse_result.encoding,
-            lang_driver_byte=parse_result.header["language_driver_byte"],
-        )
-        from ..parsers.dbf import parse_dbf
-        re_parsed = parse_dbf(exported_bytes, encoding_override=parse_result.encoding)
-        from ..parsers.normalise import normalise as _normalise
-        re_normalised = _normalise(re_parsed)
-
-        # Element-by-element comparison (data values only, not _lazarus_* cols)
-        orig_records = normalised.records
-        rt_records = re_normalised.records
-
-        if len(orig_records) != len(rt_records):
-            detail["round_trip"] = {
-                "original_count": len(orig_records),
-                "exported_count": len(rt_records),
-            }
-        else:
-            mismatches = []
-            for i, (orig, rt) in enumerate(zip(orig_records, rt_records)):
-                for c in column_names:
-                    ov = orig.get(c)
-                    rv = rt.get(c)
-                    if ov != rv:
-                        mismatches.append({
-                            "row": i + 1, "column": c,
-                            "original": repr(ov), "exported": repr(rv),
-                        })
-            if mismatches:
-                detail["round_trip"] = {"mismatches": mismatches[:10]}
-            else:
-                round_trip_ok = True
-    except Exception as exc:
-        detail["round_trip_error"] = str(exc)
-        logger.exception("Round-trip export check failed")
+    round_trip_ok, rt_detail = round_trip_check(parse_result, normalised, column_names)
+    detail.update(rt_detail)
 
     all_ok = record_count_ok and checksum_ok and round_trip_ok
 
