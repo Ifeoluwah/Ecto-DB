@@ -87,7 +87,32 @@ def _tool_summary(t: dict[str, Any]) -> dict[str, Any]:
     return {k: t.get(k) for k in ("tool", "name", "short", "version", "status", "error", "total_altered")}
 
 
+# File facts (header, encoding, real-tool results) per (path, size, mtime): a
+# real archive can take most of a second to parse and normalise, and the Altar
+# asks for these facts on every visit. Resurrection status is never cached.
+_facts: dict[tuple[str, int, int], dict[str, Any]] = {}
+
+
 async def entry(ctx: ToolContext, path: Path) -> dict[str, Any]:
+    st = path.stat()
+    key = (str(path), st.st_size, st.st_mtime_ns)
+    facts = _facts.get(key)
+    if facts is None:
+        facts = await file_facts(ctx, path)
+        for old in [k for k in _facts if k[0] == key[0]]:
+            del _facts[old]  # the file changed: forget its old facts
+        _facts[key] = facts
+    if facts.get("error"):
+        return dict(facts)
+    found = await find_verified(ctx.readonly_pool, facts["sha256"])
+    return {
+        **facts,
+        "resurrection_id": found["resurrection_id"] if found else None,
+        "certificate_verified": bool(found),
+    }
+
+
+async def file_facts(ctx: ToolContext, path: Path) -> dict[str, Any]:
     data = path.read_bytes() if path.stat().st_size <= MAX_BYTES else None
     item: dict[str, Any] = {"filename": path.name, "demo_name": f"graveyard:{path.name}", "bytes": path.stat().st_size}
     if data is None:
@@ -103,7 +128,6 @@ async def entry(ctx: ToolContext, path: Path) -> dict[str, Any]:
         return {**item, "error": f"{type(exc).__name__}: {exc}"}
     results = [_tool_summary(t) for t in await run_cached(ctx, sha, path.name, data, parse, normalised)]
     worst = worst_tool(results)
-    found = await find_verified(ctx.readonly_pool, sha)
     return {
         **item,
         "error": None,
@@ -115,8 +139,6 @@ async def entry(ctx: ToolContext, path: Path) -> dict[str, Any]:
         "real_tools": results,
         "worst_tool": worst["tool"] if worst else None,
         "real_altered_total": worst["total_altered"] if worst else None,
-        "resurrection_id": found["resurrection_id"] if found else None,
-        "certificate_verified": bool(found),
     }
 
 

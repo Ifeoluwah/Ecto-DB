@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import { mockFetch, type Reply } from "../test/fetchMock";
 import { Altar } from "./Altar";
 
+// Only uploads: the Altar also loads the Graveyard on mount for the sample chip's file facts.
+const posts = (calls: { key: string; init?: RequestInit }[]) => calls.filter((c) => c.key.startsWith("POST "));
 const dbf = (name = "parish.dbf", size = 10) => new File([new Uint8Array(size)], name);
 
 async function pick(file: File) {
@@ -22,7 +24,7 @@ describe("Altar", () => {
     await userEvent.click(screen.getByRole("button", { name: "Resurrect" }));
 
     await waitFor(() => expect(onResurrected).toHaveBeenCalledWith("new-id"));
-    const body = calls[0].init?.body as FormData;
+    const body = posts(calls)[0].init?.body as FormData;
     expect((body.get("file") as File).name).toBe("parish.dbf");
     expect(body.get("encoding")).toBe("cp850");
   });
@@ -32,8 +34,8 @@ describe("Altar", () => {
     render(<Altar onResurrected={() => {}} />);
     await pick(dbf());
     await userEvent.click(screen.getByRole("button", { name: "Resurrect" }));
-    await waitFor(() => expect(calls).toHaveLength(1));
-    expect((calls[0].init?.body as FormData).has("encoding")).toBe(false);
+    await waitFor(() => expect(posts(calls)).toHaveLength(1));
+    expect((posts(calls)[0].init?.body as FormData).has("encoding")).toBe(false);
   });
 
   it("accepts a dropped file", async () => {
@@ -88,17 +90,17 @@ describe("Altar", () => {
   });
 
   it("rejects a non-.dbf file before uploading", async () => {
-    const { fn } = mockFetch({});
+    const { calls } = mockFetch({});
     render(<Altar onResurrected={() => {}} />);
     fireEvent.drop(screen.getByTestId("drop-zone"), { dataTransfer: { files: [dbf("notes.txt")] } });
     expect(await screen.findByRole("alert")).toHaveTextContent("notes.txt is not a .dbf file.");
     expect(screen.getByRole("button", { name: "Resurrect" })).toBeDisabled();
-    expect(fn).not.toHaveBeenCalled();
+    expect(posts(calls)).toEqual([]);
   });
 
   it("disables a second submit while uploading", async () => {
     let release: () => void = () => {};
-    const { fn } = mockFetch({
+    const { calls } = mockFetch({
       "POST /api/resurrect": () =>
         new Promise<Reply>((resolve) => {
           release = () => resolve({ status: 200, body: { resurrection_id: "x" } });
@@ -111,7 +113,7 @@ describe("Altar", () => {
     expect(busy).toBeDisabled();
     expect(screen.getByText("Parsing, loading and verifying parish.dbf…")).toBeInTheDocument();
     fireEvent.click(busy);
-    expect(fn).toHaveBeenCalledTimes(1);
+    expect(posts(calls)).toHaveLength(1);
     release();
     await waitFor(() => expect(screen.getByRole("button", { name: "Resurrect" })).toBeInTheDocument());
   });

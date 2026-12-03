@@ -56,6 +56,12 @@ Legacy text in tool output is redacted for PII and wrapped in an `untrusted_lega
 
 To check the server without Kiro, run `py backend/scripts/mcp_roundtrip.py` on the host (needs `pip install "mcp>=1.9,<2"`). It lists the tools, resurrects `sample-data/injection_fixture.dbf`, inspects its header and scans it.
 
+## Data sources
+
+- **Historic England, Scheduled Monuments** (`sample-data/graveyard/Scheduled_Monuments.dbf`, the attribute table only). Downloaded on 3 December 2026 from the [Historic England Open Data Hub](https://historicengland.org.uk/listing/the-list/open-data-hub/) under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). Details are in [sample-data/graveyard/ATTRIBUTION.md](sample-data/graveyard/ATTRIBUTION.md).
+
+  © Historic England 2026. Contains Ordnance Survey data © Crown copyright and database right 2026. The Historic England GIS Data contained in this material was obtained on 3 December 2026.
+
 ## Known limits
 
 Lazarus refuses a file it cannot load faithfully, rather than load part of it. The Altar shows a "Lazarus refused this file" card listing each reason.

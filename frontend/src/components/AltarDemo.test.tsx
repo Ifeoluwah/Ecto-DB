@@ -54,7 +54,7 @@ describe("Altar landing", () => {
     render(<Altar onResurrected={onResurrected} />);
     await userEvent.click(screen.getByRole("button", { name: "Census counties" }));
     await waitFor(() => expect(onResurrected).toHaveBeenCalledWith("census-1"));
-    expect(calls.map((c) => c.key)).toEqual(["POST /api/demo/resurrect?name=census"]);
+    expect(calls.filter((c) => c.key.startsWith("POST")).map((c) => c.key)).toEqual(["POST /api/demo/resurrect?name=census"]);
     expect(recalledVerification("census-1")).toEqual(VERIFIED);
   });
 
@@ -65,7 +65,7 @@ describe("Altar landing", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Too many demo requests");
   });
 
-  it("offers three sample chips, each running the demo endpoint for its allowlisted file", async () => {
+  it("offers the sample chips, each running the demo endpoint for its allowlisted file", async () => {
     const onResurrected = vi.fn();
     const { calls } = mockFetch({
       "POST /api/demo/resurrect?name=census": { status: 200, body: { resurrection_id: "c1", reused: false } },
@@ -75,7 +75,12 @@ describe("Altar landing", () => {
     render(<Altar onResurrected={onResurrected} />);
     const chips = screen.getByTestId("sample-chips");
     expect(chips).toHaveTextContent("Try a sample:");
-    expect(within(chips).getAllByRole("button").map((b) => b.textContent)).toEqual(["Census counties", "Natural Earth countries", "Haunted file"]);
+    expect(within(chips).getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Census counties",
+      "Natural Earth countries",
+      "Haunted file",
+      "Historic England monuments", // no file facts: the Graveyard is not served here
+    ]);
     // The chips sit under the drop zone with its "Choose a file" button
     expect(screen.getByTestId("drop-zone").compareDocumentPosition(chips) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     for (const [label, name, id] of [["Natural Earth countries", "countries", "n1"], ["Haunted file", "injection", "i1"]] as const) {
@@ -83,5 +88,48 @@ describe("Altar landing", () => {
       await waitFor(() => expect(onResurrected).toHaveBeenCalledWith(id));
       expect(calls.map((c) => c.key)).toContain(`POST /api/demo/resurrect?name=${name}`);
     }
+  });
+
+  it("shows the Historic England chip with facts read from the file, and raises it via the demo allowlist", async () => {
+    const onResurrected = vi.fn();
+    const archive = {
+      filename: "Scheduled_Monuments.dbf",
+      demo_name: "graveyard:Scheduled_Monuments.dbf",
+      bytes: 17225520,
+      error: null,
+      era: "2026-12-03",
+      encoding: "utf-8",
+      encoding_source: "Detected",
+      record_count: 20006,
+      fields: 10,
+    };
+    const { calls } = mockFetch({
+      "GET /api/graveyard": { status: 200, body: { archives: [archive] } },
+      "POST /api/demo/resurrect?name=graveyard%3AScheduled_Monuments.dbf": {
+        status: 200,
+        body: { resurrection_id: "he-1", reused: false, verification: VERIFIED },
+      },
+    });
+    render(<Altar onResurrected={onResurrected} />);
+    const chip = await screen.findByRole("button", { name: /^Historic England monuments · 20,006 rows · utf-8/ });
+    expect(chip).toHaveTextContent("10 fields · header date 3 Dec 2026");
+    expect(chip).toHaveAttribute("title", "sample-data/graveyard/Scheduled_Monuments.dbf");
+    await userEvent.click(chip);
+    await waitFor(() => expect(onResurrected).toHaveBeenCalledWith("he-1"));
+    expect(calls.filter((c) => c.key.startsWith("POST")).map((c) => c.key)).toEqual([
+      "POST /api/demo/resurrect?name=graveyard%3AScheduled_Monuments.dbf",
+    ]);
+  });
+  it("the chip follows the data: other counts show other numbers, and a broken file shows none", async () => {
+    const base = { filename: "Scheduled_Monuments.dbf", demo_name: "graveyard:Scheduled_Monuments.dbf", bytes: 1, encoding_source: "Detected" };
+    mockFetch({ "GET /api/graveyard": { status: 200, body: { archives: [{ ...base, error: null, era: null, encoding: "cp1252", record_count: 7, fields: 3 }] } } });
+    const first = render(<Altar onResurrected={() => {}} />);
+    const chip = await screen.findByRole("button", { name: /^Historic England monuments · 7 rows · cp1252/ });
+    expect(chip).toHaveTextContent("3 fields");
+    expect(chip).not.toHaveTextContent("header date");
+    first.unmount();
+    mockFetch({ "GET /api/graveyard": { status: 200, body: { archives: [{ ...base, error: "ParseError: truncated" }] } } });
+    render(<Altar onResurrected={() => {}} />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Historic England monuments" })).toBeInTheDocument());
   });
 });

@@ -21,6 +21,7 @@ NOT_TEST_RUNS = {
     "injection_fixture.dbf", "tl_2019_us_county.dbf", "ne_10m_admin_0_countries.dbf",
     "broken.dbf", "dir.dbf", "link.dbf", "missing.dbf", "ok.dbf", "outside.dbf", "x.dbf",
     "parish.dbf", "ledger.dbf", "rollback.dbf",
+    "scheduled_monuments.dbf",  # the real Historic England sample in sample-data/graveyard/
 }
 
 
@@ -39,7 +40,8 @@ def test_every_suite_fixture_filename_is_a_test_run() -> None:
 
 
 def test_real_sample_files_are_not_test_runs() -> None:
-    for name in ("injection_fixture.dbf", "tl_2019_us_county.dbf", "ne_10m_admin_0_countries.dbf", "parish.dbf"):
+    for name in ("injection_fixture.dbf", "tl_2019_us_county.dbf", "ne_10m_admin_0_countries.dbf", "parish.dbf",
+                 "Scheduled_Monuments.dbf"):
         assert is_test_run(name) is False
 
 

@@ -523,3 +523,11 @@
 - **What Kiro did:** `lib/current.ts` now holds the id in a module variable (no sessionStorage); `test/setup.ts` resets it after each test. Navigation tests simulate a real reload with `vi.resetModules()`: bare tab starts at the Altar, id links open their resurrection. Frontend 233 passed, tsc and build OK; live check after rebuilding the frontend container.
 - **Correction:** The previous fix still restored a stored id after a reload (including ones saved by the old bug), so the user saw no change; the current id is no longer stored.
 - **Kiro feature used:** chat
+
+## Historic England sample (OGL)
+
+- **Date/time:** 2026-12-03
+- **User prompt:** Add the Historic England Scheduled Monuments .dbf (OGL v3.0) with ATTRIBUTION.md and README credit; resurrect it and report real results; add an Altar sample chip with facts from the data; check it shows in the Graveyard; check the production seed; tests; commit "Add Historic England sample (OGL)", push.
+- **What Kiro did:** Moved the file into `sample-data/graveyard/` (it was in `sample-data/`) and added `ATTRIBUTION.md` and a README Data sources section. Results: 20,006 records, 10 fields, header date 2026-12-03. Encoding utf-8 (Detected): the language-driver byte is 0x00 and the file decodes strictly as UTF-8 (24 non-ASCII bytes, e.g. curly apostrophes). The first run failed the round trip on `area_ha`. Root cause: `export_dbf` wrote N/F values as `float` rounded to the declared 11 decimals, but the file stores values such as `2.14314221291e-01` (12 significant digits). The exporter now writes the exact value (fixed point, else scientific, else it refuses) and never rounds. After the fix: record count, SHA-256 checksum and round trip all pass. Real tools: GDAL 7 values altered, pandas CSV round trip 7 (all UTF-8 curly quotes read as cp1252), pandas + dbfread refused the file (UnicodeDecodeError, ascii). Lazarus refused nothing. Altar chip reads its facts from `/api/graveyard`, whose file facts are now cached per path/size/mtime. Backend 493 passed (1 skipped), frontend 235, build and e2e:altar OK.
+- **Correction:** none
+- **Kiro feature used:** chat, property-based testing

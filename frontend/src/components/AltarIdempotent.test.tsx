@@ -31,6 +31,7 @@ describe("Altar: idempotent uploads", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Resurrect again" }));
     await waitFor(() => expect(onResurrected).toHaveBeenLastCalledWith("new-id"));
-    expect(calls.map((c) => c.key)).toEqual(["POST /api/resurrect", "POST /api/resurrect?force=true"]);
+    // Only uploads: the Altar also loads the Graveyard on mount for the sample chip's file facts.
+    expect(calls.filter((c) => c.key.startsWith("POST ")).map((c) => c.key)).toEqual(["POST /api/resurrect", "POST /api/resurrect?force=true"]);
   });
 });

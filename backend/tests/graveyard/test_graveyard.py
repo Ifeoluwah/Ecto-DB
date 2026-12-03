@@ -140,3 +140,63 @@ async def test_graveyard_allowlist(pools, sample_dir, name) -> None:  # noqa: F8
     async with client() as c:
         r = await c.post("/api/demo/resurrect", params={"name": name})
     assert r.status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# The real Historic England sample in sample-data/graveyard/ (OGL v3.0)
+# ---------------------------------------------------------------------------
+HE_FILE = "Scheduled_Monuments.dbf"
+
+
+@pytest.fixture
+def real_sample_dir(monkeypatch):
+    from app.config import settings
+    from tests.tools.conftest import SAMPLE_DATA
+    if not (SAMPLE_DATA / "graveyard" / HE_FILE).is_file():
+        pytest.skip(f"sample-data/graveyard/{HE_FILE} is not present")
+    monkeypatch.setattr(settings, "sample_data_dir", SAMPLE_DATA)
+    return SAMPLE_DATA
+
+
+async def test_graveyard_lists_the_historic_england_sample(pools, real_sample_dir) -> None:  # noqa: F811
+    from app.parsers.dbf import parse_dbf
+    header = parse_dbf((real_sample_dir / "graveyard" / HE_FILE).read_bytes()).header
+    async with client() as c:
+        body = (await c.get("/api/graveyard")).json()
+    entry = next(a for a in body["archives"] if a["filename"] == HE_FILE)
+    assert entry["error"] is None
+    assert entry["demo_name"] == f"graveyard:{HE_FILE}"
+    assert entry["record_count"] == header["record_count"]
+    assert entry["encoding"] == "utf-8" and entry["encoding_source"] == "Detected"  # LDID 0x00, UTF-8 bytes
+    assert entry["era"] == (f"{1900 + header['last_update_yy']:04d}-{header['last_update_mm']:02d}-"
+                            f"{header['last_update_dd']:02d}")
+    assert {t["tool"] for t in entry["real_tools"]} == {"gdal", "dbfread_pandas", "csv_round_trip"}
+    assert entry["real_altered_total"] is not None
+    assert body["parsed_count"] >= 1
+
+
+def test_the_historic_england_sample_is_on_the_demo_allowlist(real_sample_dir) -> None:
+    assert demo.demo_path(f"graveyard:{HE_FILE}") == real_sample_dir / "graveyard" / HE_FILE
+
+
+async def test_file_facts_are_cached_until_the_file_changes(pools, sample_dir, monkeypatch) -> None:  # noqa: F811
+    import os
+
+    from app.graveyard import router as gy
+    parses = []
+    real_parse = gy.parse_dbf
+    monkeypatch.setattr(gy, "parse_dbf", lambda data: parses.append(1) or real_parse(data))
+    g = sample_dir / "graveyard"
+    g.mkdir()
+    path = g / "parish.dbf"
+    path.write_bytes(parish())
+    async with client() as c:
+        first = (await c.get("/api/graveyard")).json()
+        second = (await c.get("/api/graveyard")).json()
+        assert len(parses) == 1 and first == second
+        # A changed file (one record fewer) is read again
+        path.write_bytes(make_dbf(fields=[{"name": "NAME", "type": "C", "length": 12}], records=[{"NAME": "Ponce"}]))
+        os.utime(path, ns=(path.stat().st_atime_ns, path.stat().st_mtime_ns + 1_000_000_000))
+        third = (await c.get("/api/graveyard")).json()
+    assert len(parses) == 2
+    assert first["archives"][0]["record_count"] == 2 and third["archives"][0]["record_count"] == 1

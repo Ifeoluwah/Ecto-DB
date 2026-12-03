@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
-import { ApiError, demoResurrect, resurrect } from "../api";
+import { ApiError, demoResurrect, getGraveyard, resurrect, type GraveyardArchive } from "../api";
+import { formatHeaderDate } from "../lib/time";
 import { RefusalCard } from "./RefusalCard";
 import { Sigil } from "./Sigil";
 
@@ -38,7 +39,38 @@ export const SAMPLES = [
   { name: "census", label: "Census counties", file: "tl_2019_us_county.dbf" },
   { name: "countries", label: "Natural Earth countries", file: "ne_10m_admin_0_countries.dbf" },
   { name: "injection", label: "Haunted file", file: "injection_fixture.dbf" },
+  // A real archive in sample-data/graveyard/ (Open Government Licence v3.0, see ATTRIBUTION.md there).
+  // Its row count, encoding and header facts come from GET /api/graveyard, never from here.
+  { name: "graveyard:Scheduled_Monuments.dbf", label: "Historic England monuments", file: "graveyard/Scheduled_Monuments.dbf" },
 ] as const;
+
+type Sample = (typeof SAMPLES)[number];
+
+/** Label and subtitle for a sample chip; graveyard samples add facts read from the file. */
+export function sampleChipText(s: Sample, archives: GraveyardArchive[]): { label: string; subtitle: string | null } {
+  const a = archives.find((x) => x.demo_name === s.name && !x.error);
+  if (!a || a.record_count === undefined || !a.encoding) return { label: s.label, subtitle: null };
+  const label = `${s.label} \u00b7 ${a.record_count.toLocaleString("en-GB")} rows \u00b7 ${a.encoding}`;
+  const parts = [a.fields !== undefined ? `${a.fields} fields` : null, a.era ? `header date ${formatHeaderDate(a.era)}` : null];
+  const subtitle = parts.filter(Boolean).join(" \u00b7 ");
+  return { label, subtitle: subtitle || null };
+}
+
+/** The Graveyard archives behind graveyard samples; empty until loaded or if unavailable. */
+function useGraveyardSamples(): GraveyardArchive[] {
+  const [archives, setArchives] = useState<GraveyardArchive[]>([]);
+  useEffect(() => {
+    if (!SAMPLES.some((s) => s.name.startsWith("graveyard:"))) return;
+    let cancelled = false;
+    getGraveyard()
+      .then((g) => !cancelled && setArchives(g.archives))
+      .catch(() => {}); // the chip still works; it just shows no file facts
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return archives;
+}
 
 export function Altar({ onResurrected }: { onResurrected: (id: string) => void }) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -47,6 +79,7 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
   const [dragging, setDragging] = useState(false);
   const [flare, setFlare] = useState(0); // bumps on each drop; restarts the flare
   const [status, setStatus] = useState<Status>({ kind: "idle" });
+  const graveyardArchives = useGraveyardSamples();
 
   useEffect(() => {
     if (!flare) return;
@@ -103,7 +136,7 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
     void upload(false);
   };
 
-  const trySample = async (sample: (typeof SAMPLES)[number]) => {
+  const trySample = async (sample: Sample) => {
     if (status.kind === "uploading") return;
     setStatus({ kind: "uploading", message: `Raising ${sample.label} from sample-data…` });
     try {
@@ -179,18 +212,22 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
 
         <div className="flex flex-wrap items-center justify-center gap-2 text-xs" data-testid="sample-chips">
           <span className="text-zinc-400">Try a sample:</span>
-          {SAMPLES.map((s) => (
-            <button
-              key={s.name}
-              type="button"
-              onClick={() => void trySample(s)}
-              disabled={uploading}
-              title={`sample-data/${s.file}`}
-              className="rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-zinc-300 hover:border-ghost/50 hover:text-bone disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              {s.label}
-            </button>
-          ))}
+          {SAMPLES.map((s) => {
+            const { label, subtitle } = sampleChipText(s, graveyardArchives);
+            return (
+              <button
+                key={s.name}
+                type="button"
+                onClick={() => void trySample(s)}
+                disabled={uploading}
+                title={`sample-data/${s.file}`}
+                className={`${subtitle ? "rounded-xl" : "rounded-full"} border border-white/10 bg-white/[0.03] px-2.5 py-1 text-zinc-300 hover:border-ghost/50 hover:text-bone disabled:cursor-not-allowed disabled:opacity-40`}
+              >
+                <span className="tabular-nums">{label}</span>
+                {subtitle && <span className="block text-[11px] text-zinc-400">{subtitle}</span>}
+              </button>
+            );
+          })}
         </div>
 
         <div className="flex flex-wrap items-end justify-center gap-4">

@@ -114,15 +114,7 @@ def _encode_field(fd: FieldDescriptor, value: Any, encoding: str) -> bytes:
     elif ftype in ("N", "F"):
         if value is None:
             return b" " * flen
-        # Format as right-justified string of length flen
-        if fd.decimal_count > 0:
-            fmt = f"{flen}.{fd.decimal_count}f"
-            s = format(float(value), fmt)
-        else:
-            s = str(int(value)) if isinstance(value, (int, decimal.Decimal)) else str(value)
-        # Right-justify and truncate
-        s = s.rjust(flen)[-flen:]
-        return s.encode("ascii")
+        return _format_number(fd, value).rjust(flen).encode("ascii")
 
     elif ftype == "D":
         if value is None:
@@ -143,3 +135,38 @@ def _encode_field(fd: FieldDescriptor, value: Any, encoding: str) -> bytes:
     else:
         # Unknown type — pad/truncate as spaces
         return b" " * flen
+
+
+def _format_number(fd: FieldDescriptor, value: Any) -> str:
+    """The exact text of a numeric value that fits in fd.length characters.
+
+    Never rounds. The value is written in fixed point, padded with zeros to the
+    declared decimal count when that adds no digits it does not have. A source
+    value may carry more digits than the declared decimal count (for example
+    ESRI-style F fields written in scientific notation, "2.14314221291e-01" in
+    an F 19.11 field); fixed point keeps them all. If fixed point is too wide,
+    the value is written in scientific notation, as such sources do. If neither
+    fits, export fails rather than altering the value.
+    """
+    if isinstance(value, str):
+        # A fallback column (the field held a value that is not a number) keeps
+        # the source text; write it back unchanged.
+        if len(value) > fd.length:
+            raise ParseError(f"field '{fd.name}': value {value!r} does not fit in {fd.length} characters")
+        return value
+    d = value if isinstance(value, decimal.Decimal) else decimal.Decimal(str(value))
+    if not d.is_finite():
+        raise ParseError(f"field '{fd.name}': cannot export non-finite value {d!r}")
+    with decimal.localcontext() as ctx:
+        ctx.prec = 200  # quantize below only appends zeros; never round
+        fixed = d
+        if d.as_tuple().exponent > -fd.decimal_count:
+            fixed = d.quantize(decimal.Decimal(1).scaleb(-fd.decimal_count))
+        s = format(fixed, "f")
+        if len(s) > fd.length:
+            s = format(d, "e")
+    if len(s) > fd.length:
+        raise ParseError(
+            f"field '{fd.name}': value {d} does not fit in {fd.length} characters without rounding"
+        )
+    return s
