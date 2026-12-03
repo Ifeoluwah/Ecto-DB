@@ -285,3 +285,9 @@
 **What Kiro did:** Séance API calls and lib/seance.ts ring states; components/Seance (console, rings that light in order or crack red, results table with sticky header and glitching quarantined cells, audit strip with chain status) replaces the placeholder. 102 frontend tests pass (spec 05 shell test updated to assert the real page instead of the placeholder); build OK.
 **Correction:** none
 **Kiro feature used:** spec
+
+**Date:** 2026-12-03
+**User prompt:** Spec 03 on Autopilot (continued): Task 5, integration; push at the end.
+**What Kiro did:** Backend 351 passed, 1 skipped; frontend 102 passed; build OK. Live stack: six presets check_ok, water/Texas/per-state run (Texas 254 counties), haunted record flagged, delete and catalogue blocked at Ring 1; a real ask answered by Groq (Kiro disabled) passed all three rings; audit chain intact.
+**Correction:** none
+**Kiro feature used:** spec

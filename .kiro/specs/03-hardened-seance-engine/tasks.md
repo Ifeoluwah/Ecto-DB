@@ -46,6 +46,6 @@ Work in order. Each task ends with its check passing, a kiro-notes entry and a c
 
 ## Task 5: Integration (R8)
 
-- [ ] Whole backend and frontend suites pass; build passes.
-- [ ] Live check against the stack: presets (allowed, flagged, blocked) and one ask through the engine chain.
-- [ ] Tick all boxes; push.
+- [x] Whole backend and frontend suites pass; build passes.
+- [x] Live check against the stack: presets (allowed, flagged, blocked) and one ask through the engine chain.
+- [x] Tick all boxes; push.
