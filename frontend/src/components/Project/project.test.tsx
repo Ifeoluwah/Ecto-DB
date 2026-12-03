@@ -103,6 +103,17 @@ describe("project page", () => {
     expect(rows[1]).toHaveTextContent("comparing…");
   });
 
+  it("says plainly that projects are unlisted, not private, and offers no way to delete", async () => {
+    mockFetch({ [`GET /api/projects/${PID}`]: { status: 200, body: TWO } });
+    render(<ProjectPage id={PID} />);
+    expect(await screen.findByTestId("unlisted-note")).toHaveTextContent(
+      "Projects are unlisted, not private: anyone with this link can view them. " +
+        "Their tables can also be read through the public read-only GraphQL API.",
+    );
+    expect(screen.queryByRole("button", { name: /delete|remove/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /delete|remove/i })).not.toBeInTheDocument();
+  });
+
   it("an unknown link says so", async () => {
     mockFetch({ [`GET /api/projects/${PID}`]: { status: 404, body: { detail: "Project not found" } } });
     render(<ProjectPage id={PID} />);

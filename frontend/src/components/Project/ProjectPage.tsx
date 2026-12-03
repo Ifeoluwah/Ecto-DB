@@ -252,6 +252,16 @@ export function ProjectPage({ id }: { id: string }) {
         <TotalsStrip project={project} />
       </header>
 
+      {/* Spec 10 R6.1: say exactly what "unlisted" means; there are no accounts. */}
+      <p
+        role="note"
+        data-testid="unlisted-note"
+        className="rounded-md border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
+      >
+        Projects are unlisted, not private: anyone with this link can view them. Their tables can also be read through
+        the public read-only GraphQL API.
+      </p>
+
       <div
         data-testid="project-drop-zone"
         data-dragging={dragging ? "true" : "false"}

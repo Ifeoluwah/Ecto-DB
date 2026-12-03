@@ -19,4 +19,4 @@ Branch `feature/projects`. Each task ends with passing tests, a kiro-notes entry
 - [x] Tests: blocked outside the project at Ring 1, a read-only JOIN, the switcher limited to the project, the current project cleared by single files.
 
 ## Task D: Honesty and safety (R6)
-- [ ] The unlisted note; a check that no delete route exists; a final full run of the backend and frontend suites and the build.
+- [x] The unlisted note; a check that no delete route exists; a final full run of the backend and frontend suites and the build.
