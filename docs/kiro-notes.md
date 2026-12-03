@@ -319,3 +319,9 @@
 **What Kiro did:** verifier/naive.py: four documented rules (cp1252 for undeclared encoding, digit-only text to int, float64, deleted dropped) with counts and up to 3 PII-redacted examples, headline honest when N is 0; GET /api/resurrections/{id}/naive labelled 'Naive import simulation'. Hand-built DBF gives the known answers (2, 2, 1, 1 record; total 7); 6 tests pass.
 **Correction:** none
 **Kiro feature used:** spec
+
+**Date:** 2026-12-03
+**User prompt:** Spec 06 on Autopilot (continued): Task D, Ghost Diff & Certificate page.
+**What Kiro did:** GET /ghost (raw bytes and padded raw text vs typed Postgres value, change chips, PII withheld) and GET /manifest (unsigned W3C PROV-style JSON-LD download); Ghost Diff page replaces the placeholder: picker, naive-import hero with naive vs Lazarus value, before/after slider per record with row search, certificate with re-checked checks, column-proof grid, dormancy, chain status, manifest link. Shell test updated for the real page. Frontend 111 passed; build OK; backend ghost/manifest tests pass.
+**Correction:** none
+**Kiro feature used:** spec

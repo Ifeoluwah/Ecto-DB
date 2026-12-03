@@ -82,7 +82,7 @@ describe("routing and navigation", () => {
     expect(parseHash("#/nonsense")).toEqual({ view: "altar" });
   });
 
-  it("renders the placeholder and the Séance Console with aria-current on the active item", async () => {
+  it("renders the Ghost Diff page and the Séance Console with aria-current on the active item", async () => {
     mockFetch({
       "GET /api/health": { status: 200, body: HEALTH_OK },
       "GET /api/resurrections": { status: 200, body: [] },
@@ -94,8 +94,10 @@ describe("routing and navigation", () => {
     });
     window.location.hash = "#/ghost-diff";
     render(<App />);
+    // Spec 06 replaced the Ghost Diff placeholder with the real page.
     expect(screen.getByRole("heading", { name: "Ghost Diff & Certificate" })).toBeInTheDocument();
-    expect(screen.getByText("Arrives in spec 06.")).toBeInTheDocument();
+    expect(await screen.findByText(/No resurrections yet/)).toBeInTheDocument();
+    expect(screen.queryByText("Arrives in spec 06.")).not.toBeInTheDocument();
     const nav = screen.getByRole("navigation", { name: "Main" });
     expect(within(nav).getByRole("link", { name: "Ghost Diff & Certificate" })).toHaveAttribute("aria-current", "page");
     expect(within(nav).getByRole("link", { name: "Altar & Hex X-Ray" })).not.toHaveAttribute("aria-current");

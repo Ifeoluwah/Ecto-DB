@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Altar } from "./components/Altar";
 import { Header } from "./components/Header";
 import { Nav } from "./components/Nav";
-import { Placeholder } from "./components/Placeholder";
+import { GhostDiffPage } from "./components/GhostDiff/GhostDiffPage";
 import { ResurrectionList } from "./components/ResurrectionList";
 import { SeanceConsole } from "./components/Seance/SeanceConsole";
 import { XRay } from "./components/xray/XRay";
@@ -61,13 +61,7 @@ export default function App() {
           )}
         </div>
         <main className="min-w-0 flex-1">
-          {route.view === "ghost-diff" && (
-            <Placeholder
-              title="Ghost Diff & Certificate"
-              spec="spec 06"
-              summary="Before/after view of raw DBF values and normalised Postgres values, with the Resurrection Certificate."
-            />
-          )}
+          {route.view === "ghost-diff" && <GhostDiffPage key={route.id ?? "latest"} id={route.id} />}
           {route.view === "seance" && <SeanceConsole />}
           {route.view === "altar" && <Altar onResurrected={onResurrected} />}
           {route.view === "xray" && <XRay key={route.id} id={route.id} />}

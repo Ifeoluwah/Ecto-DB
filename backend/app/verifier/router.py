@@ -7,13 +7,16 @@ Spec 06 verification endpoints. All reads run as lazarus_readonly.
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
 
+from ..tools.catalog import read_certificate
 from ..tools.context import NotFound, ToolContext
 from ..tools.router import api_context
+from .ghost import ghost_rows
+from .manifest import build_manifest
 from .naive import headline, simulate_cached
-from .proof import proof_for
+from .proof import column_proof, proof_for
 from .source import SourceMissing, load_source
 
 router = APIRouter()
@@ -60,6 +63,43 @@ async def lazarus_altered_count(ctx: ToolContext, row) -> int | None:
             row["target_table"], row["source_sha256"],
         )
     return 0 if verified else None
+
+
+@router.get("/api/resurrections/{resurrection_id}/ghost")
+async def ghost(
+    resurrection_id: str,
+    row: int = Query(default=1, ge=1),
+    limit: int = Query(default=20, ge=1, le=20),
+    ctx: ToolContext = Depends(get_context),
+) -> JSONResponse:
+    """Raw source bytes next to typed Postgres values for up to 20 records."""
+    try:
+        src = await load_source(ctx, resurrection_id)
+    except (NotFound, SourceMissing) as exc:
+        raise _errors(exc) from None
+    return JSONResponse(await ghost_rows(ctx, src, row, limit))
+
+
+@router.get("/api/resurrections/{resurrection_id}/manifest")
+async def manifest(resurrection_id: str, ctx: ToolContext = Depends(get_context)) -> JSONResponse:
+    """Unsigned W3C PROV-style JSON-LD verification manifest, as a download."""
+    try:
+        src = await load_source(ctx, resurrection_id)
+    except (NotFound, SourceMissing) as exc:
+        raise _errors(exc) from None
+    proof_result = await column_proof(ctx, src)
+    try:
+        cert = await read_certificate(ctx, resurrection_id)
+        proof_result["certificate"], proof_result["audit_chain"] = cert["certificate"], cert["audit_chain"]
+    except NotFound:
+        pass
+    body = build_manifest(src.row, len(src.data), proof_result)
+    filename = f"{src.row['target_table']}-verification-manifest.jsonld"
+    return JSONResponse(
+        body,
+        media_type="application/ld+json",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @router.get("/api/resurrections/{resurrection_id}/proof")

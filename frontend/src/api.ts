@@ -356,3 +356,107 @@ export async function getAudit(limit = 5): Promise<AuditTrail> {
   if (!res.ok) throw await errorFrom(res);
   return (await res.json()) as AuditTrail;
 }
+
+// ---------------------------------------------------------------------------
+// Ghost Diff & Certificate (spec 06)
+// ---------------------------------------------------------------------------
+
+export type ProofMetric = "non_null" | "null" | "distinct" | "sum" | "sha256";
+
+export type ColumnProof = {
+  column: string;
+  field: string;
+  type: string;
+  fallback: boolean;
+  source: Record<ProofMetric, string | number | null>;
+  table: Record<ProofMetric, string | number | null>;
+  match: Record<ProofMetric, boolean | null>; // null: not applicable
+  all_match: boolean;
+};
+
+export type Proof = {
+  resurrection_id: string;
+  table: string;
+  source_sha256: string;
+  header_record_count: number;
+  table_record_count: number;
+  source_checksum: string;
+  table_checksum: string;
+  checks: { record_count_ok: boolean; checksum_ok: boolean; round_trip_ok: boolean };
+  metrics: ProofMetric[];
+  columns: ColumnProof[];
+  all_match: boolean;
+  checked: string;
+  certificate: {
+    certificate_id: string;
+    seq: number;
+    header_record_count: number | null;
+    loaded_record_count: number | null;
+    records_lost: number | null;
+    normalised_table_checksum: string | null;
+    round_trip_verified: boolean | null;
+    property_test_example_count: number | null;
+  } | null;
+  audit_chain: { chain_intact: boolean; first_broken_seq: number | null; note: string } | null;
+};
+
+export type NaiveExample = { row: number; column: string | null; lazarus: unknown; naive: unknown };
+
+export type NaiveRule = {
+  id: "encoding" | "leading_zeros" | "float" | "deleted";
+  title: string;
+  explains: string;
+  count: number;
+  unit: "values" | "records";
+  examples: NaiveExample[];
+};
+
+export type NaiveSimulation = {
+  resurrection_id: string;
+  label: string;
+  undeclared_encoding: boolean;
+  lazarus_encoding: string;
+  rules: NaiveRule[];
+  altered_cells: number;
+  dropped_values: number;
+  naive_altered_total: number;
+  lazarus_altered: number | null;
+  headline: string;
+};
+
+export type GhostField = {
+  field: string;
+  column: string;
+  type: string;
+  pg_type: string;
+  raw_hex: string | null;
+  raw_text: string;
+  typed: unknown;
+  typed_is_null: boolean;
+  chips: string[];
+  pii_withheld: boolean;
+};
+
+export type GhostRecord = { row: number; deleted: boolean; deletion_flag: string; in_table: boolean; fields: GhostField[] };
+
+export type GhostPage = {
+  resurrection_id: string;
+  encoding: string;
+  encoding_source: string;
+  total_records: number;
+  start_row: number;
+  records: GhostRecord[];
+};
+
+async function getJson<T>(url: string): Promise<T> {
+  const res = await fetch(url);
+  if (!res.ok) throw await errorFrom(res);
+  return (await res.json()) as T;
+}
+
+const rid = (id: string) => encodeURIComponent(id);
+
+export const getProof = (id: string) => getJson<Proof>(`/api/resurrections/${rid(id)}/proof`);
+export const getNaive = (id: string) => getJson<NaiveSimulation>(`/api/resurrections/${rid(id)}/naive`);
+export const getGhost = (id: string, row = 1) => getJson<GhostPage>(`/api/resurrections/${rid(id)}/ghost?row=${row}&limit=20`);
+export const manifestUrl = (id: string) => `/api/resurrections/${rid(id)}/manifest`;

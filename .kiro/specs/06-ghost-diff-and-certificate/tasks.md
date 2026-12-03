@@ -22,9 +22,9 @@ Priority order. Each task ends with its check passing, a kiro-notes entry, a com
 
 ## Task D: Ghost Diff & Certificate page (R4)
 
-- [ ] `GET /ghost`, `GET /manifest`.
-- [ ] Page: picker, hero, naive-vs-Lazarus, sliders with chips, certificate with proof grid and manifest download.
-- [ ] Tests: ghost chips, manifest shape; frontend slider, proof grid; build.
+- [x] `GET /ghost`, `GET /manifest`.
+- [x] Page: picker, hero, naive-vs-Lazarus, sliders with chips, certificate with proof grid and manifest download.
+- [x] Tests: ghost chips, manifest shape; frontend slider, proof grid; build.
 
 ## Task E: Tamper detection (R5)
 
