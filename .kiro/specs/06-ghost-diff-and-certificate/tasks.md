@@ -28,9 +28,9 @@ Priority order. Each task ends with its check passing, a kiro-notes entry, a com
 
 ## Task E: Tamper detection (R5)
 
-- [ ] `POST /reverify`; certificate crack in the UI.
-- [ ] `backend/scripts/demo_tamper.py`; `POST /api/demo/rewrite-history`.
-- [ ] Tests: untouched passes; tampered copy names row and column; script refuses without `DEMO_TAMPER=1`; rewrite refused and logged; frontend crack state.
+- [x] `POST /reverify`; certificate crack in the UI.
+- [x] `backend/scripts/demo_tamper.py`; `POST /api/demo/rewrite-history`.
+- [x] Tests: untouched passes; tampered copy names row and column; script refuses without `DEMO_TAMPER=1`; rewrite refused and logged; frontend crack state.
 
 ## Task F: The Graveyard (R6)
 

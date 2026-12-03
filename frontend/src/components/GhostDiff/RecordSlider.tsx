@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { GhostRecord } from "../../api";
+import type { GhostField, GhostRecord } from "../../api";
 
 /** Raw padding made visible: spaces as a middle dot, NULs as a placeholder. */
 export function showPadding(s: string): string {
@@ -12,70 +12,60 @@ function typedText(v: unknown, isNull: boolean): string {
   return String(v);
 }
 
-/**
- * One record as a before/after slider: the raw source layer (CRT style) is
- * drawn over the typed Postgres layer and clipped at the slider position.
- * Both layers share one grid, so each field lines up across the divide.
- */
-export function RecordSlider({ record }: { record: GhostRecord }) {
-  const [split, setSplit] = useState(50);
-  const rows = record.fields;
-
-  const grid = (side: "raw" | "typed") => (
-    <div className="grid grid-cols-[9rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 p-3">
-      <span className="text-xs uppercase tracking-wider text-ash">
-        {side === "raw" ? "Raw DBF bytes" : "Postgres value"}
+function Pane({ side, record }: { side: "raw" | "typed"; record: GhostRecord }) {
+  const value = (f: GhostField) =>
+    side === "raw" ? (
+      <span className="min-w-0 truncate whitespace-pre font-mono text-[13px] text-ghost" data-testid="raw-value" title={f.raw_hex ?? "raw bytes withheld (PII)"}>
+        {showPadding(f.raw_text)}
       </span>
-      <span className="text-xs text-ash">
-        {side === "raw" ? `deletion flag "${record.deletion_flag}"` : record.deleted ? "_lazarus_deleted = true" : "_lazarus_deleted = false"}
+    ) : (
+      <span className={`min-w-0 truncate font-mono text-[13px] ${f.typed_is_null ? "text-dust" : "text-bone"}`} data-testid="typed-value">
+        {typedText(f.typed, f.typed_is_null)}
       </span>
-      {rows.map((f) => (
+    );
+  return (
+    <div className="grid min-w-0 grid-cols-[minmax(5rem,8rem)_minmax(0,1fr)] gap-x-3 gap-y-1.5 p-3">
+      <span className="text-xs uppercase tracking-wider text-ash">{side === "raw" ? "Raw DBF bytes" : "Postgres value"}</span>
+      <span className="truncate text-xs text-ash">
+        {side === "raw" ? `deletion flag "${record.deletion_flag}"` : `_lazarus_deleted = ${record.deleted}`}
+      </span>
+      {record.fields.map((f) => (
         <div key={f.field} className="contents">
           <span className="truncate font-mono text-xs text-ash" title={f.field}>
             {f.field}
             <span className="text-dust"> {side === "raw" ? f.type : f.pg_type}</span>
           </span>
-          {side === "raw" ? (
-            <span className="min-w-0 truncate whitespace-pre font-mono text-[13px] text-ghost" data-testid="raw-value" title={f.raw_hex ?? "raw bytes withheld (PII)"}>
-              {showPadding(f.raw_text)}
-            </span>
-          ) : (
-            <span
-              className={`min-w-0 truncate font-mono text-[13px] ${f.typed_is_null ? "text-dust" : "text-bone"}`}
-              data-testid="typed-value"
-            >
-              {typedText(f.typed, f.typed_is_null)}
-            </span>
-          )}
+          {value(f)}
         </div>
       ))}
     </div>
   );
+}
 
+/**
+ * One record as a before/after slider: the raw source pane (CRT style) on the
+ * left and the typed Postgres pane (crisp) on the right. The slider moves the
+ * divide, so either side can be read in full.
+ */
+export function RecordSlider({ record }: { record: GhostRecord }) {
+  const [split, setSplit] = useState(50);
   return (
     <div className="space-y-3" data-testid={`record-${record.row}`}>
-      <div className="relative overflow-hidden rounded-md border border-edge">
-        <div className="bg-panel">{grid("typed")}</div>
-        <div
-          aria-hidden={split === 0 ? "true" : undefined}
-          data-testid="raw-layer"
-          className="crt absolute inset-0 bg-crypt"
-          style={{ clipPath: `inset(0 ${100 - split}% 0 0)` }}
-        >
-          {grid("raw")}
+      <div className="flex overflow-hidden rounded-md border border-edge">
+        <div data-testid="raw-layer" className="crt shrink-0 overflow-hidden bg-crypt" style={{ width: `${split}%` }}>
+          <Pane side="raw" record={record} />
         </div>
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 w-px bg-ghost shadow-[0_0_8px_rgba(124,242,176,0.8)]"
-          style={{ left: `${split}%` }}
-        />
+        <div aria-hidden="true" className="w-px shrink-0 bg-ghost shadow-[0_0_8px_rgba(124,242,176,0.8)]" />
+        <div data-testid="typed-layer" className="min-w-0 flex-1 overflow-hidden bg-panel">
+          <Pane side="typed" record={record} />
+        </div>
       </div>
       <label className="flex items-center gap-3 text-xs text-ash">
         <span className="shrink-0">Raw</span>
         <input
           type="range"
-          min={0}
-          max={100}
+          min={10}
+          max={90}
           value={split}
           onChange={(e) => setSplit(Number(e.target.value))}
           aria-label={`Before/after slider for row ${record.row}`}
@@ -84,7 +74,7 @@ export function RecordSlider({ record }: { record: GhostRecord }) {
         <span className="shrink-0">Typed</span>
       </label>
       <ul className="grid gap-1.5 sm:grid-cols-2" aria-label={`Changes in row ${record.row}`}>
-        {rows.map((f) => (
+        {record.fields.map((f) => (
           <li key={f.field} className="flex flex-wrap items-center gap-1.5 text-xs" data-testid={`chips-${f.field}`}>
             <span className="font-mono text-ash">{f.field}</span>
             {f.chips.length === 0 && <span className="text-dust">unchanged</span>}

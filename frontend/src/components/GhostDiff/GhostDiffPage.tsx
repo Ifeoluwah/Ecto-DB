@@ -17,6 +17,7 @@ import { ghostHref, navigate, xrayHref } from "../../router";
 import { CertificateCard } from "./CertificateCard";
 import { NaiveHero } from "./NaiveHero";
 import { RecordSlider } from "./RecordSlider";
+import { Reverify } from "./Reverify";
 
 type Loaded = { detail: ResurrectionDetail; proof: Proof; naive: NaiveSimulation; ghost: GhostPage };
 type State = { kind: "loading" } | { kind: "empty" } | { kind: "error"; message: string } | { kind: "ready"; data: Loaded };
@@ -38,12 +39,17 @@ export function GhostDiffPage({ id }: { id?: string }) {
   const [selectedRow, setSelectedRow] = useState<number | null>(null);
   const [jump, setJump] = useState("");
   const [cracked, setCracked] = useState(false);
-  void setCracked; // set by re-verify (Task E)
 
   useEffect(() => {
     listResurrections()
-      .then((rows) => setChoices(latestPerSource(rows)))
+      .then((rows) => {
+        const latest = latestPerSource(rows);
+        // Keep the requested resurrection selectable even if a newer one shares its source.
+        const requested = id ? rows.find((r) => r.id === id) : undefined;
+        setChoices(requested && !latest.includes(requested) ? [requested, ...latest] : latest);
+      })
       .catch((err) => setState({ kind: "error", message: message(err) }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const current = id ?? choices?.[0]?.id ?? null;
@@ -185,7 +191,9 @@ export function GhostDiffPage({ id }: { id?: string }) {
             </p>
           </section>
 
-          <CertificateCard id={current} proof={state.data.proof} facts={facts} cracked={cracked} />
+          <CertificateCard id={current} proof={state.data.proof} facts={facts} cracked={cracked}>
+            <Reverify id={current} onResult={(ok) => setCracked(!ok)} />
+          </CertificateCard>
         </>
       )}
     </div>

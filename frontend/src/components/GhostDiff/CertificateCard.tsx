@@ -156,7 +156,7 @@ export function CertificateCard({
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-edge pt-3 text-sm">
         <span data-testid="ghost-chain" className={chain?.chain_intact ? "text-ghost" : "text-blood"} title={chain?.note}>
           {chain ? (chain.chain_intact ? "Audit chain intact ✓" : `Audit chain broken at seq ${chain.first_broken_seq}`) : "Audit chain not checked"}
-          {cert ? ` · certificate #${cert.seq}` : ""}
+          {cert ? ` · certificate #${cert.seq}` : " · no certificate for this table"}
         </span>
         <a
           href={manifestUrl(id)}

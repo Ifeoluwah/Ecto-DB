@@ -14,6 +14,8 @@ import asyncio
 import hashlib
 import math
 
+import asyncpg
+
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 
@@ -86,6 +88,52 @@ async def find_verified(readonly_pool, sha: str) -> dict | None:
         "certificate_id": str(row["certificate_id"]),
         "property_tests": {"example_count": row["property_test_example_count"]},
     }
+
+
+@router.post("/api/demo/rewrite-history")
+async def rewrite_history(request: Request) -> JSONResponse:
+    """Try to UPDATE the latest certificate row as lazarus_ingestor and report Postgres's refusal.
+
+    Runs inside a transaction that is always rolled back, so even an
+    unexpected success would change nothing. The attempt is logged.
+    """
+    retry = limiter.check(client_key(request))
+    if retry is not None:
+        raise HTTPException(status_code=429, detail="Too many demo requests; try again shortly.",
+                            headers={"Retry-After": str(max(1, math.ceil(retry)))})
+    from ..db import pools
+    async with pools.readonly_pool.acquire() as conn:
+        seq = await conn.fetchval("SELECT max(seq) FROM lazarus_audit.resurrection_certificates")
+    if seq is None:
+        raise HTTPException(status_code=409, detail="No certificate rows yet; resurrect a file first")
+    sql = ("UPDATE lazarus_audit.resurrection_certificates "
+           "SET loaded_record_count = loaded_record_count WHERE seq = $1")
+    refused, sqlstate, message = False, None, "UPDATE was not refused (it was rolled back regardless)"
+    async with pools.ingestor_pool.acquire() as conn:
+        tr = conn.transaction()
+        await tr.start()
+        try:
+            await conn.execute(sql, seq)
+        except asyncpg.PostgresError as exc:
+            refused, sqlstate, message = True, exc.sqlstate, str(exc)
+        finally:
+            await tr.rollback()
+        await conn.execute(
+            "INSERT INTO lazarus_audit.security_events (event_type, severity, payload_snippet, blocked_reason) "
+            "VALUES ('audit_rewrite_attempt', 'info', $1, $2)",
+            f"demo: UPDATE resurrection_certificates seq={seq} as lazarus_ingestor",
+            f"{'Refused' if refused else 'Not refused (rolled back)'}: {message}"[:500],
+        )
+    return JSONResponse({
+        "attempted": sql.replace("$1", str(seq)),
+        "role": "lazarus_ingestor",
+        "table": "lazarus_audit.resurrection_certificates",
+        "seq": seq,
+        "refused": refused,
+        "sqlstate": sqlstate,
+        "message": message,
+        "note": "The append-only, hash-chained audit log refuses updates; this attempt was logged to security_events.",
+    })
 
 
 @router.post("/api/demo/resurrect")

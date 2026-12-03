@@ -325,3 +325,9 @@
 **What Kiro did:** GET /ghost (raw bytes and padded raw text vs typed Postgres value, change chips, PII withheld) and GET /manifest (unsigned W3C PROV-style JSON-LD download); Ghost Diff page replaces the placeholder: picker, naive-import hero with naive vs Lazarus value, before/after slider per record with row search, certificate with re-checked checks, column-proof grid, dormancy, chain status, manifest link. Shell test updated for the real page. Frontend 111 passed; build OK; backend ghost/manifest tests pass.
 **Correction:** none
 **Kiro feature used:** spec
+
+**Date:** 2026-12-03
+**User prompt:** Spec 06 on Autopilot (continued): Task E, tamper detection.
+**What Kiro did:** POST /reverify (stored source vs current table cell by cell, missing/extra rows, max 20 PII-redacted mismatches, tamper_detected event, rate-limited); certificate cracks red naming row and column; scripts/demo_tamper.py (DEMO_TAMPER=1 only, dedicated _tampered copy, original untouched); POST /api/demo/rewrite-history (ingestor UPDATE, always rolled back, logged) returns 'permission denied for table resurrection_certificates'. Slider reworked into two resizable panes. Live: census re-verify passes 3,233 rows; tampered copy names row 1, column name. Backend 372 passed, 1 skipped (one Hypothesis deadline flake under parallel load passed on rerun); frontend 113. (Task D entry said 111 frontend tests; it was 110.)
+**Correction:** none
+**Kiro feature used:** spec

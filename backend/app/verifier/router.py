@@ -7,8 +7,15 @@ Spec 06 verification endpoints. All reads run as lazarus_readonly.
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+import math
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
+
+from ..config import settings
+from ..demo.ratelimit import RateLimiter
+from ..demo.router import client_key
+from .reverify import reverify
 
 from ..tools.catalog import read_certificate
 from ..tools.context import NotFound, ToolContext
@@ -100,6 +107,29 @@ async def manifest(resurrection_id: str, ctx: ToolContext = Depends(get_context)
         media_type="application/ld+json",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+reverify_limiter = RateLimiter(settings.seance_rate_limit, settings.seance_rate_window_s)
+
+
+def reverify_rate_limit(request: Request) -> None:
+    retry = reverify_limiter.check(client_key(request))
+    if retry is not None:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many re-verify requests; try again shortly.",
+            headers={"Retry-After": str(max(1, math.ceil(retry)))},
+        )
+
+
+@router.post("/api/resurrections/{resurrection_id}/reverify", dependencies=[Depends(reverify_rate_limit)])
+async def reverify_endpoint(resurrection_id: str, ctx: ToolContext = Depends(get_context)) -> JSONResponse:
+    """Re-parse the stored source and compare it with the current table (tamper detection)."""
+    try:
+        src = await load_source(ctx, resurrection_id)
+    except (NotFound, SourceMissing) as exc:
+        raise _errors(exc) from None
+    return JSONResponse(await reverify(ctx, src))
 
 
 @router.get("/api/resurrections/{resurrection_id}/proof")

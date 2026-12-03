@@ -16,8 +16,8 @@ import json
 from typing import Any
 
 from ..parsers.loader import _qi
-from ..tools.catalog import read_certificate
-from ..tools.context import ToolContext
+from ..tools.catalog import CHAIN_NOTE, read_certificate
+from ..tools.context import NotFound, ToolContext
 from .source import Source, load_source
 from .verify import canonical_checksum, round_trip_check
 
@@ -155,7 +155,11 @@ async def proof_for(ctx: ToolContext, resurrection_id: str) -> dict[str, Any]:
         cert = await read_certificate(ctx, resurrection_id)
         result["certificate"] = cert["certificate"]
         result["audit_chain"] = cert["audit_chain"]
-    except Exception:
+    except NotFound:
+        # No certificate for this table (e.g. a tampered demo copy); the chain is still checked.
         result["certificate"] = None
-        result["audit_chain"] = None
+        async with ctx.readonly_pool.acquire() as conn:
+            broken_at = await conn.fetchval("SELECT lazarus_audit.verify_chain('resurrection_certificates')")
+        result["audit_chain"] = {"table": "lazarus_audit.resurrection_certificates", "chain_intact": broken_at is None,
+                                 "first_broken_seq": broken_at, "note": CHAIN_NOTE}
     return result

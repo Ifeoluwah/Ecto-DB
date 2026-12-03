@@ -460,3 +460,29 @@ export const getProof = (id: string) => getJson<Proof>(`/api/resurrections/${rid
 export const getNaive = (id: string) => getJson<NaiveSimulation>(`/api/resurrections/${rid(id)}/naive`);
 export const getGhost = (id: string, row = 1) => getJson<GhostPage>(`/api/resurrections/${rid(id)}/ghost?row=${row}&limit=20`);
 export const manifestUrl = (id: string) => `/api/resurrections/${rid(id)}/manifest`;
+
+export type ReverifyResult = {
+  resurrection_id: string;
+  table: string;
+  ok: boolean;
+  source_rows: number;
+  table_rows: number;
+  compared_cells: number;
+  mismatch_count: number;
+  mismatches: { _lazarus_row: number; column: string; expected: unknown; actual: unknown }[];
+  checked_at: string;
+};
+
+export type RewriteHistoryResult = {
+  attempted: string;
+  role: string;
+  table: string;
+  seq: number;
+  refused: boolean;
+  sqlstate: string | null;
+  message: string;
+  note: string;
+};
+
+export const reverify = (id: string) => postJson<ReverifyResult>(`/api/resurrections/${rid(id)}/reverify`);
+export const rewriteHistory = () => postJson<RewriteHistoryResult>("/api/demo/rewrite-history");
