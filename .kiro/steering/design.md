@@ -11,7 +11,7 @@ Tables, benchmark rows, header facts, schema inspector, certificate details, rep
 - Layered dark surfaces: page #09090B, card #111114, recessed well #0C0C0E; 1px border-white/[0.08]; inset top highlight `shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)]`.
 - Hairline dividers (white/5), compact rows (~32px), no thick rounded outlines.
 - Labels: sans, text-xs, zinc-400. Values and numbers: mono, `tabular-nums`, zinc-100.
-- Section titles: 11px uppercase, tracking-wider, zinc-500.
+- Section titles: 11px uppercase, tracking-wider, zinc-400 (zinc-500 fails 4.5:1 contrast on cards).
 - Badges: soft tint (e.g. bg-emerald-500/10 text-emerald-300 border border-emerald-500/20), 11px uppercase.
 - Compact by default; details one click away (expand, toggle, drawer). Never dump long lists or raw dumps by default.
 - Hover = faint tint only. Selected = tinted fill + 2px left accent bar.
