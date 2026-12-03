@@ -69,7 +69,8 @@ async def lifespan(app: FastAPI):
     await close_pools()
 
 
-app = FastAPI(title="Lazarus DB", lifespan=lifespan)
+from .version import VERSION  # noqa: E402
+app = FastAPI(title="Lazarus DB", version=VERSION, lifespan=lifespan)
 
 # Spec 02 router
 from .parsers.router import router as parsers_router  # noqa: E402

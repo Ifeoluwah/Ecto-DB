@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from "react";
-import { manifestUrl, type Proof, type ProofMetric } from "../../api";
+import { exportSqlUrl, manifestUrl, type Proof, type ProofMetric } from "../../api";
 import type { HeaderFacts } from "../../lib/byteMap";
 import { dormancy, formatHeaderDate } from "../../lib/time";
 import { Badge } from "../Badge";
@@ -222,6 +222,16 @@ export function CertificateCard({
           >
             Download manifest
           </a>
+          {verified && (
+            <a
+              href={exportSqlUrl(id)}
+              download
+              title="CREATE TABLE with the same column types, the original .dbf types as column comments, and the data as COPY"
+              className="rounded-md border border-emerald-400/40 px-2.5 py-1 text-xs text-ghost hover:bg-emerald-500/10"
+            >
+              Download verified SQL
+            </a>
+          )}
         </div>
       </div>
 

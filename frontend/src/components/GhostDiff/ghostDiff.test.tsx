@@ -111,6 +111,11 @@ describe("Ghost Diff page", () => {
     expect(within(cert).getByRole("link", { name: "Download manifest" })).toHaveAttribute(
       "href", `/api/resurrections/${ID}/manifest`
     );
+    // Next to it, for a verified resurrection: the verified SQL export
+    const sql = within(cert).getByRole("link", { name: "Download verified SQL" });
+    expect(sql).toHaveAttribute("href", `/api/resurrections/${ID}/export.sql`);
+    expect(sql).toHaveAttribute("download");
+    expect(within(cert).getByRole("link", { name: "Download manifest" }).nextElementSibling).toBe(sql);
   });
 
   it("shows ✓ VERIFIED with the emerald accent only when verification passed", async () => {
@@ -140,6 +145,8 @@ describe("Ghost Diff page", () => {
     serveGhost(failed);
     render(<GhostDiffPage id={ID} />);
     const cert = await screen.findByTestId("ghost-certificate");
+    // Not verified: no verified SQL to download (the API would refuse it with 409)
+    expect(within(cert).queryByRole("link", { name: "Download verified SQL" })).not.toBeInTheDocument();
     expect(within(cert).getByTestId("cert-status")).toHaveAttribute("data-state", "failed");
     expect(within(cert).getByTestId("cert-status")).toHaveTextContent("Failed");
     expect(within(cert).queryByTestId("certificate-glow")).not.toBeInTheDocument();

@@ -582,3 +582,10 @@
 - **What Kiro did:** New `GET /api/demo/samples` (facts read by the Lazarus parser, cached per file) replaces the Altar's Graveyard request; every chip shows "N rows · ENCODING" from it, or no facts when unknown. `altar-sweep` (8 s, 1.6 s while dragging, hidden with reduced motion); `ProofStrip` with the three claims; tighter layout (300 px circle, one control row with "Create a project"), so the card ends at y=708. Tests for chip facts, drag state, strip claims, absent claims and the new endpoint; `e2e:altar` extended (fits, sweep, facts). Frontend 258 passed, tsc, build and e2e:altar OK; backend halves 420 passed (1 skipped) and 100 passed.
 - **Correction:** none
 - **Kiro feature used:** chat
+## Verified SQL export
+
+- **Date/time:** 2026-12-03
+- **User prompt:** Verified SQL export on main: `GET /api/resurrections/{id}/export.sql` (header comment, CREATE TABLE with the same types, COMMENT ON COLUMN with the .dbf type and encoding provenance, COPY data with `_lazarus_row` and `_lazarus_deleted`, read as lazarus_readonly, verified only (409 otherwise), rate-limited); a proof test loading it into a fresh schema; "Download verified SQL" next to "Download manifest".
+- **What Kiro did:** `verifier/export_sql.py` (Postgres writes the data with `COPY (SELECT ...) TO STDOUT`; refuses with 409 unless the certificate is verified and the table still matches its checksum); `app/version.py`; the endpoint with its own rate limit; the UI link (verified certificates only). Tests: census and countries exports load into a fresh schema with the certificate's checksum; quotes, tabs, backslashes, line breaks, `\.` and non-ASCII survive; 409 for no certificate and for a tampered table; 404; rate limit; deterministic apart from the export time. Frontend 258 passed, tsc and build OK; backend 420 passed (1 skipped), 58 and 48 passed; the Historic England export loaded with real psql (20,006 records).
+- **Correction:** none
+- **Kiro feature used:** chat

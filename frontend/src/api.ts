@@ -518,6 +518,8 @@ const rid = (id: string) => encodeURIComponent(id);
 export const getProof = (id: string, signal?: AbortSignal) => getJson<Proof>(`/api/resurrections/${rid(id)}/proof`, signal);
 export const getGhost = (id: string, row = 1) => getJson<GhostPage>(`/api/resurrections/${rid(id)}/ghost?row=${row}&limit=20`);
 export const manifestUrl = (id: string) => `/api/resurrections/${rid(id)}/manifest`;
+/** The verified table as one SQL file (CREATE TABLE, column comments, COPY data); 409 unless verified. */
+export const exportSqlUrl = (id: string) => `/api/resurrections/${rid(id)}/export.sql`;
 
 /** Real-tool comparison: GDAL and pandas with default settings on the stored .dbf. */
 export type RealToolExample = { row: number; column: string | null; lazarus: unknown; tool: unknown };

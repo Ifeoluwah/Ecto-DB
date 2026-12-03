@@ -10,7 +10,7 @@ from __future__ import annotations
 import math
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 from ..config import settings
 from ..demo.ratelimit import RateLimiter
@@ -20,6 +20,7 @@ from .reverify import reverify
 from ..tools.catalog import read_certificate
 from ..tools.context import NotFound, ToolContext
 from ..tools.router import api_context
+from .export_sql import NotVerified, export_sql
 from .ghost import ghost_rows
 from .manifest import build_manifest
 from .naive import headline, simulate_cached
@@ -120,6 +121,35 @@ async def manifest(resurrection_id: str, ctx: ToolContext = Depends(get_context)
     return JSONResponse(
         body,
         media_type="application/ld+json",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+export_limiter = RateLimiter(settings.demo_rate_limit, settings.demo_rate_window_s)
+
+
+def export_rate_limit(request: Request) -> None:
+    retry = export_limiter.check(client_key(request))
+    if retry is not None:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many SQL exports; try again shortly.",
+            headers={"Retry-After": str(max(1, math.ceil(retry)))},
+        )
+
+
+@router.get("/api/resurrections/{resurrection_id}/export.sql", dependencies=[Depends(export_rate_limit)])
+async def export_verified_sql(resurrection_id: str, ctx: ToolContext = Depends(get_context)) -> Response:
+    """The verified table as one SQL file (CREATE TABLE, column comments, COPY data). 409 unless verified."""
+    try:
+        filename, body = await export_sql(ctx, resurrection_id)
+    except NotFound as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from None
+    except NotVerified as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    return Response(
+        content=body,
+        media_type="application/sql; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 
