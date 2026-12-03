@@ -12,10 +12,14 @@ import {
   type SeanceResult,
 } from "../../api";
 import { planChart } from "../../lib/chart";
+import { engineLabel, engineTitle } from "../../lib/engine";
+import { buildReport } from "../../lib/report";
 import { Badge } from "../Badge";
+import { Segmented } from "../Segmented";
 import { Chart } from "./Chart";
 import { AuditStrip } from "./AuditStrip";
 import { ResultTable } from "./ResultTable";
+import { Report } from "./Report";
 import { Rings } from "./Rings";
 import { SqlBlock } from "./SqlBlock";
 
@@ -50,28 +54,7 @@ const EXPECT_HINT: Record<SeancePreset["expect"], string> = {
   "blocked:1": "expected: Ring 1 blocks",
 };
 
-/** "Groq · Kiro off": the engine that answered, then each one skipped, short. */
-export function engineLabel(result: SeanceResult): string {
-  if (!result.engine) return result.mode === "preset" ? "No engine · preset" : "No engine · your SQL";
-  const skipped = (result.fallback_reason ?? "")
-    .split("; ")
-    .filter(Boolean)
-    .map((part) => {
-      const [name, ...rest] = part.split(": ");
-      return rest.join(": ") === "disabled" ? `${name} off` : `${name} unavailable`;
-    });
-  return [result.engine, ...skipped].join(" · ");
-}
-
-export function engineTitle(result: SeanceResult): string {
-  if (!result.engine) {
-    return result.mode === "preset" ? "Pre-written preset query; no answer engine used." : "Your SQL, run as typed through the rings; no answer engine used.";
-  }
-  const parts = [`Answered by ${result.engine}${result.model ? ` (model ${result.model})` : ""}.`];
-  if (result.fallback_reason) parts.push(`Skipped first: ${result.fallback_reason}.`);
-  if (result.attempts === 2 && result.retry_reason) parts.push(`Second attempt; Ring 1 rejected the first: ${result.retry_reason}.`);
-  return parts.join(" ");
-}
+export { engineLabel, engineTitle };
 
 function EngineBadge({ result }: { result: SeanceResult }) {
   return (
@@ -87,21 +70,57 @@ const Sep = () => (
   </span>
 );
 
-function ResultPanel({ result }: { result: SeanceResult }) {
+export type ResultView = "table" | "chart" | "report" | "sql";
+const VIEW_KEY = "lazarus:seance:view";
+
+function rememberedView(): ResultView | null {
+  try {
+    const v = sessionStorage.getItem(VIEW_KEY);
+    return v === "table" || v === "chart" || v === "report" || v === "sql" ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The views a result offers: Chart only when a chart applies. */
+export function viewsFor(charted: boolean): ResultView[] {
+  return charted ? ["table", "chart", "report", "sql"] : ["table", "report", "sql"];
+}
+
+/** The remembered choice if this result offers it; else Chart when one applies (visual intent), else Table. */
+export function initialView(charted: boolean): ResultView {
+  const views = viewsFor(charted);
+  const remembered = rememberedView();
+  if (remembered && views.includes(remembered)) return remembered;
+  return charted ? "chart" : "table";
+}
+
+const VIEW_LABEL: Record<ResultView, string> = { table: "Table", chart: "Chart", report: "Report", sql: "SQL" };
+
+function ResultPanel({ result, question }: { result: SeanceResult; question?: string }) {
   const schema = result.answer_kind === "schema";
   const plan = useMemo(() => planChart(result), [result]);
-  // A drawn chart comes first and the table folds behind "View table"; without one, the table shows.
+  // A chart applies only with visual intent and rows that support one (lib/chart.ts).
   const charted = plan.kind !== "none" && plan.kind !== "note";
-  const [showSql, setShowSql] = useState(result.mode === "sql");
-  const [showTable, setShowTable] = useState(!charted);
+  const [view, setView] = useState<ResultView>(() => initialView(charted));
+  const choose = (v: ResultView) => {
+    setView(v);
+    try {
+      sessionStorage.setItem(VIEW_KEY, v);
+    } catch {
+      // storage unavailable: the choice lasts for this result only
+    }
+  };
+  const report = useMemo(() => buildReport(result, plan), [result, plan]);
   const heading = schema
     ? "Answer from schema"
     : result.blocked
       ? `Blocked by Ring ${result.blocked_ring}`
       : `${result.row_count.toLocaleString("en-US")} ${result.row_count === 1 ? "row" : "rows"}`;
   const excluded = charted ? plan.excluded : undefined;
+  const switchable = !schema && !result.blocked;
   return (
-    <section aria-labelledby="result-heading" className="panel space-y-2 p-3" data-testid="seance-result">
+    <section aria-labelledby="result-heading" className="panel space-y-2 p-3" data-testid="seance-result" data-view={switchable ? view : undefined}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs" data-testid="result-header">
         <h2 id="result-heading" className={`text-sm font-medium ${result.blocked ? "text-blood" : "text-bone"}`}>
           {heading}
@@ -109,7 +128,7 @@ function ResultPanel({ result }: { result: SeanceResult }) {
         {result.execution_ms !== null && result.execution_ms !== undefined && (
           <>
             <Sep />
-            <span className="font-mono text-ash" data-testid="exec-time" title="Measured Ring 2 execution time (read-only transaction)">
+            <span className="font-mono tabular-nums text-ash" data-testid="exec-time" title="Measured Ring 2 execution time (read-only transaction)">
               {result.execution_ms.toLocaleString("en-US", { maximumFractionDigits: 1 })} ms
             </span>
           </>
@@ -117,37 +136,19 @@ function ResultPanel({ result }: { result: SeanceResult }) {
         <Sep />
         <EngineBadge result={result} />
         {result.preset?.explains && <span className="text-ash">{result.preset.explains}</span>}
-        <span className="ml-auto flex items-center gap-3">
-          {charted && (
-            <button
-              type="button"
-              aria-expanded={showTable}
-              aria-controls="result-table"
-              onClick={() => setShowTable((s) => !s)}
-              className="text-ash hover:text-bone"
-            >
-              View table {showTable ? "▴" : "▾"}
-            </button>
-          )}
-          {result.sql && !result.blocked && (
-            <button
-              type="button"
-              aria-expanded={showSql}
-              aria-controls="result-sql"
-              onClick={() => setShowSql((s) => !s)}
-              className="text-ash hover:text-bone"
-            >
-              View SQL {showSql ? "▴" : "▾"}
-            </button>
-          )}
-        </span>
+        {switchable && (
+          <span className="ml-auto">
+            <Segmented
+              label="Result view"
+              testId="view-switch"
+              options={viewsFor(charted).map((v) => ({ value: v, label: VIEW_LABEL[v] }))}
+              value={view}
+              onChange={choose}
+            />
+          </span>
+        )}
       </div>
-      {result.sql && !result.blocked && showSql && (
-        <div id="result-sql">
-          <SqlBlock sql={result.sql} />
-        </div>
-      )}
-      {schema ? (
+      {schema && (
         <div data-testid="schema-answer" className="space-y-2 rounded-md border border-edge bg-crypt p-3">
           <p className="flex flex-wrap items-center gap-2">
             <Badge tone="inferred" title="Written by the answer engine from table and column metadata only">
@@ -157,26 +158,24 @@ function ResultPanel({ result }: { result: SeanceResult }) {
           </p>
           <p className="whitespace-pre-wrap text-sm text-bone">{result.schema_answer}</p>
         </div>
-      ) : (
-        !result.blocked && (
-          <>
-            <Chart plan={plan} />
-            {showTable && (
-              <div id="result-table">
-                <ResultTable
-                  columns={result.columns}
-                  rows={result.rows}
-                  flagged={result.flagged_cells}
-                  truncated={result.truncated}
-                  excluded={excluded}
-                />
-              </div>
-            )}
-            {!showTable && result.truncated && (
-              <p className="text-xs text-ash">Showing the first 200 rows (Ring 2 limit).</p>
-            )}
-          </>
-        )
+      )}
+      {switchable && view === "table" && (
+        <div id="result-table">
+          {plan.kind === "note" && <Chart plan={plan} />}
+          <ResultTable columns={result.columns} rows={result.rows} flagged={result.flagged_cells} truncated={result.truncated} excluded={excluded} />
+        </div>
+      )}
+      {switchable && view === "chart" && charted && (
+        <>
+          <Chart plan={plan} />
+          {result.truncated && <p className="text-xs text-ash">Showing the first 200 rows (Ring 2 limit).</p>}
+        </>
+      )}
+      {switchable && view === "report" && <Report report={report} plan={plan} question={question} />}
+      {switchable && view === "sql" && result.sql && (
+        <div id="result-sql">
+          <SqlBlock sql={result.sql} />
+        </div>
       )}
     </section>
   );
@@ -187,6 +186,7 @@ export function SeanceConsole() {
   const [sqlMode, setSqlMode] = useState(false);
   const [run, setRun] = useState<Run>({ kind: "idle" });
   const [result, setResult] = useState<SeanceResult | null>(null);
+  const [question, setQuestion] = useState<string | undefined>(undefined);
   const [presets, setPresets] = useState<SeancePreset[] | null>(null);
   const [presetError, setPresetError] = useState<string | null>(null);
   const [outcomes, setOutcomes] = useState<Record<string, Outcome>>({});
@@ -217,8 +217,9 @@ export function SeanceConsole() {
     void loadAudit();
   }, [loadPresets, loadAudit]);
 
-  const go = async (label: string, call: () => Promise<SeanceResult>, presetId?: string) => {
+  const go = async (label: string, call: () => Promise<SeanceResult>, presetId?: string, asked?: string) => {
     if (run.kind === "running") return;
+    setQuestion(asked);
     setRun({ kind: "running", label });
     setResult(null);
     try {
@@ -237,8 +238,8 @@ export function SeanceConsole() {
     e.preventDefault();
     const text = input.trim();
     if (!text) return;
-    if (sqlMode) void go("Passing your SQL through the rings…", () => seanceSql(text));
-    else void go("Consulting the answer engine…", () => seanceAsk(text));
+    if (sqlMode) void go("Passing your SQL through the rings…", () => seanceSql(text), undefined, undefined);
+    else void go("Consulting the answer engine…", () => seanceAsk(text), undefined, text);
   };
 
   const raise = async () => {
@@ -322,7 +323,7 @@ export function SeanceConsole() {
                         ? `${p.explains ? `${p.explains} ` : ""}(${EXPECT_HINT[p.expect]}${outcome ? `; last run: ${OUTCOME[outcome].label}` : ""})`
                         : (p.unavailable_reason ?? undefined)
                     }
-                    onClick={() => void go(`Running preset: ${p.title}…`, () => runPreset(p.id), p.id)}
+                    onClick={() => void go(`Running preset: ${p.title}…`, () => runPreset(p.id), p.id, p.title)}
                     data-testid={`preset-${p.id}`}
                     className="flex items-center gap-1.5 whitespace-nowrap rounded-full border border-edge px-2.5 py-1 text-xs text-bone hover:border-ghost/60 disabled:cursor-not-allowed disabled:opacity-40"
                   >
@@ -367,7 +368,7 @@ export function SeanceConsole() {
 
       <Rings result={result} running={running} />
 
-      {result && <ResultPanel key={`${result.audit_seq ?? ""}:${result.sql ?? ""}:${result.mode}`} result={result} />}
+      {result && <ResultPanel key={`${result.audit_seq ?? ""}:${result.sql ?? ""}:${result.mode}`} result={result} question={question} />}
 
       <AuditStrip trail={trail} error={trailError} seq={result?.audit_seq ?? null} />
     </div>

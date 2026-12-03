@@ -26,6 +26,7 @@ from ..privacy.pii import redact
 from .context import ToolContext, ToolError
 from .envelope import redact_rows, untrusted
 from .injection import detect, resurrected_tables
+from .stats import column_stats, redacted_cell_count
 
 MAX_ROWS = 200
 MAX_TIMEOUT_MS = 5000
@@ -148,6 +149,23 @@ def validate(sql: str, tables: list[str]) -> exp.Expression:
     return tree
 
 
+def referenced_tables(tree: exp.Expression, tables: list[str]) -> list[str]:
+    """The resurrected tables a validated query reads (CTE names excluded), sorted by name."""
+    cte_names = {cte.alias_or_name.lower() for cte in tree.find_all(exp.CTE)}
+    allowed = set(tables)
+    seen: list[str] = []
+    for table in tree.find_all(exp.Table):
+        body = table.this
+        if not isinstance(body, exp.Identifier):
+            continue
+        name = body.this if body.quoted else body.this.lower()
+        if not table.db and name.lower() in cte_names:
+            continue
+        if name in allowed and name not in seen:
+            seen.append(name)
+    return sorted(seen)
+
+
 async def run_readonly_typed(
     ctx: ToolContext, sql: str, timeout_ms: int
 ) -> tuple[list[str], list[asyncpg.Record], list[str]]:
@@ -239,11 +257,16 @@ async def guarded_query(
     ))
 
     audit_seq = await _audit(ctx, prompt, validated_sql, "allowed", started, len(records))
+    shown_rows = redact_rows(columns, records)
     return {
         "rings": rings,
         "execution_ms": execution_ms,
         "audit_seq": audit_seq,
         "column_types": column_types,
+        "tables": referenced_tables(tree, tables),
+        # Exact (Decimal) min/max/sum/mean per numeric column, leaving out NULL, redacted and flagged cells.
+        "column_stats": column_stats(columns, column_types, records, shown_rows, flags),
+        "redacted_cells": redacted_cell_count(records, shown_rows),
         "validated_sql": validated_sql,
         "row_count": len(records),
         "truncated": truncated,
@@ -251,6 +274,6 @@ async def guarded_query(
         "legacy": untrusted(
             {"columns": columns, "injection_flags": flags},
             # Rows are redacted cell by cell, by column name and type (numbers get no ID patterns).
-            redacted_already={"rows": redact_rows(columns, records)},
+            redacted_already={"rows": shown_rows},
         ),
     }

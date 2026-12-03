@@ -97,7 +97,8 @@ describe("on the X-Ray certificate", () => {
     await waitFor(() => expect(screen.getByTestId("dot-checksum")).toHaveAttribute("data-state", "fail"));
     const cert = screen.getByTestId("certificate-panel");
     expect(within(cert).getByTestId("check-panel")).toHaveAttribute("data-open", "false");
-    fireEvent.click(within(cert).getByTestId("ritual-stamp"));
+    // The stamp lands just after the dots resolve: wait for it rather than assume it is there.
+    fireEvent.click(await within(cert).findByTestId("ritual-stamp"));
     expect(within(cert).getByTestId("check-panel")).toHaveAttribute("data-open", "true");
     expect(within(cert).getByRole("button", { name: /Verification checks/ })).toHaveAttribute("aria-expanded", "true");
     expect(within(cert).getByTestId("check-line-checksum")).toHaveTextContent("row 1 · name · Cuming ≠ Cuming (tampered)");

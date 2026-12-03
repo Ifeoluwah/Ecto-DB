@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuditTrail, SeancePreset, SeanceResult } from "../../api";
 import { revealedStates, ringStates, stepsToFinal } from "../../lib/seance";
 import { mockFetch, type Reply } from "../../test/fetchMock";
@@ -142,6 +142,7 @@ describe("ring states (pure)", () => {
 });
 
 describe("Séance Console: compact layout", () => {
+  beforeEach(() => sessionStorage.clear());
   it("has a single-line h-11 input with Ask docked inside and an SQL-mode pill", async () => {
     serve();
     render(<SeanceConsole />);
@@ -187,7 +188,7 @@ describe("Séance Console: compact layout", () => {
     expect(screen.getByTestId("ring-2-detail")).toHaveTextContent("ran as lazarus_readonly");
   });
 
-  it("puts results first with row count, measured time, engine badge and SQL collapsed", async () => {
+  it("puts results first with row count, measured time, engine badge and the table view", async () => {
     setReducedMotion(true);
     serve({ "POST /api/seance/ask": { status: 200, body: result() } });
     render(<SeanceConsole />);
@@ -200,16 +201,17 @@ describe("Séance Console: compact layout", () => {
     expect(badge).toHaveAttribute("title", expect.stringContaining("Skipped first: Kiro: disabled."));
     expect(badge).toHaveAttribute("title", expect.stringContaining("openai/gpt-oss-120b"));
 
-    // The table sits directly under the strip; SQL is collapsed on success
+    // The table sits directly under the strip; SQL is one click away in the view switch
     const strip = screen.getByTestId("rings");
     expect(strip.nextElementSibling).toBe(screen.getByTestId("seance-result"));
     expect(screen.getByTestId("results")).toBeInTheDocument();
     expect(screen.queryByTestId("seance-sql")).not.toBeInTheDocument();
-    const view = screen.getByRole("button", { name: /View SQL/ });
-    expect(view).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(view);
+    const views = within(screen.getByRole("radiogroup", { name: "Result view" }));
+    expect(views.getByRole("radio", { name: "Table" })).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(views.getByRole("radio", { name: "SQL" }));
     expect(screen.getByTestId("seance-sql")).toHaveTextContent("SELECT notes FROM injection_fixture_26");
     expect(screen.getByRole("button", { name: "Copy SQL" })).toBeInTheDocument();
+    fireEvent.click(views.getByRole("radio", { name: "Table" }));
 
     // Flagged cells: glitch plus the quarantine note
     const flagged = document.querySelectorAll('td[data-flagged="true"]');
@@ -245,7 +247,7 @@ describe("Séance Console: compact layout", () => {
     expect(screen.queryByTestId("exec-time")).not.toBeInTheDocument();
   });
 
-  it("shows SQL expanded in SQL mode", async () => {
+  it("runs typed SQL in SQL mode; the result opens on the table, SQL one click away", async () => {
     setReducedMotion(true);
     const { calls } = serve({
       "POST /api/seance/sql": { status: 200, body: result({ mode: "sql", engine: null, fallback_reason: null, flagged_cells: [] }) },
@@ -258,8 +260,10 @@ describe("Séance Console: compact layout", () => {
     expect(JSON.parse(String(calls.find((c) => c.key === "POST /api/seance/sql")!.init?.body))).toEqual({
       sql: "SELECT notes FROM injection_fixture_26",
     });
-    expect(screen.getByRole("button", { name: /View SQL/ })).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByTestId("seance-sql")).toBeInTheDocument();
+    const views = within(screen.getByRole("radiogroup", { name: "Result view" }));
+    expect(views.getByRole("radio", { name: "Table" })).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(views.getByRole("radio", { name: "SQL" }));
+    expect(screen.getByTestId("seance-sql")).toHaveTextContent("SELECT notes FROM injection_fixture_26");
     expect(screen.getByTestId("engine-badge")).toHaveTextContent("No engine · your SQL");
   });
 
@@ -338,7 +342,7 @@ describe("Séance Console: compact layout", () => {
     expect(answer).toHaveTextContent("A county boundary file: names, FIPS codes and land area.");
     expect(screen.getByRole("heading", { name: "Answer from schema" })).toBeInTheDocument();
     expect(screen.getByTestId("engine-badge")).toHaveTextContent("Groq · Kiro off");
-    expect(screen.queryByRole("button", { name: /View SQL/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup", { name: "Result view" })).not.toBeInTheDocument();
     expect(screen.queryByTestId("seance-sql")).not.toBeInTheDocument();
     expect(screen.queryByTestId("results")).not.toBeInTheDocument();
     expect(states()).toEqual(["skipped", "skipped", "skipped"]);

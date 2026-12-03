@@ -284,6 +284,33 @@ export type SeanceRing = {
 
 export type FlaggedCell = { row_index: number; column: string; reasons: string[] };
 
+export type ColumnStat = {
+  column: string;
+  type: string;
+  count: number;
+  nulls: number;
+  redacted: number;
+  flagged: number;
+  min: string | null;
+  max: string | null;
+  sum: string | null;
+  mean: string | null; // Decimal, 28 significant digits
+};
+export type TableProvenance = {
+  table: string;
+  resurrection_id: string | null;
+  source_filename: string | null;
+  source_sha256: string | null;
+  certificate: {
+    seq: number;
+    round_trip_verified: boolean | null;
+    records: number | null;
+    records_match: boolean;
+    same_source: boolean;
+    verified: boolean;
+    issued_at: string;
+  } | null;
+};
 export type SeanceResult = {
   sql: string | null; // null when a meta-question was answered from schema (no query ran)
   blocked: boolean;
@@ -307,6 +334,15 @@ export type SeanceResult = {
   answer_kind?: "rows" | "schema";
   /** Postgres type name per column ("int8", "numeric", "text", "date"…), from Ring 2's prepared statement. */
   column_types?: string[];
+  /** Exact (Decimal) stats per numeric column; NULL, redacted and flagged cells left out and counted. */
+  column_stats?: ColumnStat[];
+  /** Cells shown redacted (PII) in these rows. */
+  redacted_cells?: number;
+  /** Where the rows came from: each table the query read, its source file and real certificate. */
+  provenance?: TableProvenance[];
+  executed_at?: string;
+  chain_intact?: boolean;
+  first_broken_seq?: number | null;
   /** The chart the question asked for (backend seance/intent.py), or null: no chart UI at all. */
   chart_intent?: "any" | "bar" | "histogram" | "line" | "donut" | "map" | null;
   schema_answer?: string | null;

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import type { SeancePreset, SeanceResult } from "../../api";
 import { mockFetch } from "../../test/fetchMock";
 import { setReducedMotion } from "../../test/setup";
@@ -48,6 +48,7 @@ async function ask(text: string) {
 }
 
 describe("Séance charts", () => {
+  beforeEach(() => sessionStorage.clear());
   it("draws no chart and no chart UI without visual intent: the table only", async () => {
     setReducedMotion(true);
     serve({ "POST /api/seance/ask": result({ mode: "ask", engine: "Groq", chart_intent: null }) });
@@ -55,11 +56,13 @@ describe("Séance charts", () => {
     await ask("which states have the most counties?");
     expect(screen.queryByTestId("chart")).not.toBeInTheDocument();
     expect(screen.queryByTestId("chart-note")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /View table/ })).not.toBeInTheDocument();
+    // No chart applies, so the switch offers no Chart view
+    const views = within(screen.getByRole("radiogroup", { name: "Result view" }));
+    expect(views.getAllByRole("radio").map((r) => r.textContent)).toEqual(["Table", "Report", "SQL"]);
     expect(screen.getByTestId("results")).toBeInTheDocument();
   });
 
-  it("charts a preset first, bars equal to the result rows, with View table and View SQL", async () => {
+  it("charts a preset first, bars equal to the result rows, with Table and SQL in the switch", async () => {
     setReducedMotion(true);
     const r = result({});
     serve({ "POST /api/seance/presets/chart-states/run": r });
@@ -73,12 +76,13 @@ describe("Séance charts", () => {
     expect(screen.getByTestId("chart-caption")).toHaveTextContent("Chart of 3 result rows · counties by state");
     // The engine badge stays visible; the table and SQL fold behind toggles
     expect(screen.getByTestId("engine-badge")).toHaveTextContent("No engine · preset");
-    const viewTable = screen.getByRole("button", { name: /View table/ });
-    expect(viewTable).toHaveAttribute("aria-expanded", "false");
+    const views = within(screen.getByRole("radiogroup", { name: "Result view" }));
+    expect(views.getAllByRole("radio").map((r) => r.textContent)).toEqual(["Table", "Chart", "Report", "SQL"]);
+    expect(views.getByRole("radio", { name: "Chart" })).toHaveAttribute("aria-checked", "true");
     expect(screen.queryByTestId("results")).not.toBeInTheDocument();
-    fireEvent.click(viewTable);
+    fireEvent.click(views.getByRole("radio", { name: "Table" }));
     expect(screen.getByTestId("results")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /View SQL/ }));
+    fireEvent.click(views.getByRole("radio", { name: "SQL" }));
     expect(screen.getByTestId("seance-sql")).toHaveTextContent(r.sql!);
     expect(screen.getByRole("button", { name: "Copy SQL" })).toBeInTheDocument();
   });
@@ -91,7 +95,7 @@ describe("Séance charts", () => {
     const marks = within(screen.getByTestId("chart")).getAllByTestId("chart-mark");
     expect(marks.map((m) => m.dataset.label)).toEqual(["48", "51"]);
     expect(screen.getByTestId("chart-excluded")).toHaveTextContent("1 cell left out of the chart");
-    fireEvent.click(screen.getByRole("button", { name: /View table/ }));
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Result view" })).getByRole("radio", { name: "Table" }));
     const out = document.querySelectorAll('td[data-excluded="true"]');
     expect(out).toHaveLength(1);
     expect(out[0]).toHaveTextContent("[REDACTED:PHONE]");
@@ -128,7 +132,7 @@ describe("Séance charts", () => {
     await ask("chart counties per state");
     expect(screen.queryByTestId("chart")).not.toBeInTheDocument();
     expect(screen.queryByTestId("chart-note")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /View table/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup", { name: "Result view" })).not.toBeInTheDocument();
     expect(screen.getByTestId("ring-1-detail")).toHaveTextContent("answer must come from the archive, not the model");
   });
 
