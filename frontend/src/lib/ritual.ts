@@ -92,6 +92,12 @@ export function stampOutcome(verification: Verification | null, certificate: Cer
   return { kind: "none", text: "NO CERTIFICATE RECORDED" };
 }
 
+/** The stamp from the re-checked verification (GET /proof): pass only when every check passed. */
+export function stampFromChecks(checks: { name: string; passed: boolean }[], extraFailures: string[] = []): StampOutcome {
+  const failed = [...checks.filter((c) => !c.passed).map((c) => c.name), ...extraFailures];
+  return failed.length === 0 ? { kind: "pass", text: PASS_TEXT } : failText(failed);
+}
+
 function failText(failed: string[]): StampOutcome {
   return { kind: "fail", failed, text: `VERIFICATION FAILED · ${failed.join(", ")} check` };
 }

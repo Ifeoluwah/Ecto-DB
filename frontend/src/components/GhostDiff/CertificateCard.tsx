@@ -1,10 +1,13 @@
-import type { ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { manifestUrl, type Proof, type ProofMetric } from "../../api";
 import type { HeaderFacts } from "../../lib/byteMap";
 import { dormancy, formatHeaderDate } from "../../lib/time";
 import { Badge } from "../Badge";
 import { CopyButton } from "../CopyButton";
-import { CheckDots } from "../CheckDots";
+import { CheckPanel } from "../CheckDots";
+import { CertificateSummary, Stamp } from "../Stamp";
+import { stampFromChecks } from "../../lib/ritual";
+import { prefersReducedMotion } from "../xray/useRitual";
 import { PendingDots, VerifyError, VerifyingLine } from "../VerifyStatus";
 import type { ProofState } from "../../lib/useProof";
 
@@ -168,8 +171,15 @@ export function CertificateCard({
   const cert = proof.certificate;
   const chain = proof.audit_chain;
   const ok = proof.all_match && !cracked;
-  // Verified only when the column proof matches and every re-checked check passed.
-  const verified = ok && (proof.check_results ?? []).every((c) => c.passed);
+  // The real verification: every re-checked check, the column proof, and the latest re-verify.
+  const outcome = stampFromChecks(proof.check_results ?? [], [
+    ...(proof.all_match ? [] : ["column proof"]),
+    ...(cracked ? ["re-verify"] : []),
+  ]);
+  const verified = ok && outcome.kind === "pass";
+  const [open, setOpen] = useState(false);
+  const toggle = () => setOpen((o) => !o);
+  const panelId = useId();
   return (
     <section
       aria-labelledby="ghost-cert-heading"
@@ -197,9 +207,7 @@ export function CertificateCard({
           <h2 id="ghost-cert-heading" className="text-base font-medium tracking-tight text-bone">
             Resurrection Certificate
           </h2>
-          <Badge tone={verified ? "pass" : "fail"} testId="cert-status" state={verified ? "verified" : "failed"}>
-            {verified ? "✓ Verified" : "Failed"}
-          </Badge>
+          <CertificateSummary state={verified ? "pass" : "fail"} checks={proof.check_results ?? null} open={open} onToggle={toggle} panelId={panelId} />
           <Badge tone="neutral" title="Record counts, SHA-256 checksums and a DBF round-trip export">
             Hash-based verification
           </Badge>
@@ -217,7 +225,12 @@ export function CertificateCard({
         </div>
       </div>
 
-      <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+      {/* The stamp, centred above the stat strip; it thumps in when the results arrive. */}
+      <div className="flex min-h-[4.5rem] items-center justify-center" data-testid="stamp-slot">
+        <Stamp outcome={outcome} thump={!prefersReducedMotion()} onClick={toggle} />
+      </div>
+      <CheckPanel checks={proof.check_results ?? null} open={open} id={panelId} />
+      <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2" data-testid="stat-strip">
         <div className="flex justify-between gap-3">
           <dt className="text-ash">Records in header</dt>
           <dd className="font-mono tabular-nums text-bone">{proof.header_record_count.toLocaleString("en-US")}</dd>
@@ -249,9 +262,6 @@ export function CertificateCard({
         </div>
       </dl>
 
-      <div className="flex flex-col items-end" aria-label="Verification checks, re-checked now against the stored source" role="group">
-        <CheckDots checks={proof.check_results ?? null} />
-      </div>
 
       <div>
         <h3 className="label-caps mb-2">Column-level proof</h3>
