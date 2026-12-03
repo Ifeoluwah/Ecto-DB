@@ -90,46 +90,105 @@ describe("Altar landing", () => {
     }
   });
 
-  it("shows the Historic England chip with facts read from the file, and raises it via the demo allowlist", async () => {
+  it("every sample chip shows rows and encoding read from its file, and raises it via the demo allowlist", async () => {
     const onResurrected = vi.fn();
-    const archive = {
-      filename: "Scheduled_Monuments.dbf",
-      demo_name: "graveyard:Scheduled_Monuments.dbf",
-      bytes: 17225520,
-      error: null,
-      era: "2026-12-03",
-      encoding: "utf-8",
-      encoding_source: "Detected",
-      record_count: 20006,
-      fields: 10,
-    };
+    const samples = [
+      { name: "census", filename: "tl_2019_us_county.dbf", error: null, record_count: 3233, encoding: "utf-8", encoding_source: "Detected", fields: 17 },
+      { name: "countries", filename: "ne_10m_admin_0_countries.dbf", error: null, record_count: 258, encoding: "utf-8", encoding_source: "Detected", fields: 169 },
+      { name: "injection", filename: "injection_fixture.dbf", error: null, record_count: 2, encoding: "cp1252", encoding_source: "Header-Extracted", fields: 3 },
+      { name: "graveyard:Scheduled_Monuments.dbf", filename: "Scheduled_Monuments.dbf", error: null, record_count: 20006, encoding: "utf-8", encoding_source: "Detected", fields: 10 },
+    ];
     const { calls } = mockFetch({
-      "GET /api/graveyard": { status: 200, body: { archives: [archive] } },
+      "GET /api/demo/samples": { status: 200, body: { samples } },
       "POST /api/demo/resurrect?name=graveyard%3AScheduled_Monuments.dbf": {
         status: 200,
         body: { resurrection_id: "he-1", reused: false, verification: VERIFIED },
       },
     });
     render(<Altar onResurrected={onResurrected} />);
-    const chip = await screen.findByRole("button", { name: /^Historic England monuments · 20,006 rows · utf-8/ });
-    expect(chip).toHaveTextContent("10 fields · header date 3 Dec 2026");
-    expect(chip).toHaveAttribute("title", "sample-data/graveyard/Scheduled_Monuments.dbf");
-    await userEvent.click(chip);
+    const chips = screen.getByTestId("sample-chips");
+    await waitFor(() => expect(within(chips).getAllByTestId("chip-facts")).toHaveLength(4));
+    expect(within(chips).getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Census counties · 3,233 rows · UTF-8",
+      "Natural Earth countries · 258 rows · UTF-8",
+      "Haunted file · 2 rows · CP1252",
+      "Historic England monuments · 20,006 rows · UTF-8",
+    ]);
+    const he = within(chips).getByRole("button", { name: /^Historic England monuments/ });
+    expect(he).toHaveAttribute("title", "sample-data/graveyard/Scheduled_Monuments.dbf");
+    await userEvent.click(he);
     await waitFor(() => expect(onResurrected).toHaveBeenCalledWith("he-1"));
     expect(calls.filter((c) => c.key.startsWith("POST")).map((c) => c.key)).toEqual([
       "POST /api/demo/resurrect?name=graveyard%3AScheduled_Monuments.dbf",
     ]);
   });
-  it("the chip follows the data: other counts show other numbers, and a broken file shows none", async () => {
-    const base = { filename: "Scheduled_Monuments.dbf", demo_name: "graveyard:Scheduled_Monuments.dbf", bytes: 1, encoding_source: "Detected" };
-    mockFetch({ "GET /api/graveyard": { status: 200, body: { archives: [{ ...base, error: null, era: null, encoding: "cp1252", record_count: 7, fields: 3 }] } } });
-    const first = render(<Altar onResurrected={() => {}} />);
-    const chip = await screen.findByRole("button", { name: /^Historic England monuments · 7 rows · cp1252/ });
-    expect(chip).toHaveTextContent("3 fields");
-    expect(chip).not.toHaveTextContent("header date");
-    first.unmount();
-    mockFetch({ "GET /api/graveyard": { status: 200, body: { archives: [{ ...base, error: "ParseError: truncated" }] } } });
+
+  it("the chips follow the data: other counts show other numbers; an unreadable or missing file shows none", async () => {
+    mockFetch({
+      "GET /api/demo/samples": {
+        status: 200,
+        body: {
+          samples: [
+            { name: "census", filename: "tl_2019_us_county.dbf", error: null, record_count: 1, encoding: "cp850", encoding_source: "Header-Extracted", fields: 2 },
+            { name: "countries", filename: "ne_10m_admin_0_countries.dbf", error: "ParseError: truncated" },
+          ],
+        },
+      },
+    });
     render(<Altar onResurrected={() => {}} />);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Historic England monuments" })).toBeInTheDocument());
+    const chips = screen.getByTestId("sample-chips");
+    await waitFor(() => expect(within(chips).getAllByTestId("chip-facts")).toHaveLength(1));
+    expect(within(chips).getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Census counties · 1 row · CP850",
+      "Natural Earth countries", // a file that could not be read: no numbers are invented
+      "Haunted file", // not in the response: no numbers either
+      "Historic England monuments",
+    ]);
+  });
+
+  it("drag-over brightens the circle, speeds the sweep and says Release to resurrect; leaving undoes it", () => {
+    mockFetch({});
+    render(<Altar onResurrected={() => {}} />);
+    const zone = screen.getByTestId("drop-zone");
+    const sweep = screen.getByTestId("altar-sweep");
+    expect(sweep).toHaveAttribute("data-speed", "slow");
+    expect(sweep.className).toContain("altar-sweep");
+    expect(sweep.className).not.toContain("altar-sweep-fast");
+    expect(zone).toHaveTextContent("Drop a .dbf file here");
+    fireEvent.dragOver(zone);
+    expect(zone).toHaveAttribute("data-dragging", "true");
+    expect(sweep).toHaveAttribute("data-speed", "fast");
+    expect(sweep.className).toContain("altar-sweep-fast");
+    expect(zone.querySelector(".sigil-drag")).not.toBeNull(); // the ring glows emerald
+    expect(zone).toHaveTextContent("Release to resurrect");
+    fireEvent.dragLeave(zone);
+    expect(zone).toHaveAttribute("data-dragging", "false");
+    expect(sweep).toHaveAttribute("data-speed", "slow");
+    expect(zone).toHaveTextContent("Drop a .dbf file here");
+    expect(zone).not.toHaveTextContent("Release to resurrect");
+  });
+
+  it("the hero card ends with a strip of exactly three claims", () => {
+    mockFetch({});
+    render(<Altar onResurrected={() => {}} />);
+    const strip = screen.getByTestId("proof-strip");
+    expect(screen.getByTestId("altar-card").lastElementChild).toBe(strip);
+    expect(strip.className).toContain("border-t");
+    expect(strip.className).toContain("border-white/[0.06]");
+    expect(strip.className).toContain("bg-white/[0.015]");
+    expect(within(strip).getAllByTestId("proof-claim").map((c) => c.textContent)).toEqual([
+      "01 · Byte-level X-Ray" + "Header, encoding and raw bytes, field by field",
+      "02 · Verified load" + "Deleted records kept and flagged; every value typed exactly",
+      "03 · Hash-based proof" + "Checksum, round trip and an append-only audit chain",
+    ]);
+  });
+
+  it("claims nothing Lazarus does not do", () => {
+    mockFetch({});
+    render(<Altar onResurrected={() => {}} />);
+    const text = screen.getByTestId("altar-card").textContent ?? "";
+    for (const word of [/memo/i, /foxpro/i, /\bzip\b/i, /quarantine/i, /sign(ed|ing|ature)/i, /cryptograph/i, /attest/i, /threat/i, /scann/i]) {
+      expect(text).not.toMatch(word);
+    }
   });
 });

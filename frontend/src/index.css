@@ -244,6 +244,28 @@
 .altar-db {
   filter: drop-shadow(0 0 14px rgba(52, 211, 153, 0.35));
 }
+/* A slow, faint emerald sweep inside the drop circle (~8 s a turn); faster and brighter
+   while a file is held over it. Removed entirely with reduced motion (below). */
+@keyframes altar-sweep {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.altar-sweep {
+  background: conic-gradient(from 0deg, transparent 0deg, transparent 260deg, rgba(52, 211, 153, 0.35) 360deg);
+  opacity: 0.18;
+  animation: altar-sweep 8s linear infinite;
+  transition: opacity 200ms ease-out;
+}
+.altar-sweep-fast {
+  opacity: 0.45;
+  animation-duration: 1.6s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .altar-sweep {
+    display: none;
+  }
+}
 .sigil-flare {
   animation: sigil-flare 800ms ease-out both;
 }

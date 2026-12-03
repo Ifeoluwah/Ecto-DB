@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
-import { ApiError, createProject, demoResurrect, getDemoProject, getGraveyard, resurrect, type GraveyardArchive } from "../api";
+import { ApiError, createProject, demoResurrect, getDemoProject, getDemoSamples, resurrect, type DemoSample } from "../api";
 import { rememberProject } from "../lib/projects";
 import { navigate, projectHref } from "../router";
-import { formatHeaderDate } from "../lib/time";
 import { RefusalCard } from "./RefusalCard";
 import { Sigil } from "./Sigil";
 
@@ -42,36 +41,33 @@ export const SAMPLES = [
   { name: "countries", label: "Natural Earth countries", file: "ne_10m_admin_0_countries.dbf" },
   { name: "injection", label: "Haunted file", file: "injection_fixture.dbf" },
   // A real archive in sample-data/graveyard/ (Open Government Licence v3.0, see ATTRIBUTION.md there).
-  // Its row count, encoding and header facts come from GET /api/graveyard, never from here.
+  // Every chip's row count and encoding come from GET /api/demo/samples (read from the file), never from here.
   { name: "graveyard:Scheduled_Monuments.dbf", label: "Historic England monuments", file: "graveyard/Scheduled_Monuments.dbf" },
 ] as const;
 
 type Sample = (typeof SAMPLES)[number];
 
-/** Label and subtitle for a sample chip; graveyard samples add facts read from the file. */
-export function sampleChipText(s: Sample, archives: GraveyardArchive[]): { label: string; subtitle: string | null } {
-  const a = archives.find((x) => x.demo_name === s.name && !x.error);
-  if (!a || a.record_count === undefined || !a.encoding) return { label: s.label, subtitle: null };
-  const label = `${s.label} \u00b7 ${a.record_count.toLocaleString("en-GB")} rows \u00b7 ${a.encoding}`;
-  const parts = [a.fields !== undefined ? `${a.fields} fields` : null, a.era ? `header date ${formatHeaderDate(a.era)}` : null];
-  const subtitle = parts.filter(Boolean).join(" \u00b7 ");
-  return { label, subtitle: subtitle || null };
+/** A sample chip: its name, and "N rows · ENCODING" read from the file (nothing when the facts are unknown). */
+export function sampleChipText(s: Sample, samples: DemoSample[]): { label: string; facts: string | null } {
+  const f = samples.find((x) => x.name === s.name && !x.error);
+  if (!f || f.record_count === undefined || !f.encoding) return { label: s.label, facts: null };
+  const rows = `${f.record_count.toLocaleString("en-GB")} ${f.record_count === 1 ? "row" : "rows"}`;
+  return { label: s.label, facts: `${rows} \u00b7 ${f.encoding.toUpperCase()}` };
 }
 
-/** The Graveyard archives behind graveyard samples; empty until loaded or if unavailable. */
-function useGraveyardSamples(): GraveyardArchive[] {
-  const [archives, setArchives] = useState<GraveyardArchive[]>([]);
+/** Facts for every sample chip, from the files; empty until loaded or if unavailable. */
+function useSampleFacts(): DemoSample[] {
+  const [samples, setSamples] = useState<DemoSample[]>([]);
   useEffect(() => {
-    if (!SAMPLES.some((s) => s.name.startsWith("graveyard:"))) return;
     let cancelled = false;
-    getGraveyard()
-      .then((g) => !cancelled && setArchives(g.archives))
-      .catch(() => {}); // the chip still works; it just shows no file facts
+    getDemoSamples()
+      .then((r) => !cancelled && setSamples(r.samples))
+      .catch(() => {}); // the chips still work; they just show no file facts
     return () => {
       cancelled = true;
     };
   }, []);
-  return archives;
+  return samples;
 }
 
 /** "Create a project" (name, then open it) and "Open the demo project" when the seed made one (spec 10 R4.4). */
@@ -104,7 +100,7 @@ export function ProjectStart() {
     }
   };
   return (
-    <div className="flex flex-col items-center gap-2 text-xs" data-testid="project-start">
+    <div className="flex flex-col items-center gap-1 text-xs" data-testid="project-start">
       {!open ? (
         <div className="flex flex-wrap items-center justify-center gap-2">
           <span className="text-zinc-400">Several files that belong together?</span>
@@ -160,6 +156,31 @@ export function ProjectStart() {
   );
 }
 
+/** What a resurrection does, in exactly three claims (the bottom of the hero card). */
+export const PROOF_STRIP = [
+  { n: "01", title: "Byte-level X-Ray", text: "Header, encoding and raw bytes, field by field" },
+  { n: "02", title: "Verified load", text: "Deleted records kept and flagged; every value typed exactly" },
+  { n: "03", title: "Hash-based proof", text: "Checksum, round trip and an append-only audit chain" },
+] as const;
+
+function ProofStrip() {
+  return (
+    <ul
+      data-testid="proof-strip"
+      className="-mx-6 -mb-6 mt-5 grid grid-cols-3 divide-x divide-white/[0.06] rounded-b-2xl border-t border-white/[0.06] bg-white/[0.015]"
+    >
+      {PROOF_STRIP.map((c) => (
+        <li key={c.n} data-testid="proof-claim" className="px-5 py-3">
+          <p className="text-[11px] uppercase tracking-wider text-zinc-400">
+            <span className="font-mono text-emerald-300/80">{c.n}</span> · {c.title}
+          </p>
+          <p className="mt-0.5 text-xs text-zinc-300">{c.text}</p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function Altar({ onResurrected }: { onResurrected: (id: string) => void }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -167,7 +188,7 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
   const [dragging, setDragging] = useState(false);
   const [flare, setFlare] = useState(0); // bumps on each drop; restarts the flare
   const [status, setStatus] = useState<Status>({ kind: "idle" });
-  const graveyardArchives = useGraveyardSamples();
+  const sampleFacts = useSampleFacts();
 
   useEffect(() => {
     if (!flare) return;
@@ -260,7 +281,7 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
         </p>
       </div>
 
-      <form onSubmit={submit} className="mt-6 flex flex-col items-center gap-4">
+      <form onSubmit={submit} className="mt-4 flex flex-col items-center gap-3">
         <div
           data-testid="drop-zone"
           data-dragging={dragging ? "true" : "false"}
@@ -270,14 +291,21 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
           }}
           onDragLeave={() => setDragging(false)}
           onDrop={onDrop}
-          className="relative flex h-[340px] w-[340px] max-w-full items-center justify-center rounded-full"
+          className="relative flex h-[300px] w-[300px] max-w-full items-center justify-center rounded-full"
         >
+          {/* A slow emerald sweep inside the circle; faster while a file is held over it. No sweep with reduced motion. */}
+          <div
+            aria-hidden="true"
+            data-testid="altar-sweep"
+            data-speed={dragging ? "fast" : "slow"}
+            className={`altar-sweep pointer-events-none absolute inset-[13%] rounded-full ${dragging ? "altar-sweep-fast" : ""}`}
+          />
           <div key={flare} className={`absolute inset-0 ${sigilState}`}>
             <Sigil className="h-full w-full" />
           </div>
           <div className="relative flex w-[200px] flex-col items-center gap-2 text-center">
-            <p className="max-w-full truncate text-bone" title={file?.name}>
-              {file ? <span className="font-mono">{file.name}</span> : "Drop a .dbf file here"}
+            <p className={`max-w-full truncate ${dragging ? "text-emerald-200" : "text-bone"}`} title={file?.name}>
+              {dragging ? "Release to resurrect" : file ? <span className="font-mono">{file.name}</span> : "Drop a .dbf file here"}
             </p>
             <p className="text-sm text-dust">or</p>
             <button
@@ -301,7 +329,7 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
         <div className="flex flex-wrap items-center justify-center gap-2 text-xs" data-testid="sample-chips">
           <span className="text-zinc-400">Try a sample:</span>
           {SAMPLES.map((s) => {
-            const { label, subtitle } = sampleChipText(s, graveyardArchives);
+            const { label, facts } = sampleChipText(s, sampleFacts);
             return (
               <button
                 key={s.name}
@@ -309,24 +337,28 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
                 onClick={() => void trySample(s)}
                 disabled={uploading}
                 title={`sample-data/${s.file}`}
-                className={`${subtitle ? "rounded-xl" : "rounded-full"} border border-white/10 bg-white/[0.03] px-2.5 py-1 text-zinc-300 hover:border-ghost/50 hover:text-bone disabled:cursor-not-allowed disabled:opacity-40`}
+                className="rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-zinc-300 hover:border-ghost/50 hover:text-bone disabled:cursor-not-allowed disabled:opacity-40"
               >
-                <span className="tabular-nums">{label}</span>
-                {subtitle && <span className="block text-[11px] text-zinc-400">{subtitle}</span>}
+                {label}
+                {facts && (
+                  <span data-testid="chip-facts" className="font-mono tabular-nums text-zinc-400">
+                    {" \u00b7 "}
+                    {facts}
+                  </span>
+                )}
               </button>
             );
           })}
         </div>
 
-        <ProjectStart />
 
-        <div className="flex flex-wrap items-end justify-center gap-4">
-          <label className="flex flex-col gap-1 text-sm">
+        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+          <label className="flex items-center gap-2 text-sm">
             <span className="text-ash">Encoding override</span>
             <select
               value={encoding}
               onChange={(e) => setEncoding(e.target.value)}
-              className="rounded-md border border-edge bg-crypt px-3 py-2 font-mono text-bone"
+              className="rounded-md border border-edge bg-crypt px-3 py-1.5 font-mono text-bone"
             >
               <option value="">Auto-detect</option>
               {ENCODING_OPTIONS.map((enc) => (
@@ -339,13 +371,15 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
           <button
             type="submit"
             disabled={!file || uploading}
-            className="rounded-md bg-ghost px-5 py-2 text-sm font-medium text-crypt disabled:cursor-not-allowed disabled:opacity-40"
+            className="rounded-md bg-ghost px-5 py-1.5 text-sm font-medium text-crypt disabled:cursor-not-allowed disabled:opacity-40"
           >
             {uploading ? "Resurrecting…" : "Resurrect"}
           </button>
+          <span aria-hidden="true" className="hidden h-5 w-px bg-white/10 sm:block" />
+          <ProjectStart />
         </div>
 
-        <p aria-live="polite" className="min-h-[1.25rem] text-sm text-ash">
+        <p aria-live="polite" className="text-sm text-ash">
           {status.kind === "uploading" ? status.message : ""}
         </p>
 
@@ -391,6 +425,7 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
           </div>
         )}
       </form>
+      <ProofStrip />
     </section>
     </>
   );

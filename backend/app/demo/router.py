@@ -58,6 +58,55 @@ def demo_path(name: str):
     return None
 
 
+# Facts for the Altar's sample chips, per (path, size, mtime): read from each file by the
+# Lazarus parser, never written by hand, so a chip can only show what the file holds.
+_sample_facts: dict[tuple[str, int, int], dict] = {}
+
+
+def _read_sample_facts(path) -> dict:
+    from ..parsers.dbf import ParseError, UnsupportedDialectError, parse_dbf
+    try:
+        parse = parse_dbf(path.read_bytes())
+    except (ParseError, UnsupportedDialectError, ValueError, OSError) as exc:
+        return {"error": f"{type(exc).__name__}: {exc}"[:200]}
+    return {
+        "error": None,
+        "record_count": parse.header["record_count"],  # Header-Extracted
+        "encoding": parse.encoding,
+        "encoding_source": parse.encoding_source,
+        "fields": len(parse.fields),
+    }
+
+
+async def sample_facts(path) -> dict:
+    st = path.stat()
+    key = (str(path), st.st_size, st.st_mtime_ns)
+    facts = _sample_facts.get(key)
+    if facts is None:
+        facts = await asyncio.to_thread(_read_sample_facts, path)
+        for old in [k for k in _sample_facts if k[0] == key[0]]:
+            del _sample_facts[old]
+        _sample_facts[key] = facts
+    return facts
+
+
+@router.get("/api/demo/samples")
+async def demo_samples() -> JSONResponse:
+    """Every sample the Altar offers (the allowlist, then the graveyard), with facts read from the file."""
+    out = []
+    names = list(DEMO_FILES)
+    graveyard = settings.sample_data_dir / "graveyard"
+    if graveyard.is_dir():
+        names += sorted((GRAVEYARD_PREFIX + p.name for p in graveyard.iterdir()
+                         if p.is_file() and p.suffix.lower() == ".dbf"), key=str.lower)
+    for name in names:
+        path = demo_path(name)
+        if path is None or not path.is_file():
+            continue
+        out.append({"name": name, "filename": path.name, **(await sample_facts(path))})
+    return JSONResponse({"samples": out})
+
+
 def client_key(request: Request) -> str:
     if settings.trust_forwarded_for:
         forwarded = request.headers.get("x-forwarded-for", "")

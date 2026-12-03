@@ -575,3 +575,10 @@
 - **What Kiro did:** Merged `feature/projects` (Spec 10 Tasks A to D) into `main` with a merge commit; `main` had not moved since the branch was created, so the merged tree is exactly the tested branch (frontend 255 passed, backend halves 418 passed (1 skipped) and 100 passed, tsc and build OK).
 - **Correction:** none
 - **Kiro feature used:** spec
+## Altar: sweep and proof strip
+
+- **Date/time:** 2026-12-03
+- **User prompt:** Altar polish on main: keep "Create a project" and the sample chips; chip subtitles generated from the files (record count · encoding); slow emerald conic sweep, faster with "Release to resurrect" on drag-over, none with reduced motion; a three-claim strip at the bottom of the hero card; no unsupported claims; everything above the fold at 1440×900 and 1366×768.
+- **What Kiro did:** New `GET /api/demo/samples` (facts read by the Lazarus parser, cached per file) replaces the Altar's Graveyard request; every chip shows "N rows · ENCODING" from it, or no facts when unknown. `altar-sweep` (8 s, 1.6 s while dragging, hidden with reduced motion); `ProofStrip` with the three claims; tighter layout (300 px circle, one control row with "Create a project"), so the card ends at y=708. Tests for chip facts, drag state, strip claims, absent claims and the new endpoint; `e2e:altar` extended (fits, sweep, facts). Frontend 258 passed, tsc, build and e2e:altar OK; backend halves 420 passed (1 skipped) and 100 passed.
+- **Correction:** none
+- **Kiro feature used:** chat

@@ -37,6 +37,22 @@ for (const [width, height] of [[1440, 900], [1366, 768]]) {
     await inView(zone, "drop circle");
     await inView(page.getByRole("button", { name: "Choose a file" }), '"Choose a file"');
     await inView(page.getByTestId("sample-chips"), "sample chips");
+    await inView(page.getByTestId("proof-strip"), "proof strip");
+    await inView(page.getByTestId("altar-card"), "the whole hero card");
+    // The chips show facts read from the files (record count and encoding), once loaded.
+    await page.waitForFunction(() => document.querySelectorAll("[data-testid=chip-facts]").length > 0, null, { timeout: 15000 })
+      .catch(() => {});
+    const facts = await page.getByTestId("chip-facts").allTextContents();
+    check(facts.length === 4 && facts.every((f) => /\d[\d,]* rows? · [A-Z0-9-]+$/.test(f.replace(/^ · /, ""))),
+      `${label}: every chip shows rows and encoding from its file (${facts.map((f) => f.trim()).join(" | ")})`);
+    // The sweep: present and turning (~8 s) normally, absent with reduced motion.
+    const sweep = await page.getByTestId("altar-sweep").evaluate((el) => {
+      const s = getComputedStyle(el);
+      return { display: s.display, duration: s.animationDuration, name: s.animationName };
+    });
+    if (reducedMotion === "reduce") check(sweep.display === "none", `${label}: no sweep with reduced motion`);
+    else check(sweep.display !== "none" && sweep.name === "altar-sweep" && sweep.duration === "8s",
+      `${label}: idle sweep turns in 8 s (${sweep.name} ${sweep.duration})`);
 
     // Drag a .dbf over the circle: the emerald drag state switches on, then off when it leaves.
     const dataTransfer = await page.evaluateHandle(() => {
@@ -46,6 +62,11 @@ for (const [width, height] of [[1440, 900], [1366, 768]]) {
     });
     await zone.dispatchEvent("dragover", { dataTransfer });
     check((await zone.getAttribute("data-dragging")) === "true", `${label}: drag-over sets the drag state`);
+    check((await zone.textContent()).includes("Release to resurrect"), `${label}: the centre says Release to resurrect`);
+    if (reducedMotion === "no-preference") {
+      const fast = await page.getByTestId("altar-sweep").evaluate((el) => getComputedStyle(el).animationDuration);
+      check(parseFloat(fast) < 8, `${label}: the sweep speeds up while dragging (${fast})`);
+    }
     const glow = await zone.locator(".sigil-drag").evaluate((el) => getComputedStyle(el).filter);
     check(glow.includes("drop-shadow"), `${label}: rings glow emerald while dragging (${glow.slice(0, 40)})`);
     await zone.dispatchEvent("dragleave");

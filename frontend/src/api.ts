@@ -712,3 +712,17 @@ export async function uploadProjectFile(id: string, file: File): Promise<Project
   const body = (await res.json()) as { results: ProjectUploadResult[] };
   return body.results[0];
 }
+
+// ---------------------------------------------------------------------------
+// Altar sample chips: facts read from each sample file by the Lazarus parser.
+// ---------------------------------------------------------------------------
+export type DemoSample = {
+  name: string; // the demo endpoint's allowlisted name, e.g. "census" or "graveyard:<file>"
+  filename: string;
+  error: string | null;
+  record_count?: number; // Header-Extracted
+  encoding?: string;
+  encoding_source?: EncodingSource;
+  fields?: number;
+};
+export const getDemoSamples = () => getJson<{ samples: DemoSample[] }>("/api/demo/samples");
