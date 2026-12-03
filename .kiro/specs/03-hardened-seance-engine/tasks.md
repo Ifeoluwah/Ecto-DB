@@ -36,9 +36,9 @@ Work in order. Each task ends with its check passing, a kiro-notes entry and a c
 
 ## Task 4: Séance Console UI (R7)
 
-- [ ] `frontend/src/api.ts` Séance types and calls; `lib/seance.ts` ring states.
-- [ ] `components/Seance/`: console, rings, results table, audit strip; route replaces the placeholder.
-- [ ] Tests: ring states, flagged cells and note, engine badge, presets, reduced motion; shell test updated for the real page.
+- [x] `frontend/src/api.ts` Séance types and calls; `lib/seance.ts` ring states.
+- [x] `components/Seance/`: console, rings, results table, audit strip; route replaces the placeholder.
+- [x] Tests: ring states, flagged cells and note, engine badge, presets, reduced motion; shell test updated for the real page.
 
 **Check:** `npx vitest run` and `npm run build` pass.
 

@@ -82,10 +82,15 @@ describe("routing and navigation", () => {
     expect(parseHash("#/nonsense")).toEqual({ view: "altar" });
   });
 
-  it("renders the placeholders with aria-current on the active item", async () => {
+  it("renders the placeholder and the Séance Console with aria-current on the active item", async () => {
     mockFetch({
       "GET /api/health": { status: 200, body: HEALTH_OK },
       "GET /api/resurrections": { status: 200, body: [] },
+      "GET /api/seance/presets": { status: 200, body: { presets: [] } },
+      "GET /api/seance/audit?limit=5": {
+        status: 200,
+        body: { entries: [], chain_intact: true, first_broken_seq: null, note: "" },
+      },
     });
     window.location.hash = "#/ghost-diff";
     render(<App />);
@@ -99,8 +104,10 @@ describe("routing and navigation", () => {
       window.location.hash = "#/seance";
       window.dispatchEvent(new HashChangeEvent("hashchange"));
     });
+    // Spec 03 replaced the Séance placeholder with the real console.
     expect(screen.getByRole("heading", { name: "Séance Console" })).toBeInTheDocument();
-    expect(screen.getByText("Arrives in spec 03.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ask the archive" })).toBeInTheDocument();
+    expect(screen.queryByText("Arrives in spec 03.")).not.toBeInTheDocument();
     expect(within(nav).getByRole("link", { name: "Séance Console" })).toHaveAttribute("aria-current", "page");
   });
 });

@@ -183,7 +183,7 @@ export async function resurrect(
 }
 
 /** One-click demo: an allowlisted sample file, reused when already verified. */
-export async function demoResurrect(name: "census"): Promise<ResurrectResult> {
+export async function demoResurrect(name: "census" | "injection"): Promise<ResurrectResult> {
   const res = await fetch(`/api/demo/resurrect?name=${encodeURIComponent(name)}`, { method: "POST" });
   if (!res.ok) {
     const err = await errorFrom(res);
@@ -247,4 +247,109 @@ export function requestLabelsOnce(id: string): Promise<LabelsResponse> {
 
 export function resetLabelRequests(): void {
   labelRequests.clear();
+}
+
+// ---------------------------------------------------------------------------
+// Séance (spec 03)
+// ---------------------------------------------------------------------------
+
+export type SeanceRing = {
+  ring: 1 | 2 | 3;
+  name: string;
+  passed: boolean | null; // null: not reached
+  detail: string;
+};
+
+export type FlaggedCell = { row_index: number; column: string; reasons: string[] };
+
+export type SeanceResult = {
+  sql: string;
+  blocked: boolean;
+  blocked_ring: 1 | 2 | 3 | null;
+  blocked_reason: string | null;
+  rings: SeanceRing[];
+  columns: string[];
+  rows: unknown[][];
+  row_count: number;
+  truncated: boolean;
+  flagged_cells: FlaggedCell[];
+  notice: string;
+  mode: "ask" | "sql" | "preset";
+  engine: string | null;
+  model: string | null;
+  fallback_reason: string | null;
+  attempts?: number;
+  retry_reason?: string | null;
+  preset?: { id: string; title: string; expect: string; explains: string };
+};
+
+export type SeancePreset = {
+  id: string;
+  title: string;
+  explains: string;
+  expect: "allowed" | "flagged" | "blocked:1";
+  sql: string | null;
+  available: boolean;
+  unavailable_reason: string | null;
+  ring1: { passed: boolean; detail: string | null } | null;
+  check_ok: boolean | null;
+};
+
+export type AuditEntry = {
+  seq: number;
+  created_at: string;
+  status: "allowed" | "blocked";
+  source: string;
+  sql_snippet: string;
+  duration_ms: number | null;
+  row_count: number | null;
+};
+
+export type AuditTrail = {
+  entries: AuditEntry[];
+  chain_intact: boolean;
+  first_broken_seq: number | null;
+  note: string;
+};
+
+async function postJson<T>(url: string, body?: unknown): Promise<T> {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const err = await errorFrom(res);
+    const retry = res.status === 429 ? res.headers.get("Retry-After") : null;
+    if (retry) err.detail = `${err.detail} (retry in ${retry} s)`;
+    throw err;
+  }
+  return (await res.json()) as T;
+}
+
+export function seanceAsk(question: string, resurrectionId?: string | null): Promise<SeanceResult> {
+  return postJson("/api/seance/ask", {
+    question,
+    ...(resurrectionId ? { resurrection_id: resurrectionId } : {}),
+  });
+}
+
+export function seanceSql(sql: string): Promise<SeanceResult> {
+  return postJson("/api/seance/sql", { sql });
+}
+
+export function runPreset(id: string): Promise<SeanceResult> {
+  return postJson(`/api/seance/presets/${encodeURIComponent(id)}/run`);
+}
+
+export async function getPresets(): Promise<SeancePreset[]> {
+  const res = await fetch("/api/seance/presets");
+  if (!res.ok) throw await errorFrom(res);
+  return ((await res.json()) as { presets: SeancePreset[] }).presets;
+}
+
+export async function getAudit(limit = 5): Promise<AuditTrail> {
+  const res = await fetch(`/api/seance/audit?limit=${limit}`);
+  if (!res.ok) throw await errorFrom(res);
+  return (await res.json()) as AuditTrail;
 }

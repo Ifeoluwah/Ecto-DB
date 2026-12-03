@@ -186,6 +186,65 @@
   animation: sigil-flare 800ms ease-out both;
 }
 
+/* Séance: flagged cells glitch briefly; a blocking ring shudders as it cracks. */
+@keyframes glitch {
+  0%,
+  100% {
+    transform: none;
+    text-shadow: none;
+  }
+  20% {
+    transform: translateX(-2px);
+    text-shadow: 2px 0 rgba(255, 107, 107, 0.8), -2px 0 rgba(124, 242, 176, 0.5);
+  }
+  40% {
+    transform: translateX(2px) skewX(-6deg);
+    clip-path: inset(10% 0 40% 0);
+  }
+  60% {
+    transform: translateX(-1px);
+    clip-path: inset(50% 0 5% 0);
+  }
+  80% {
+    transform: translateX(1px);
+    clip-path: none;
+  }
+}
+@keyframes ring-crack {
+  0%,
+  100% {
+    transform: none;
+  }
+  25% {
+    transform: translate(1.5px, -1px);
+  }
+  50% {
+    transform: translate(-1.5px, 1px);
+  }
+  75% {
+    transform: translate(1px, 1px);
+  }
+}
+@keyframes seance-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+.glitch > span {
+  display: inline-block;
+  animation: glitch 600ms steps(6, end) 3;
+}
+.ring-crack {
+  animation: ring-crack 320ms ease-in-out 2;
+}
+.seance-pulse {
+  animation: seance-pulse 1.2s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

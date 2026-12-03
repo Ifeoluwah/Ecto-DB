@@ -4,6 +4,7 @@ import { Header } from "./components/Header";
 import { Nav } from "./components/Nav";
 import { Placeholder } from "./components/Placeholder";
 import { ResurrectionList } from "./components/ResurrectionList";
+import { SeanceConsole } from "./components/Seance/SeanceConsole";
 import { XRay } from "./components/xray/XRay";
 import { forgetReveal } from "./components/xray/useRitual";
 import { navigate, useHashRoute, xrayHref } from "./router";
@@ -67,13 +68,7 @@ export default function App() {
               summary="Before/after view of raw DBF values and normalised Postgres values, with the Resurrection Certificate."
             />
           )}
-          {route.view === "seance" && (
-            <Placeholder
-              title="Séance Console"
-              spec="spec 03"
-              summary="Plain-English questions over resurrected tables, through three read-only guardrails."
-            />
-          )}
+          {route.view === "seance" && <SeanceConsole />}
           {route.view === "altar" && <Altar onResurrected={onResurrected} />}
           {route.view === "xray" && <XRay key={route.id} id={route.id} />}
         </main>
