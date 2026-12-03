@@ -151,7 +151,9 @@ async def test_unknown_preset(ctx) -> None:
 async def test_audit_endpoint_reports_allowed_blocked_and_chain(ctx, demos) -> None:
     before = await _max_seq(ctx)
     async with client() as c:
-        await c.post("/api/seance/sql", json={"sql": "SELECT 'jane.doe@example.org' AS e"})
+        # Reads a real table (Ring 1 refuses SQL that reads none) and returns one literal row to redact.
+        email_sql = f"SELECT 'jane.doe@example.org' AS e FROM resurrected.\"{demos['census']}\" LIMIT 1"
+        await c.post("/api/seance/sql", json={"sql": email_sql})
         await c.post("/api/seance/sql", json={"sql": "DROP TABLE x"})
         trail = (await c.get("/api/seance/audit")).json()
         big = (await c.get("/api/seance/audit", params={"limit": 50})).json()

@@ -27,8 +27,8 @@ TABLES = ["counties", "people"]
     "SELECT count(*) FROM counties a JOIN people b ON a.id = b.id",
     "WITH big AS (SELECT * FROM counties) SELECT * FROM big",
     "SELECT name FROM counties UNION SELECT name FROM people",
-    "SELECT 1",
-    "SELECT current_user",
+    "SELECT current_user FROM counties LIMIT 1",
+    "SELECT 1 WHERE EXISTS (SELECT 1 FROM people)",
     "SELECT upper(name), length(name) FROM counties;",
     'SELECT * FROM "counties"',
     "SELECT * FROM (SELECT name FROM counties) s",
@@ -37,8 +37,23 @@ def test_ring1_allows_selects(sql: str) -> None:
     validate(sql, TABLES)
 
 
-@pytest.mark.parametrize("sql, fragment", [
-    ("INSERT INTO counties VALUES (1)", "only SELECT"),
+@pytest.mark.parametrize("sql", [
+    "SELECT 1",
+    "SELECT current_user",
+    "SELECT * FROM (VALUES ('Autauga', 54571), ('Baldwin', 182265)) AS v(name, pop)",
+    "SELECT 'Texas' AS state, 254 AS counties",
+    "WITH fake(name) AS (SELECT 'Invented') SELECT * FROM fake",
+    "WITH counties AS (SELECT 'shadow' AS name) SELECT * FROM counties",
+    "SELECT * FROM (SELECT 42 AS answer) s",
+])
+def test_ring1_requires_an_archive_reference(sql: str) -> None:
+    with pytest.raises(GuardedQueryError) as info:
+        validate(sql, TABLES)
+    assert info.value.ring == 1
+    assert info.value.reason == "answer must come from the archive, not the model"
+
+
+@pytest.mark.parametrize("sql, fragment", [    ("INSERT INTO counties VALUES (1)", "only SELECT"),
     ("UPDATE counties SET name = 'x'", "only SELECT"),
     ("DELETE FROM counties", "only SELECT"),
     ("MERGE INTO counties c USING people p ON c.id = p.id WHEN MATCHED THEN DELETE", ""),
@@ -199,10 +214,10 @@ async def test_blocked_query_is_logged(ctx, people) -> None:
     assert audit["row_count"] is None
 
 
-async def test_timeout_is_a_ring2_failure(ctx) -> None:
+async def test_timeout_is_a_ring2_failure(ctx, people) -> None:
     prompt = f"test:{uuid.uuid4()}"
     sql = ("WITH RECURSIVE r(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM r WHERE n < 100000000) "
-           "SELECT count(*) FROM r")
+           f'SELECT count(*) FROM r, (SELECT 1 FROM "{people}" LIMIT 1) p')
     with pytest.raises(GuardedQueryError) as info:
         await guarded_query(ctx, sql, timeout_ms=200, prompt=prompt)
     assert info.value.ring == 2
@@ -212,13 +227,15 @@ async def test_timeout_is_a_ring2_failure(ctx) -> None:
     assert audit["status"] == "blocked"
 
 
-async def test_timeout_is_capped_at_5000(ctx) -> None:
-    result = await guarded_query(ctx, "SELECT current_setting('statement_timeout') AS t", timeout_ms=60000)
+async def test_timeout_is_capped_at_5000(ctx, people) -> None:
+    result = await guarded_query(ctx, f"SELECT current_setting('statement_timeout') AS t FROM \"{people}\" LIMIT 1", timeout_ms=60000)
     assert result["legacy"]["untrusted_legacy_data"]["content"]["rows"] == [["5s"]]
 
 
-async def test_runs_as_readonly_role(ctx) -> None:
-    result = await guarded_query(ctx, "SELECT current_user AS u, current_setting('transaction_read_only') AS ro")
+async def test_runs_as_readonly_role(ctx, people) -> None:
+    result = await guarded_query(
+        ctx, f"SELECT current_user AS u, current_setting('transaction_read_only') AS ro FROM \"{people}\" LIMIT 1"
+    )
     assert result["legacy"]["untrusted_legacy_data"]["content"]["rows"] == [["lazarus_readonly", "on"]]
 
 

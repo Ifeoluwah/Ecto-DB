@@ -34,6 +34,27 @@ def _rings(raw: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+def schema_only_result(text: str) -> dict[str, Any]:
+    """A meta-question answered from schema metadata: no SQL, no rows, no ring reached."""
+    from .engine import SCHEMA_LABEL
+    return {
+        "sql": None,
+        "blocked": False,
+        "blocked_ring": None,
+        "blocked_reason": None,
+        "rings": _rings([]),
+        "columns": [],
+        "rows": [],
+        "row_count": 0,
+        "truncated": False,
+        "flagged_cells": [],
+        "notice": NOTICE,
+        "answer_kind": "schema",
+        "schema_answer": text,
+        "schema_answer_label": SCHEMA_LABEL,
+    }
+
+
 async def run_guarded(ctx: ToolContext, sql: str, prompt: str) -> dict[str, Any]:
     """guarded_query, reshaped. Blocked queries return blocked=True instead of raising."""
     try:
@@ -51,6 +72,9 @@ async def run_guarded(ctx: ToolContext, sql: str, prompt: str) -> dict[str, Any]
             "truncated": False,
             "flagged_cells": [],
             "notice": NOTICE,
+            "answer_kind": "rows",
+            "schema_answer": None,
+            "schema_answer_label": None,
         }
     content = result["legacy"]["untrusted_legacy_data"]["content"]
     return {
@@ -65,4 +89,7 @@ async def run_guarded(ctx: ToolContext, sql: str, prompt: str) -> dict[str, Any]
         "truncated": result["truncated"],
         "flagged_cells": content["injection_flags"],
         "notice": result["legacy"]["untrusted_legacy_data"]["notice"],
+        "answer_kind": "rows",
+        "schema_answer": None,
+        "schema_answer_label": None,
     }

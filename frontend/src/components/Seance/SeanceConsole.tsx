@@ -300,13 +300,28 @@ export function SeanceConsole() {
         <section aria-labelledby="result-heading" className="panel space-y-3 p-4" data-testid="seance-result">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 id="result-heading" className="label-caps">
-              {result.blocked ? `Blocked by Ring ${result.blocked_ring}` : `Result (${result.row_count} rows)`}
+              {result.answer_kind === "schema"
+                ? "Answer from schema"
+                : result.blocked
+                  ? `Blocked by Ring ${result.blocked_ring}`
+                  : `Result (${result.row_count} rows)`}
             </h2>
             {result.preset && <span className="text-xs text-ash">{result.preset.explains}</span>}
           </div>
           <EngineBadge result={result} />
-          <SqlBlock sql={result.sql} />
-          {result.blocked ? (
+          {result.answer_kind === "schema" ? (
+            <div data-testid="schema-answer" className="space-y-2 rounded-md border border-edge bg-crypt p-3">
+              <p className="flex flex-wrap items-center gap-2">
+                <Badge tone="inferred" title="Written by the answer engine from table and column metadata only">
+                  {result.schema_answer_label}
+                </Badge>
+                <Badge tone="inferred">Inferred</Badge>
+              </p>
+              <p className="whitespace-pre-wrap text-sm text-bone">{result.schema_answer}</p>
+            </div>
+          ) : null}
+          {result.sql && <SqlBlock sql={result.sql} />}
+          {result.answer_kind === "schema" ? null : result.blocked ? (
             <p data-testid="blocked-reason" className="rounded-md border border-blood/50 bg-crypt p-3 text-sm text-blood">
               {result.blocked_reason}
             </p>

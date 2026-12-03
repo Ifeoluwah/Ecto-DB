@@ -91,6 +91,9 @@ async def test_tool_errors_are_returned_not_raised(mcp_ctx) -> None:
     blocked = await _call("guarded_query", {"sql": "DROP TABLE x"})
     assert blocked["blocked_by_ring"] == 1
     assert "only SELECT" in blocked["error"]
+    invented = await _call("guarded_query", {"sql": "SELECT * FROM (VALUES (1)) v(a)"})
+    assert invented["blocked_by_ring"] == 1
+    assert "answer must come from the archive, not the model" in invented["error"]
     missing = await _call("read_certificate", {"resurrection_id": "nope"})
     assert "not found" in missing["error"]
     outside = await _call("resurrect_and_verify", {"path": "../README.md"})

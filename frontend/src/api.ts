@@ -285,7 +285,7 @@ export type SeanceRing = {
 export type FlaggedCell = { row_index: number; column: string; reasons: string[] };
 
 export type SeanceResult = {
-  sql: string;
+  sql: string | null; // null when a meta-question was answered from schema (no query ran)
   blocked: boolean;
   blocked_ring: 1 | 2 | 3 | null;
   blocked_reason: string | null;
@@ -303,6 +303,10 @@ export type SeanceResult = {
   attempts?: number;
   retry_reason?: string | null;
   preset?: { id: string; title: string; expect: string; explains: string };
+  /** "schema": a meta-question answered from schema metadata in plain text; no query ran. */
+  answer_kind?: "rows" | "schema";
+  schema_answer?: string | null;
+  schema_answer_label?: string | null;
 };
 
 export type SeancePreset = {

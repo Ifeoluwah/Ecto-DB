@@ -4,7 +4,9 @@ backend/app/tools/guarded_query.py
 guarded_query(sql): the one query tool (spec 04 R2). Three rings, in order:
 
   1. sqlglot SELECT-only check: one SELECT statement, no write or command
-     nodes, no denylisted functions, only tables in schema `resurrected`.
+     nodes, no denylisted functions, only tables in schema `resurrected`, and
+     at least one reference to a resurrected table (so results come from the
+     archive, never from literals the query's author typed in).
   2. Execution as lazarus_readonly in a read-only transaction with a
      statement timeout, at most 200 rows returned.
   3. Prompt-injection flagging on returned text (flagged, never followed).
@@ -27,6 +29,7 @@ from .injection import detect, resurrected_tables
 
 MAX_ROWS = 200
 MAX_TIMEOUT_MS = 5000
+NO_ARCHIVE_REASON = "answer must come from the archive, not the model"
 
 RING_NAMES = {
     1: "sqlglot SELECT-only check",
@@ -121,6 +124,7 @@ def validate(sql: str, tables: list[str]) -> exp.Expression:
 
     cte_names = {cte.alias_or_name.lower() for cte in tree.find_all(exp.CTE)}
     allowed = set(tables)
+    archive_refs = 0
     for table in tree.find_all(exp.Table):
         body = table.this
         if not isinstance(body, exp.Identifier):
@@ -135,6 +139,11 @@ def validate(sql: str, tables: list[str]) -> exp.Expression:
             raise GuardedQueryError(1, f"schema {schema!r} is not allowed; only resurrected tables")
         if name not in allowed:
             raise GuardedQueryError(1, f"{name!r} is not a resurrected table")
+        archive_refs += 1
+    if archive_refs == 0:
+        # SELECT 1, SELECT * FROM (VALUES ...), or a CTE with no table: every value
+        # would be written by whoever wrote the SQL (possibly a model), not read from the archive.
+        raise GuardedQueryError(1, NO_ARCHIVE_REASON)
     return tree
 
 
@@ -180,7 +189,7 @@ async def guarded_query(
         raise
 
     validated_sql = tree.sql(dialect="postgres")
-    rings = [_ring(1, True, "single SELECT over resurrected tables; no write nodes or denied functions")]
+    rings = [_ring(1, True, "single SELECT reading resurrected tables; no write nodes or denied functions")]
     wrapped = f"SELECT * FROM ({validated_sql}) AS guarded_result LIMIT {MAX_ROWS + 1}"
     timeout_ms = max(1, min(int(timeout_ms), MAX_TIMEOUT_MS))
     try:

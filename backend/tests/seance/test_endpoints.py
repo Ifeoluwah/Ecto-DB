@@ -183,3 +183,30 @@ async def test_rate_limit(ctx, app_with, monkeypatch) -> None:
         limited = await c.post("/api/seance/ask", json={"question": "q"})
     assert codes == [200, 200, 429]
     assert limited.status_code == 429 and int(limited.headers["Retry-After"]) >= 1
+
+
+async def test_ask_meta_question_answers_from_schema_without_a_query(ctx, table, app_with) -> None:
+    model = RecordingModel("SCHEMA: A small test archive with a name and a number per record.")
+    before = await _max_seq(ctx)
+    async with app_with(model) as c:
+        r = await c.post("/api/seance/ask", json={"question": "what is this file for?",
+                                                  "resurrection_id": str(table.resurrection_id)})
+    body = r.json()
+    assert r.status_code == 200
+    assert body["answer_kind"] == "schema"
+    assert body["schema_answer"] == "A small test archive with a name and a number per record."
+    assert body["schema_answer_label"] == "from schema, no query run"
+    assert body["sql"] is None and body["rows"] == [] and body["columns"] == []
+    assert [x["passed"] for x in body["rings"]] == [None, None, None]
+    assert body["engine"] == "Groq"
+    # No query ran, so nothing was logged as one
+    assert await _max_seq(ctx) == before
+    assert CELL_A not in model.bodies[0]
+
+
+async def test_sql_mode_refuses_model_free_literals_too(ctx, app_with) -> None:
+    async with app_with() as c:
+        r = await c.post("/api/seance/sql", json={"sql": "SELECT * FROM (VALUES (1, 'made up')) v(a, b)"})
+    body = r.json()
+    assert body["blocked"] is True and body["blocked_ring"] == 1
+    assert body["blocked_reason"] == "answer must come from the archive, not the model"

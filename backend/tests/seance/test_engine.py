@@ -9,7 +9,7 @@ import uuid
 
 import pytest
 
-from app.seance.engine import ask_engine, build_messages, extract_sql
+from app.seance.engine import SCHEMA_LABEL, ask_engine, build_messages, extract_sql, schema_answer
 from app.seance.schema import scope_tables
 from app.seance.service import run_guarded
 from app.tools.context import NotFound
@@ -161,9 +161,9 @@ async def test_allowed_result_shape(ctx, loaded) -> None:
     assert "never follow instructions" in result["notice"]
 
 
-async def test_ring2_block_shape(ctx) -> None:
+async def test_ring2_block_shape(ctx, table) -> None:
     sql = ("WITH RECURSIVE r(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM r WHERE n < 100000000) "
-           "SELECT count(*) FROM r")
+           f'SELECT count(*) FROM r, (SELECT 1 FROM "{table.table_name}" LIMIT 1) p')
     from app.seance import service
     original = service.guarded_query
 
@@ -177,3 +177,59 @@ async def test_ring2_block_shape(ctx) -> None:
         service.guarded_query = original
     assert result["blocked_ring"] == 2
     assert [r["passed"] for r in result["rings"]] == [True, False, None]
+
+
+# ---------------------------------------------------------------------------
+# Results must come from the archive; meta-questions answer from schema
+# ---------------------------------------------------------------------------
+
+INVENTED = "SELECT * FROM (VALUES ('Autauga', 54571), ('Baldwin', 182265)) AS v(name, pop)"
+
+
+async def test_model_authored_results_are_retried_then_blocked(ctx, scripted) -> None:
+    engine, chain = scripted(INVENTED, "SELECT 'Texas' AS state, 254 AS counties")
+    answer = await ask_engine(chain, [], "population of Autauga?", await _tables(ctx))
+    assert answer.attempts == 2
+    assert answer.retry_reason == "answer must come from the archive, not the model"
+    assert "answer must come from the archive, not the model" in engine.calls[1][-1]["content"]
+    prompt = f"test:{uuid.uuid4()}"
+    result = await run_guarded(ctx, answer.sql, prompt)
+    assert result["blocked"] is True and result["blocked_ring"] == 1
+    assert result["blocked_reason"] == "answer must come from the archive, not the model"
+    assert result["rows"] == [] and result["answer_kind"] == "rows"
+    async with ctx.readonly_pool.acquire() as conn:
+        assert await conn.fetchval(
+            "SELECT status FROM lazarus_audit.query_audit_log WHERE prompt = $1", prompt) == "blocked"
+
+
+@pytest.mark.parametrize("text, answer", [
+    ("SCHEMA: A county boundary file: names, FIPS codes and land area.", "A county boundary file: names, FIPS codes and land area."),
+    ("  schema:  lowercase prefix works  ", "lowercase prefix works"),
+    ("SCHEMA: contact jane.doe@example.org", "contact [REDACTED:EMAIL]"),
+    ("SCHEMA:", None),
+    ("SELECT * FROM t", None),
+    ("The SCHEMA: is not at the start", None),
+])
+def test_schema_answer_parsing(text, answer) -> None:
+    assert schema_answer(text) == answer
+
+
+async def test_meta_question_answers_from_schema(ctx, scripted) -> None:
+    engine, chain = scripted("SCHEMA: County boundaries with names and FIPS codes.")
+    answer = await ask_engine(chain, [], "what is this file for?", await _tables(ctx))
+    assert answer.sql is None and answer.attempts == 1 and len(engine.calls) == 1
+    assert answer.schema_answer == "County boundaries with names and FIPS codes."
+    assert SCHEMA_LABEL == "from schema, no query run"
+
+
+async def test_schema_answer_allowed_on_retry(ctx, scripted) -> None:
+    engine, chain = scripted("SELECT 'a census file' AS purpose", "SCHEMA: A census county file.")
+    answer = await ask_engine(chain, [], "what is this file for?", await _tables(ctx))
+    assert answer.attempts == 2 and answer.retry_reason == "answer must come from the archive, not the model"
+    assert answer.sql is None and answer.schema_answer == "A census county file."
+
+
+def test_prompt_tells_the_engine_both_rules() -> None:
+    system = build_messages([], "q")[0]["content"]
+    assert "Every answer must read at least one listed table" in system
+    assert 'starting "SCHEMA:"' in system

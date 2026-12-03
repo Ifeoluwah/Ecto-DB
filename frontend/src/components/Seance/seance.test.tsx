@@ -110,6 +110,9 @@ describe("ring states (pure)", () => {
       i === 0 ? { ...r, passed: true } : i === 1 ? { ...r, passed: false, detail: "timed out" } : r) }));
     expect(ring2).toEqual(["passed", "blocked", "skipped"]);
     expect(revealedStates(ring2, 1)).toEqual(["passed", "idle", "idle"]);
+    const none = ringStates(result({ rings: [] }));
+    expect(none).toEqual(["skipped", "skipped", "skipped"]);
+    expect(revealedStates(none, 0)).toEqual(["skipped", "skipped", "skipped"]);
   });
 });
 
@@ -216,6 +219,33 @@ describe("Séance Console", () => {
     await screen.findByTestId("seance-result");
     expect(JSON.parse(String(calls.find((c) => c.key === "POST /api/seance/sql")!.init?.body))).toEqual({ sql: "SELECT 1" });
     expect(screen.getByTestId("engine-badge")).toHaveTextContent("Your SQL");
+  });
+
+  it("shows a meta-question answered from schema as labelled text, with no SQL, table or rings run", async () => {
+    setReducedMotion(true);
+    const schema = result({
+      sql: null,
+      answer_kind: "schema",
+      schema_answer: "A county boundary file: names, FIPS codes and land area.",
+      schema_answer_label: "from schema, no query run",
+      rings: NAMES.map((name, i) => ({ ring: (i + 1) as 1 | 2 | 3, name, passed: null, detail: "not reached" })),
+      columns: [],
+      rows: [],
+      row_count: 0,
+      flagged_cells: [],
+    });
+    serve({ "POST /api/seance/ask": { status: 200, body: schema } });
+    render(<SeanceConsole />);
+    await userEvent.type(screen.getByLabelText("Your question"), "what is this file for?");
+    await userEvent.click(screen.getByRole("button", { name: "Ask the archive" }));
+    const answer = await screen.findByTestId("schema-answer");
+    expect(answer).toHaveTextContent("from schema, no query run");
+    expect(answer).toHaveTextContent("Inferred");
+    expect(answer).toHaveTextContent("A county boundary file: names, FIPS codes and land area.");
+    expect(screen.getByRole("heading", { name: "Answer from schema" })).toBeInTheDocument();
+    expect(screen.queryByTestId("seance-sql")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("results")).not.toBeInTheDocument();
+    expect([ringState(1), ringState(2), ringState(3)]).toEqual(["skipped", "skipped", "skipped"]);
   });
 
   it("explains when no engine is available", async () => {

@@ -21,6 +21,8 @@ export function ringStates(result: SeanceResult | null): RingState[] {
  * blocking ring has cracked, the rings it stopped show as not reached.
  */
 export function revealedStates(states: RingState[], step: number): RingState[] {
+  // No ring ran (a meta-question answered from schema): say so at once, never "waiting".
+  if (states.every((s) => s === "skipped")) return states;
   const blockedAt = states.indexOf("blocked");
   return states.map((s, i) => {
     if (i < step) return s;

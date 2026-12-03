@@ -32,7 +32,7 @@ from ..tools.router import api_context
 from . import presets
 from .engine import ask_engine
 from .schema import scope_tables
-from .service import run_guarded
+from .service import run_guarded, schema_only_result
 
 logger = logging.getLogger(__name__)
 
@@ -100,6 +100,22 @@ async def ask(
             status_code=503,
             detail=f"No answer engine available ({exc}). Try a preset or write SQL.",
         ) from None
+
+    common = {
+        "mode": "ask",
+        "engine": answer.engine,
+        "model": answer.model,
+        "fallback_reason": answer.fallback_reason,
+        "attempts": answer.attempts,
+        "retry_reason": answer.retry_reason,
+        "tables_in_scope": [t["table"] for t in schema],
+    }
+    if answer.schema_answer is not None:
+        # No SQL ran, so nothing goes to query_audit_log and no ring was reached.
+        return JSONResponse({
+            **schema_only_result(answer.schema_answer),
+            **common,
+        })
 
     result = await run_guarded(ctx, answer.sql, audit_prompt("ask", question))
     return JSONResponse({

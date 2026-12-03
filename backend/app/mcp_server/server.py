@@ -97,7 +97,9 @@ async def guarded_query(sql: str) -> dict[str, Any]:
     """Run ONE read-only Postgres SELECT over tables in schema `resurrected` (use list_tables
     first). Passes three rings: sqlglot SELECT-only check, execution as lazarus_readonly with
     a 5 s timeout and at most 200 rows, and prompt-injection flagging of returned text.
-    Writes, other schemas, catalogs and functions such as pg_sleep are rejected."""
+    Writes, other schemas, catalogs and functions such as pg_sleep are rejected, and so is
+    SQL that reads no resurrected table (e.g. SELECT 1 or a VALUES list): answers must come
+    from the archive."""
     return await _call(_guarded_query, sql)
 
 
