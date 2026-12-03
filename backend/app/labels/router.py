@@ -111,7 +111,7 @@ async def infer_labels(
                 for rec in values:
                     # Redact the full value first: truncating first could cut an
                     # identifier so the pattern no longer matches and a fragment leaks.
-                    redacted, found = redact_sample(f["name"], rec["v"])
+                    redacted, found = redact_sample(f["name"], rec["v"], numeric=f["type"] in ("N", "F"))
                     redacted = redacted[:MAX_SAMPLE_CHARS]
                     if found:
                         findings_by_field.setdefault(f["name"], Counter()).update(x.kind for x in found)

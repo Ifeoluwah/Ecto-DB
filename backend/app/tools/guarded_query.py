@@ -248,9 +248,9 @@ async def guarded_query(
         "row_count": len(records),
         "truncated": truncated,
         "injection_flag_count": len(flags),
-        "legacy": untrusted({
-            "columns": columns,
-            "rows": redact_rows(columns, records),
-            "injection_flags": flags,
-        }),
+        "legacy": untrusted(
+            {"columns": columns, "injection_flags": flags},
+            # Rows are redacted cell by cell, by column name and type (numbers get no ID patterns).
+            redacted_already={"rows": redact_rows(columns, records)},
+        ),
     }

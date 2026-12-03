@@ -143,3 +143,61 @@ def test_unhinted_field_uses_patterns() -> None:
     redacted, findings = redact_sample("NOTES", "mail me: x@y.org")
     assert redacted == "mail me: [REDACTED:EMAIL]"
     assert [f.kind for f in findings] == ["EMAIL"]
+
+
+# ---------------------------------------------------------------------------
+# Column values: no ID patterns on numbers; NHS only in columns meant for it
+# ---------------------------------------------------------------------------
+
+from decimal import Decimal  # noqa: E402
+
+from app.privacy.pii import Finding, column_may_hold_nhs  # noqa: E402
+from app.tools.envelope import redact_cell, untrusted  # noqa: E402
+
+VALID_NHS = "9434765919"  # passes Modulus 11
+
+
+def test_numeric_columns_get_no_id_patterns() -> None:
+    assert nhs_checksum_ok(VALID_NHS)
+    assert redact_sample("ALAND", VALID_NHS, numeric=True) == (VALID_NHS, [])
+    assert redact_cell("aland", Decimal(VALID_NHS)) == VALID_NHS
+    assert redact_cell("aland", int(VALID_NHS)) == int(VALID_NHS)
+    assert redact_cell("aland", VALID_NHS, "N") == VALID_NHS          # already a string, type known
+    assert redact_cell("awater", Decimal("123-45-6789".replace("-", ""))) == "123456789"
+    # A PII-named numeric column is still withheld whole
+    assert redact_cell("phone", Decimal("5551234567")) == "[REDACTED:PHONE]"
+
+
+def test_nhs_in_text_columns_needs_an_identifier_column() -> None:
+    # NHS_NO: the name alone withholds the value
+    assert redact_sample("NHS_NO", "943 476 5919") == ("[REDACTED:NHS]", [Finding("NHS")])
+    # A patient/ID column: NHS-shaped values with a valid check digit are redacted
+    assert redact_sample("PATIENT_ID", VALID_NHS)[0] == "[REDACTED:NHS]"
+    assert redact_sample("ID", "943 476 5919")[0] == "[REDACTED:NHS]"
+    assert redact_sample("PATIENT_ID", "9434765918")[0] == "9434765918"  # fails Modulus 11
+    # Any other text column: a 10-digit number is not treated as an NHS number
+    assert redact_sample("NOTES", VALID_NHS) == (VALID_NHS, [])
+    assert redact_sample("GEOID", VALID_NHS) == (VALID_NHS, [])
+    # Free text (questions, messages) keeps the broad detector
+    assert redact(f"patient {VALID_NHS}")[0] == "patient [REDACTED:NHS]"
+
+
+@pytest.mark.parametrize("name, expected", [
+    ("NHS_NO", True), ("NHSNUMBER", True), ("nhs", True), ("PATIENT", True), ("PATIENT_ID", True),
+    ("ID", True), ("id_no", True), ("GEOID", False), ("VALID", False), ("ALAND", False), ("NOTES", False),
+])
+def test_identifier_column_names(name, expected) -> None:
+    assert column_may_hold_nhs(name) is expected
+
+
+def test_configured_nhs_columns(monkeypatch) -> None:
+    assert redact_sample("REF", VALID_NHS)[0] == VALID_NHS
+    monkeypatch.setenv("PII_NHS_COLUMNS", "ref, other")
+    assert redact_sample("REF", VALID_NHS)[0] == "[REDACTED:NHS]"
+
+
+def test_envelope_does_not_re_redact_column_redacted_rows() -> None:
+    env = untrusted({"columns": ["aland"]}, redacted_already={"rows": [[redact_cell("aland", Decimal(VALID_NHS))]]})
+    assert env["untrusted_legacy_data"]["content"]["rows"] == [[VALID_NHS]]
+    # Everything else is still redacted as free text
+    assert untrusted({"note": f"call {VALID_NHS}"})["untrusted_legacy_data"]["content"]["note"] == "call [REDACTED:NHS]"

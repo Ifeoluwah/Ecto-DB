@@ -347,7 +347,7 @@ def compare_output(parse: ParseResult, normalised: NormalisedResult,
             affected.add(d.row)
             lazarus = str(d.expected) if isinstance(d.expected, decimal.Decimal) else d.expected
             tool = str(d.actual) if isinstance(d.actual, decimal.Decimal) else d.actual
-            example = _example(d.row, d.column, lazarus, tool, side="tool")
+            example = _example(d.row, d.column, lazarus, tool, side="tool", field_type=f.type)
             note(cls, example)
             cell_count += 1
             if len(cells) < MAX_CELLS:

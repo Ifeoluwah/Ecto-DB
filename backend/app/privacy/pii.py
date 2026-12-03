@@ -8,15 +8,29 @@ changed; this only produces a redacted copy for the model payload.
 Detected kinds: EMAIL, SSN (US), NINO (UK National Insurance number),
 NHS (UK NHS number, Modulus 11 checked), PHONE.
 
-Detection is deliberately biased towards over-redaction: a false positive only
-costs label quality, while a false negative would leak an identifier.
+Detection is deliberately biased towards over-redaction in free text (questions,
+messages): a false positive only costs label quality, while a false negative
+would leak an identifier.
+
+Column values are treated more carefully (redact_sample, used for every cell):
+- A field whose name suggests PII (PHONE, TEL_NO, EMAIL, SSN, NINO, NHS...) is
+  withheld whole, whatever its type.
+- Numeric (N/F) columns get no pattern detectors at all: an ID pattern on a
+  number (e.g. a 10-digit ALAND that happens to pass the NHS Modulus 11 check)
+  is a coincidence, not an identifier.
+- In text columns the NHS detector needs both an NHS-shaped value (10 digits,
+  optionally spaced 3-3-4) and a column that is meant to hold one: a name
+  hinting at an identifier (nhs, patient, nhs_no, nhsnumber, id) or listed in
+  the PII_NHS_COLUMNS environment variable (comma-separated).
 Known gap: an unseparated 10-digit number without a leading '+' or '0', in a
 field whose name gives no hint, is not treated as a phone number.
 """
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass
+from typing import Literal
 
 
 @dataclass(frozen=True)
@@ -49,6 +63,8 @@ _NINO = re.compile(
 )
 
 _NHS_CANDIDATE = re.compile(_NB + r"(\d{3})([ -]?)(\d{3})\2(\d{4})" + _NA)
+# In a column: 10 digits, or spaced 3-3-4 only.
+_NHS_SHAPED = re.compile(_NB + r"(\d{3})( ?)(\d{3})\2(\d{4})" + _NA)
 
 _PHONE_PATTERNS = [
     # International: +CC then 2-5 groups, separators space or dash (no dots,
@@ -80,8 +96,15 @@ def _digit_count(s: str) -> int:
     return sum(ch.isdigit() for ch in s)
 
 
-def redact(value: str) -> tuple[str, list[Finding]]:
-    """Return (redacted copy, findings). Patterns applied most-specific first."""
+NhsMode = Literal["any", "shaped", "off"]
+
+
+def redact(value: str, *, nhs: NhsMode = "any") -> tuple[str, list[Finding]]:
+    """Return (redacted copy, findings). Patterns applied most-specific first.
+
+    nhs: "any" (free text: 10 digits, spaced or dashed 3-3-4), "shaped" (a
+    column meant to hold NHS numbers: 10 digits or spaced 3-3-4), or "off".
+    """
     findings: list[Finding] = []
     text = value
 
@@ -99,11 +122,12 @@ def redact(value: str) -> tuple[str, list[Finding]]:
     _sub(_EMAIL, "EMAIL")
     _sub(_SSN, "SSN")
     _sub(_NINO, "NINO")
-    _sub(
-        _NHS_CANDIDATE,
-        "NHS",
-        lambda m: nhs_checksum_ok(m.group(1) + m.group(3) + m.group(4)),
-    )
+    if nhs != "off":
+        _sub(
+            _NHS_CANDIDATE if nhs == "any" else _NHS_SHAPED,
+            "NHS",
+            lambda m: nhs_checksum_ok(m.group(1) + m.group(3) + m.group(4)),
+        )
     for i, pattern in enumerate(_PHONE_PATTERNS):
         if i == 0:
             _sub(pattern, "PHONE", lambda m: 7 <= _digit_count(m.group(0)) <= 15)
@@ -135,9 +159,34 @@ def field_name_suggests_pii(name: str) -> str | None:
     return None
 
 
-def redact_sample(field_name: str, value: str) -> tuple[str, list[Finding]]:
-    """Redact one sample value. A name-hinted field's value is withheld entirely."""
+NUMERIC_TYPES = frozenset("NF")
+_ID_LETTERS = ("NHS", "PATIENT")
+
+
+def configured_nhs_columns() -> set[str]:
+    """Column names listed in PII_NHS_COLUMNS (comma-separated, case-insensitive)."""
+    return {c.strip().lower() for c in os.environ.get("PII_NHS_COLUMNS", "").split(",") if c.strip()}
+
+
+def column_may_hold_nhs(field_name: str) -> bool:
+    """True when a column is meant to hold an identifier such as an NHS number."""
+    name = field_name.strip().lower()
+    if name in configured_nhs_columns():
+        return True
+    letters = re.sub(r"[^A-Z]", "", name.upper())
+    if any(h in letters for h in _ID_LETTERS):
+        return True
+    return "id" in re.split(r"[^a-z0-9]+", name)  # ID, patient_id, ID_NO; not GEOID
+
+
+def redact_sample(field_name: str, value: str, *, numeric: bool = False) -> tuple[str, list[Finding]]:
+    """Redact one column value. A name-hinted field's value is withheld entirely.
+
+    numeric: the value comes from a numeric (N/F) column, so no ID pattern applies.
+    """
     hinted = field_name_suggests_pii(field_name)
     if hinted is not None:
         return _placeholder(hinted), [Finding(hinted)]
-    return redact(value)
+    if numeric:
+        return value, []
+    return redact(value, nhs="shaped" if column_may_hold_nhs(field_name) else "off")

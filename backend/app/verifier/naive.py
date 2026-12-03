@@ -37,13 +37,14 @@ RULES = [
 ]
 
 
-def _example(row: int, column: str, lazarus: Any, naive: Any, side: str = "naive") -> dict[str, Any]:
+def _example(row: int, column: str, lazarus: Any, naive: Any, side: str = "naive",
+             field_type: str | None = None) -> dict[str, Any]:
     """One redacted example; `side` names the other value ("naive", or "tool" for real tools)."""
     return {
         "row": row,
         "column": column,
-        "lazarus": redact_cell(column, lazarus),
-        side: redact_cell(column, naive),
+        "lazarus": redact_cell(column, lazarus, field_type),
+        side: redact_cell(column, naive, field_type),
     }
 
 
@@ -97,7 +98,7 @@ def simulate(parse: ParseResult, normalised: NormalisedResult) -> dict[str, Any]
                 counts[rule] += 1
                 if len(examples[rule]) < MAX_EXAMPLES:
                     lazarus = str(value) if rule == "float" else value
-                    examples[rule].append(_example(row, f.column_name, lazarus, naive))
+                    examples[rule].append(_example(row, f.column_name, lazarus, naive, field_type=f.type))
                 if not deleted:
                     altered_cells.add((row, f.column_name))
                 row_affected = True

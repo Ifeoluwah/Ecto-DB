@@ -141,8 +141,9 @@ def round_trip_check(
 # ---------------------------------------------------------------------------
 
 def _shown(column: str, value: Any) -> Any:
-    from ..tools.envelope import redact_cell, to_jsonable  # PII-redacted for display
-    return redact_cell(column, to_jsonable(value))
+    from ..tools.envelope import redact_cell  # PII-redacted for display
+    # Pass the value itself, so a number keeps its type and gets no ID-pattern detectors.
+    return redact_cell(column, value)
 
 
 def first_difference(source_records: list[dict], table_records: list[dict], column_names: list[str]) -> dict | None:

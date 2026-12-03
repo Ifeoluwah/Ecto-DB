@@ -81,7 +81,7 @@ async def ghost_rows(ctx: ToolContext, src: Source, start_row: int, limit: int) 
         for f in fields:
             raw_bytes = raw[f.name]
             raw_text = raw_bytes.decode(encoding, errors="replace")
-            shown_raw, findings = redact_sample(f.name, raw_text)
+            shown_raw, findings = redact_sample(f.name, raw_text, numeric=f.type in ("N", "F"))
             typed = db[f.column_name] if db is not None else None
             out_fields.append({
                 "field": f.name,
@@ -90,7 +90,7 @@ async def ghost_rows(ctx: ToolContext, src: Source, start_row: int, limit: int) 
                 "pg_type": "TEXT" if f.fallback else PG_TYPE.get(f.type, "TEXT"),
                 "raw_hex": None if findings else raw_bytes.hex(" ").upper(),
                 "raw_text": shown_raw,
-                "typed": redact_cell(f.column_name, to_jsonable(typed)),
+                "typed": redact_cell(f.column_name, typed, f.type),
                 "typed_is_null": typed is None,
                 "chips": chips(f.type, f.fallback, raw_text, typed, encoding, source),
                 "pii_withheld": bool(findings),

@@ -12,7 +12,7 @@ import datetime as _dt
 from typing import Any, Iterator, NamedTuple
 
 from ..tools.context import ToolContext
-from ..tools.envelope import redact_cell, to_jsonable
+from ..tools.envelope import redact_cell
 from .proof import table_readback
 from .source import Source
 
@@ -62,8 +62,8 @@ def compare(src: Source, readback: list[dict]) -> tuple[int, list[dict[str, Any]
             out.append({
                 "_lazarus_row": row,
                 "column": column,
-                "expected": redact_cell(column, to_jsonable(expected)) if column != "*" else expected,
-                "actual": redact_cell(column, to_jsonable(actual)) if column != "*" else actual,
+                "expected": redact_cell(column, expected) if column != "*" else expected,
+                "actual": redact_cell(column, actual) if column != "*" else actual,
             })
 
     for d in cell_diffs(src.normalised.records, columns, table):
