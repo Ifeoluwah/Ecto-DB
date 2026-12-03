@@ -4,7 +4,7 @@
 //
 // Uses playwright-core with an installed Chromium-family browser (Edge by
 // default; set E2E_BROWSER_CHANNEL=chrome or E2E_BROWSER_PATH to override).
-// Clicks "Try the Census archive", waits for the ritual to finish, and checks
+// Clicks the "Census counties" sample chip, waits for the ritual to finish, and checks
 // that the final state is real: every span lit, the record count equals the
 // certificate's, the SHA-256 resolved, connectors drawn, and the stamp text
 // matches the API's verification result. Then checks reduced motion shows the
@@ -47,7 +47,7 @@ try {
   await page.screenshot({ path: join(OUT, "altar.png") });
 
   const demoResponse = page.waitForResponse((r) => r.url().includes("/api/demo/resurrect") && r.request().method() === "POST");
-  await page.getByRole("button", { name: "Try the Census archive" }).click();
+  await page.getByRole("button", { name: "Census counties" }).click();
   const demo = await (await demoResponse).json();
   check(typeof demo.resurrection_id === "string", `demo endpoint answered (reused: ${demo.reused})`);
 

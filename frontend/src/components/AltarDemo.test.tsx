@@ -22,6 +22,27 @@ describe("Altar landing", () => {
     expect(zone.querySelector(".sigil-flare")).not.toBeNull();
   });
 
+  it("has the Altar atmosphere and the emerald glass button; drag-over toggles on and off", () => {
+    mockFetch({});
+    render(<Altar onResurrected={() => {}} />);
+    expect(screen.getByTestId("altar-canvas").className).toContain("altar-canvas");
+    expect(screen.getByTestId("altar-card").className).toContain("rounded-2xl");
+    const db = screen.getByText("DB");
+    expect(db.className).toContain("from-emerald-300");
+    expect(db.className).toContain("to-emerald-400");
+    expect(screen.getByRole("heading", { level: 1 }).className).toMatch(/text-4xl .*md:text-5xl/);
+    const choose = screen.getByRole("button", { name: "Choose a file" });
+    expect(choose.className).toContain("bg-emerald-500/10");
+    expect(choose.className).toContain("text-emerald-200");
+    const zone = screen.getByTestId("drop-zone");
+    fireEvent.dragOver(zone);
+    expect(zone).toHaveAttribute("data-dragging", "true");
+    expect(zone.querySelector(".sigil-drag")).not.toBeNull();
+    fireEvent.dragLeave(zone);
+    expect(zone).toHaveAttribute("data-dragging", "false");
+    expect(zone.querySelector(".sigil-drag")).toBeNull();
+  });
+
   it("runs the Census counties sample through the demo endpoint and keeps its verification", async () => {
     const onResurrected = vi.fn();
     const { calls } = mockFetch({

@@ -226,6 +226,23 @@
 }
 .sigil-drag {
   animation: sigil-pulse 1.1s ease-in-out infinite;
+  /* A static emerald glow too, so the state change shows at once with reduced motion. */
+  filter: drop-shadow(0 0 10px rgba(52, 211, 153, 0.55));
+}
+
+/* Altar (a moment page): darker canvas with a faint dot grid; the hero card carries the emerald glow,
+   so it sits behind the drop zone (an opaque card would hide a glow painted on the canvas). */
+.altar-canvas {
+  background-color: #07080a;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+.altar-card {
+  background-color: #0d0f12;
+  background-image: radial-gradient(circle at 50% 62%, rgba(16, 185, 129, 0.1), transparent 58%);
+}
+.altar-db {
+  filter: drop-shadow(0 0 14px rgba(52, 211, 153, 0.35));
 }
 .sigil-flare {
   animation: sigil-flare 800ms ease-out both;

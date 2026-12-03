@@ -119,21 +119,27 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
   const sigilState = flare ? "sigil-flare" : dragging ? "sigil-drag" : "";
 
   return (
-    <section aria-labelledby="altar-heading" className="panel px-6 py-10">
+    <>
+    <div aria-hidden="true" data-testid="altar-canvas" className="altar-canvas pointer-events-none fixed inset-0 -z-10" />
+    <section
+      aria-labelledby="altar-heading"
+      data-testid="altar-card"
+      className="altar-card rounded-2xl border border-white/[0.08] px-6 py-6 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)]"
+    >
       <div className="text-center">
         <h1
           id="altar-heading"
-          className="font-sans text-[clamp(3rem,9vw,6rem)] font-bold leading-none tracking-[0.06em] text-bone"
+          className="font-sans text-4xl font-bold leading-none tracking-[0.06em] text-zinc-100 md:text-5xl"
         >
-          LAZARUS <span className="text-ghost">DB</span>
+          LAZARUS <span className="altar-db bg-gradient-to-r from-emerald-300 to-emerald-400 bg-clip-text text-transparent">DB</span>
         </h1>
-        <p className="mx-auto mt-4 max-w-prose text-lg text-ash">
+        <p className="mx-auto mt-3 max-w-prose text-base text-zinc-400">
           Raise dead <span className="font-mono text-bone">.dbf</span> archives into verified Postgres tables, with
           proof that no record was lost.
         </p>
       </div>
 
-      <form onSubmit={submit} className="mt-10 flex flex-col items-center gap-6">
+      <form onSubmit={submit} className="mt-6 flex flex-col items-center gap-4">
         <div
           data-testid="drop-zone"
           data-dragging={dragging ? "true" : "false"}
@@ -156,7 +162,7 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
             <button
               type="button"
               onClick={() => inputRef.current?.click()}
-              className="rounded-md border border-edge bg-crypt px-4 py-2 text-sm text-bone hover:border-ghost/60"
+              className="rounded-md border border-emerald-400/30 bg-emerald-500/10 px-4 py-2 text-sm text-emerald-200 backdrop-blur-sm hover:bg-emerald-500/20"
             >
               Choose a file
             </button>
@@ -259,5 +265,6 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
         )}
       </form>
     </section>
+    </>
   );
 }

@@ -500,3 +500,10 @@
 **What Kiro did:** Already shipped in 5d27124 with navigation.test.tsx; re-checked with the new header and drawer: picking a History row sets the current id (and closes the drawer), the drawer marks the current row, all 7 navigation tests pass. No new commit needed for this part.
 **Correction:** none
 **Kiro feature used:** chat
+
+## Altar polish
+**Date:** 2026-12-03
+**User prompt:** Altar as a moment page: canvas #07080A with an emerald radial glow behind the drop zone and a faint dot grid; hero card #0D0F12, white/8 border, inset highlight, 16px radius; smaller headline and tighter spacing so the circle, "Choose a file" and the chips fit above the fold at 1440×900 and 1366×768; emerald-only gradient "DB" with a soft glow; emerald glass "Choose a file"; rings pulse emerald on drag-over (instant with reduced motion); test (summary).
+**What Kiro did:** Altar renders a fixed canvas layer (#07080A, dot grid at 3%, Altar only) and the hero card (.altar-card: #0D0F12 with the specified radial-gradient at 50% 62%, rounded-2xl, white/8 border, inset highlight). The glow is on the card, not the canvas: the opaque card would hide a canvas glow, and on the card the same gradient sits behind the drop circle. Headline text-4xl md:text-5xl zinc-100, "DB" emerald-300 → emerald-400 bg-clip-text with a drop-shadow, subtitle zinc-400, spacing tightened. "Choose a file" uses the emerald glass tint. The drag state keeps its pulse and adds a static emerald glow, so reduced motion still shows it at once. New e2e/altar-check.mjs (npm run e2e:altar): all in view at both sizes, with and without reduced motion, and drag-over toggles. Fixed e2e/ritual-check.mjs, which still clicked the removed "Try the Census archive" button (now the "Census counties" chip); both pass. Frontend 225 passed; build OK.
+**Correction:** the ritual e2e check had been broken since the sample chips replaced the Census button (Header and history drawer commit); fixed here.
+**Kiro feature used:** steering, chat
