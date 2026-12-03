@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "lazarus-db": {
+      "command": "docker",
+      "args": ["exec", "-i", "lazarus-db-backend-1", "python", "-m", "app.mcp_server"],
+      "disabled": false,
+      "autoApprove": ["list_tables", "read_certificate", "inspect_hex_headers",
+                      "guarded_query", "scan_legacy_prompt_injection"]
+    }
+  }
+}
