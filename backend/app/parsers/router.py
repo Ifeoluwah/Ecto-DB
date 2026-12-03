@@ -113,7 +113,34 @@ async def get_resurrection(resurrection_id: str) -> JSONResponse:
         async with readonly_pool.acquire() as conn:
             evidence = await encoding_evidence(conn, row["target_table"], fields, row["encoding"])
 
+    # Latest Resurrection Certificate for this table and these bytes, so the
+    # X-Ray can show the real verification result (read-only).
+    async with readonly_pool.acquire() as conn:
+        cert = await conn.fetchrow(
+            """
+            SELECT id, header_record_count, loaded_record_count,
+                   normalised_table_checksum, round_trip_verified,
+                   property_test_example_count
+              FROM lazarus_audit.resurrection_certificates
+             WHERE target_table = $1
+             ORDER BY (source_sha256 = $2) DESC, seq DESC
+             LIMIT 1
+            """,
+            row["target_table"], row["source_sha256"],
+        )
+    certificate = None
+    if cert is not None:
+        certificate = {
+            "certificate_id": str(cert["id"]),
+            "header_record_count": cert["header_record_count"],
+            "loaded_record_count": cert["loaded_record_count"],
+            "normalised_table_checksum": cert["normalised_table_checksum"],
+            "round_trip_verified": cert["round_trip_verified"],
+            "property_test_example_count": cert["property_test_example_count"],
+        }
+
     return JSONResponse(content={
+        "certificate": certificate,
         "id": str(row["id"]),
         "source_filename": row["source_filename"],
         "source_sha256": row["source_sha256"],

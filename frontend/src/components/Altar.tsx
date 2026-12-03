@@ -1,10 +1,14 @@
-import { useRef, useState, type DragEvent, type FormEvent } from "react";
-import { ApiError, resurrect } from "../api";
+import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
+import { ApiError, demoResurrect, resurrect } from "../api";
+import { Sigil } from "./Sigil";
 
 export const ENCODING_OPTIONS = ["cp437", "cp850", "cp1252", "cp852", "cp866", "cp1250", "utf-8"];
 const MAX_BYTES = 50 * 1024 * 1024;
 
-type Status = { kind: "idle" } | { kind: "uploading" } | { kind: "error"; message: string; hint?: string };
+type Status =
+  | { kind: "idle" }
+  | { kind: "uploading"; message: string }
+  | { kind: "error"; message: string; hint?: string };
 
 function describe(err: unknown): { message: string; hint?: string } {
   if (err instanceof ApiError) {
@@ -18,6 +22,7 @@ function describe(err: unknown): { message: string; hint?: string } {
           : undefined,
       };
     }
+    if (err.status === 429) return { message: err.detail };
     return { message: `The server could not resurrect this file (HTTP ${err.status}). ${err.detail}` };
   }
   return { message: "Could not reach the Lazarus DB API. Check that the backend is running." };
@@ -28,7 +33,14 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
   const [file, setFile] = useState<File | null>(null);
   const [encoding, setEncoding] = useState("");
   const [dragging, setDragging] = useState(false);
+  const [flare, setFlare] = useState(0); // bumps on each drop; restarts the flare
   const [status, setStatus] = useState<Status>({ kind: "idle" });
+
+  useEffect(() => {
+    if (!flare) return;
+    const timer = window.setTimeout(() => setFlare(0), 800);
+    return () => window.clearTimeout(timer);
+  }, [flare]);
 
   const choose = (f: File | undefined | null) => {
     if (!f) return;
@@ -49,13 +61,14 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
   const onDrop = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setDragging(false);
+    setFlare((n) => n + 1);
     choose(e.dataTransfer.files?.[0]);
   };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!file || status.kind === "uploading") return;
-    setStatus({ kind: "uploading" });
+    setStatus({ kind: "uploading", message: `Parsing, loading and verifying ${file.name}…` });
     try {
       const result = await resurrect(file, encoding || null);
       setStatus({ kind: "idle" });
@@ -65,40 +78,64 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
     }
   };
 
+  const tryCensus = async () => {
+    if (status.kind === "uploading") return;
+    setStatus({ kind: "uploading", message: "Raising the Census archive from sample-data…" });
+    try {
+      const result = await demoResurrect("census");
+      setStatus({ kind: "idle" });
+      onResurrected(result.resurrection_id);
+    } catch (err) {
+      setStatus({ kind: "error", ...describe(err) });
+    }
+  };
+
   const uploading = status.kind === "uploading";
+  const sigilState = flare ? "sigil-flare" : dragging ? "sigil-drag" : "";
 
   return (
-    <section aria-labelledby="altar-heading" className="panel p-6">
-      <h1 id="altar-heading" className="text-2xl font-bold text-bone">
-        The Altar
-      </h1>
-      <p className="mt-2 max-w-prose text-ash">
-        Lay a dBASE or FoxPro <span className="font-mono">.dbf</span> file here. It is parsed, loaded into
-        Postgres and verified, then opened in the Hex X-Ray.
-      </p>
+    <section aria-labelledby="altar-heading" className="panel px-6 py-10">
+      <div className="text-center">
+        <h1
+          id="altar-heading"
+          className="font-sans text-[clamp(3rem,9vw,6rem)] font-bold leading-none tracking-[0.06em] text-bone"
+        >
+          LAZARUS <span className="text-ghost">DB</span>
+        </h1>
+        <p className="mx-auto mt-4 max-w-prose text-lg text-ash">
+          Raise dead <span className="font-mono text-bone">.dbf</span> archives into verified Postgres tables, with
+          proof that no record was lost.
+        </p>
+      </div>
 
-      <form onSubmit={submit} className="mt-6 space-y-5">
+      <form onSubmit={submit} className="mt-10 flex flex-col items-center gap-6">
         <div
           data-testid="drop-zone"
+          data-dragging={dragging ? "true" : "false"}
           onDragOver={(e) => {
             e.preventDefault();
             setDragging(true);
           }}
           onDragLeave={() => setDragging(false)}
           onDrop={onDrop}
-          className={`flex flex-col items-center justify-center gap-3 rounded-panel border border-dashed px-6 py-10 text-center ${
-            dragging ? "border-ghost shadow-glow" : "border-edge"
-          }`}
+          className="relative flex h-[340px] w-[340px] max-w-full items-center justify-center rounded-full"
         >
-          <p className="text-bone">{file ? <span className="font-mono">{file.name}</span> : "Drop a .dbf file here"}</p>
-          <p className="text-sm text-dust">or</p>
-          <button
-            type="button"
-            onClick={() => inputRef.current?.click()}
-            className="rounded-md border border-edge px-4 py-2 text-sm text-bone hover:border-ghost/60"
-          >
-            Choose a file
-          </button>
+          <div key={flare} className={`absolute inset-0 ${sigilState}`}>
+            <Sigil className="h-full w-full" />
+          </div>
+          <div className="relative flex w-[200px] flex-col items-center gap-2 text-center">
+            <p className="max-w-full truncate text-bone" title={file?.name}>
+              {file ? <span className="font-mono">{file.name}</span> : "Drop a .dbf file here"}
+            </p>
+            <p className="text-sm text-dust">or</p>
+            <button
+              type="button"
+              onClick={() => inputRef.current?.click()}
+              className="rounded-md border border-edge bg-crypt px-4 py-2 text-sm text-bone hover:border-ghost/60"
+            >
+              Choose a file
+            </button>
+          </div>
           <input
             ref={inputRef}
             type="file"
@@ -109,7 +146,7 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
           />
         </div>
 
-        <div className="flex flex-wrap items-end gap-4">
+        <div className="flex flex-wrap items-end justify-center gap-4">
           <label className="flex flex-col gap-1 text-sm">
             <span className="text-ash">Encoding override</span>
             <select
@@ -132,14 +169,22 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
           >
             {uploading ? "Resurrecting…" : "Resurrect"}
           </button>
+          <button
+            type="button"
+            onClick={tryCensus}
+            disabled={uploading}
+            className="rounded-md border border-ghost/60 px-5 py-2 text-sm font-medium text-ghost hover:bg-ghost/10 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            Try the Census archive
+          </button>
         </div>
 
-        <p aria-live="polite" className="text-sm text-ash">
-          {uploading && file ? `Parsing, loading and verifying ${file.name}…` : ""}
+        <p aria-live="polite" className="min-h-[1.25rem] text-sm text-ash">
+          {status.kind === "uploading" ? status.message : ""}
         </p>
 
         {status.kind === "error" && (
-          <div role="alert" className="rounded-md border border-blood/50 bg-crypt p-4 text-sm">
+          <div role="alert" className="w-full max-w-xl rounded-md border border-blood/50 bg-crypt p-4 text-sm">
             <p className="font-medium text-blood">Resurrection failed</p>
             <p className="mt-1 break-words font-mono text-bone">{status.message}</p>
             {status.hint && <p className="mt-2 text-ash">{status.hint}</p>}

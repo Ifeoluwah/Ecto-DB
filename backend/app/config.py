@@ -22,6 +22,12 @@ class Settings(BaseSettings):
     # Directory resurrect_and_verify may read from. Resolves to /sample-data in the
     # backend container and to <repo>/sample-data on the host.
     sample_data_dir: Path = Path(__file__).resolve().parents[2] / "sample-data"
+    # POST /api/demo/resurrect: requests allowed per client IP per window.
+    demo_rate_limit: int = 10
+    demo_rate_window_s: float = 60.0
+    # Use the first X-Forwarded-For address as the client IP. Only enable behind
+    # a reverse proxy that sets it; otherwise clients could choose their own key.
+    trust_forwarded_for: bool = False
 
 
 settings = Settings()

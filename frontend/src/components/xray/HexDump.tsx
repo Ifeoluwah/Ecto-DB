@@ -24,6 +24,8 @@ type Props = {
   activeGroup: string | null;
   revealed: number;
   onActivate: (groupKey: string | null) => void;
+  /** During the ritual: ms over which rows stream in, row by row; null when static. */
+  streamMs?: number | null;
 };
 
 type RowProps = {
@@ -35,6 +37,7 @@ type RowProps = {
   active: string | null; // the active group, only when this row contains it
   dimming: boolean; // something is active and this row has spans
   revealed: number; // reveal threshold, only when this row contains spans
+  streamDelay: number | null; // ms before this row streams in (ritual only)
 };
 
 function cellStyle(state: CellState, kind: SpanKind, startEdge: boolean, endEdge: boolean): CSSProperties {
@@ -67,6 +70,10 @@ function cellStyle(state: CellState, kind: SpanKind, startEdge: boolean, endEdge
     rings.push(`0 0 8px ${rgba(colour, 0.55)}`);
     style.boxShadow = rings.join(", ");
   }
+  if (state !== "dim") {
+    // Phosphor glow on lit bytes (CRT treatment); text colour is unchanged.
+    style.textShadow = `0 0 6px ${rgba(colour, state === "active" ? 0.8 : 0.5)}`;
+  }
   return style;
 }
 
@@ -79,6 +86,7 @@ const HexRow = memo(function HexRow({
   active,
   dimming,
   revealed,
+  streamDelay,
 }: RowProps) {
   const start = row * BYTES_PER_ROW;
   const end = Math.min(bytes.length, start + BYTES_PER_ROW);
@@ -114,6 +122,7 @@ const HexRow = memo(function HexRow({
     const endEdge = offset === span.offset + span.length - 1 || offset === end - 1 || col === BYTES_PER_ROW - 1;
     const isStart = kind === "hex" && offset === span.offset;
     const textClass = state === "dim" || state === "hidden" ? "text-dust" : "text-bone";
+    const ignite = streamDelay !== null && shown ? " ritual-ignite" : "";
     return (
       <span
         key={`${kind}-${offset}`}
@@ -132,7 +141,7 @@ const HexRow = memo(function HexRow({
         }
         aria-hidden={isStart ? undefined : "true"}
         title={`${span.part}: ${span.valueRepr} (offset ${span.offset})`}
-        className={`inline-block cursor-default border text-center transition-[background-color,box-shadow,color] duration-150 ${width}${gap} ${textClass}`}
+        className={`inline-block cursor-default border text-center transition-[background-color,box-shadow,color] duration-150 ${width}${gap} ${textClass}${ignite}`}
         style={cellStyle(state, span.kind, startEdge, endEdge)}
       >
         {text}
@@ -142,7 +151,11 @@ const HexRow = memo(function HexRow({
 
   const offsets = Array.from({ length: BYTES_PER_ROW }, (_, i) => start + i);
   return (
-    <div data-testid={`hex-row-${row}`} className="flex whitespace-pre">
+    <div
+      data-testid={`hex-row-${row}`}
+      className={`flex whitespace-pre${streamDelay !== null ? " ritual-stream" : ""}`}
+      style={streamDelay !== null ? { animationDelay: `${streamDelay}ms` } : undefined}
+    >
       <span aria-hidden="true" className="mr-4 select-none text-dust">
         {offsetLabel(start)}
       </span>
@@ -191,6 +204,7 @@ export const HexDump = memo(function HexDump({
   activeGroup,
   revealed,
   onActivate,
+  streamMs = null,
 }: Props) {
   const rows = rowCount(bytes.length);
 
@@ -257,6 +271,7 @@ export const HexDump = memo(function HexDump({
               active={activeGroup !== null && info.groups.has(activeGroup) ? activeGroup : null}
               dimming={activeGroup !== null && info.hasSpans}
               revealed={info.hasSpans ? revealed : 0}
+              streamDelay={streamMs === null ? null : Math.round((streamMs * r) / rows)}
             />
           </div>
         );

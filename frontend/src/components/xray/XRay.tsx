@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, getResurrection, requestLabelsOnce, type ResurrectionDetail } from "../../api";
+import { ApiError, getResurrection, recalledVerification, requestLabelsOnce, type ResurrectionDetail } from "../../api";
 import { buildByteIndex, buildModel, fieldKey, headerFacts } from "../../lib/byteMap";
 import { base64ToBytes } from "../../lib/hex";
+import { progress, RITUAL, spansIgnited, stampOutcome } from "../../lib/ritual";
+import { CertificatePanel } from "./CertificatePanel";
+import { Connectors } from "./Connectors";
 import { EncodingCallout } from "./EncodingCallout";
 import { FieldCard } from "./FieldCard";
 import { HeaderFacts } from "./HeaderFacts";
 import { HexDump, HexLegend } from "./HexDump";
 import { ShaLine } from "./ShaLine";
-import { useReveal } from "./useReveal";
+import { prefersReducedMotion, useRitual } from "./useRitual";
 
 type State =
   | { kind: "loading" }
@@ -29,9 +32,6 @@ type Inferred =
 // Which pane the highlight came from: the other pane scrolls to follow it.
 type Source = "hex" | "side";
 
-function prefersReducedMotion(): boolean {
-  return typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
 
 export function XRay({ id }: { id: string }) {
   const [state, setState] = useState<State>({ kind: "loading" });
@@ -82,7 +82,18 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
   const model = useMemo(() => buildModel(detail.byte_map), [detail.byte_map]);
   const byteIndex = useMemo(() => buildByteIndex(model.spans, bytes.length), [model.spans, bytes.length]);
   const facts = useMemo(() => headerFacts(detail.byte_map), [detail.byte_map]);
-  const { revealed, done, skip, replay, canReplay } = useReveal(detail.id, model.spans.length);
+  const ritual = useRitual(detail.id);
+  const { t, done, animating, skip, replay, canReplay } = ritual;
+  const revealed = done ? model.spans.length : spansIgnited(t, model.spans.length);
+  const certificate = detail.certificate ?? null;
+  const verification = useMemo(() => recalledVerification(detail.id), [detail.id]);
+  const outcome = useMemo(() => stampOutcome(verification, certificate), [verification, certificate]);
+  const rowCount = certificate?.loaded_record_count ?? null;
+  const cardsEnd = RITUAL.cardsStart + detail.field_list.length * RITUAL.cardStagger + 420;
+  const connectorsOn = t >= Math.max(RITUAL.connectAt, cardsEnd);
+  // Remount the animated pieces on replay so their CSS animations restart.
+  const runKey = ritual.runId;
+  const wrapRef = useRef<HTMLDivElement>(null);
   const hexRef = useRef<HTMLDivElement>(null);
   const sideRef = useRef<HTMLDivElement>(null);
   const [highlight, setHighlight] = useState<{ key: string | null; source: Source }>({ key: null, source: "hex" });
@@ -139,7 +150,7 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
   const labels = inferred.kind === "ready" ? inferred : null;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-testid="xray" data-ritual={done ? "done" : "running"}>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-2xl font-bold text-bone">Hex-to-Soul X-Ray</h1>
@@ -147,18 +158,19 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
             <span className="font-mono text-bone">{detail.source_filename}</span> → table{" "}
             <span className="font-mono text-bone">resurrected.{detail.target_table}</span>
           </p>
-          <ShaLine sha={detail.source_sha256} />
+          <ShaLine sha={detail.source_sha256} resolve={done ? 1 : progress(t, RITUAL.shaStart, RITUAL.shaEnd)} />
         </div>
-        {!done ? (
-          <button
-            type="button"
-            onClick={skip}
-            className="rounded-md border border-edge px-3 py-1.5 text-sm text-bone hover:border-ghost/60"
-          >
-            Skip reveal
-          </button>
-        ) : (
-          canReplay && (
+        <div className="flex gap-2">
+          {!done && (
+            <button
+              type="button"
+              onClick={skip}
+              className="rounded-md border border-edge px-3 py-1.5 text-sm text-bone hover:border-ghost/60"
+            >
+              Skip reveal
+            </button>
+          )}
+          {canReplay && (
             <button
               type="button"
               onClick={replay}
@@ -166,18 +178,30 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
             >
               Replay reveal
             </button>
-          )
-        )}
+          )}
+        </div>
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
-        <section aria-labelledby="hex-heading" className="panel min-w-0 p-4">
+      <div ref={wrapRef} className="relative grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
+        {connectorsOn && (
+          <Connectors
+            wrapRef={wrapRef}
+            hexRef={hexRef}
+            sideRef={sideRef}
+            activeGroup={active}
+            visible={connectorsOn}
+            version={`${runKey}:${inferred.kind}:${detail.field_list.length}`}
+          />
+        )}
+        <section aria-labelledby="hex-heading" className="panel crt min-w-0 p-4">
           <h2 id="hex-heading" className="label-caps mb-3">
             Raw header bytes
           </h2>
           <HexLegend />
           <div ref={hexRef} className="max-h-[75vh] overflow-auto pr-2">
             <HexDump
+              key={runKey}
+              streamMs={animating ? RITUAL.streamEnd : null}
               bytes={bytes}
               spans={model.spans}
               byteIndex={byteIndex}
@@ -190,7 +214,10 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
         </section>
 
         <div ref={sideRef} className="min-w-0 space-y-4 xl:max-h-[calc(75vh+5rem)] xl:overflow-auto xl:p-1">
+          <CertificatePanel certificate={certificate} rowCount={rowCount} outcome={outcome} t={t} animating={animating} />
           <HeaderFacts
+            key={`facts-${runKey}`}
+            animate={animating}
             facts={facts}
             encoding={detail.encoding}
             encodingSource={detail.encoding_source}
@@ -216,7 +243,9 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
             </p>
             {detail.field_list.map((f, i) => (
               <FieldCard
-                key={`${f.name}-${i}`}
+                key={`${f.name}-${i}-${runKey}`}
+                animate={animating}
+                labelSlot={inferred.kind === "pending" ? "pending" : inferred.kind === "ready" ? "ready" : "none"}
                 field={f}
                 index={i}
                 active={active === fieldKey(f.name)}

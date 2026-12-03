@@ -1,0 +1,120 @@
+"""
+backend/app/demo/router.py
+
+POST /api/demo/resurrect?name=census
+
+Resurrects an allowlisted sample file. If a resurrection of the same bytes
+(same source SHA-256) already exists, its table is still present and its latest
+certificate is verified, that resurrection is returned instead of creating a
+new table. Rate-limited per client IP.
+"""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import math
+
+from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import JSONResponse
+
+from ..config import settings
+from ..parsers.pipeline import PipelineError, resurrect_bytes
+from .ratelimit import RateLimiter
+
+router = APIRouter()
+
+# name -> file under settings.sample_data_dir. Nothing else can be requested.
+DEMO_FILES = {
+    "census": "tl_2019_us_county.dbf",
+    "injection": "injection_fixture.dbf",
+}
+
+limiter = RateLimiter(settings.demo_rate_limit, settings.demo_rate_window_s)
+_locks: dict[str, asyncio.Lock] = {name: asyncio.Lock() for name in DEMO_FILES}
+
+
+def client_key(request: Request) -> str:
+    if settings.trust_forwarded_for:
+        forwarded = request.headers.get("x-forwarded-for", "")
+        first = forwarded.split(",")[0].strip()
+        if first:
+            return first
+    return request.client.host if request.client else "unknown"
+
+
+async def _existing(readonly_pool, sha: str) -> dict | None:
+    """The newest verified resurrection of these bytes whose table still exists."""
+    async with readonly_pool.acquire() as conn:
+        row = await conn.fetchrow(
+            """
+            SELECT r.id, r.target_table, r.encoding, r.encoding_source,
+                   c.id AS certificate_id, c.loaded_record_count,
+                   c.normalised_table_checksum, c.property_test_example_count
+              FROM lazarus_meta.resurrections r
+              JOIN information_schema.tables t
+                ON t.table_schema = 'resurrected' AND t.table_name = r.target_table
+              JOIN LATERAL (
+                    SELECT * FROM lazarus_audit.resurrection_certificates c
+                     WHERE c.target_table = r.target_table AND c.source_sha256 = r.source_sha256
+                     ORDER BY c.seq DESC LIMIT 1
+              ) c ON true
+             WHERE r.source_sha256 = $1 AND c.round_trip_verified
+             ORDER BY r.created_at DESC
+             LIMIT 1
+            """,
+            sha,
+        )
+    if row is None:
+        return None
+    return {
+        "resurrection_id": str(row["id"]),
+        "table_name": row["target_table"],
+        "row_count": row["loaded_record_count"],
+        "encoding": row["encoding"],
+        "encoding_source": row["encoding_source"],
+        "warnings": [],
+        # Only certificates with round_trip_verified are reused, and that flag
+        # is recorded only when all three checks passed.
+        "verification": {
+            "record_count_ok": True,
+            "checksum_ok": True,
+            "round_trip_ok": True,
+            "round_trip_verified": True,
+            "table_checksum": row["normalised_table_checksum"],
+        },
+        "certificate_id": str(row["certificate_id"]),
+        "property_tests": {"example_count": row["property_test_example_count"]},
+    }
+
+
+@router.post("/api/demo/resurrect")
+async def demo_resurrect(request: Request, name: str = Query(...)) -> JSONResponse:
+    retry = limiter.check(client_key(request))
+    if retry is not None:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many demo requests; try again shortly.",
+            headers={"Retry-After": str(max(1, math.ceil(retry)))},
+        )
+    filename = DEMO_FILES.get(name)
+    if filename is None:
+        raise HTTPException(status_code=404, detail=f"Unknown demo file {name!r}")
+    path = settings.sample_data_dir / filename
+    try:
+        data = path.read_bytes()
+    except OSError:
+        raise HTTPException(status_code=404, detail=f"Demo file {filename} is not available") from None
+
+    from ..db import pools
+    sha = hashlib.sha256(data).hexdigest()
+    async with _locks[name]:  # two first visits must not both create a table
+        found = await _existing(pools.readonly_pool, sha)
+        if found is not None:
+            return JSONResponse({**found, "reused": True})
+        try:
+            body = await resurrect_bytes(data, filename, None, pools.ingestor_pool, pools.readonly_pool)
+        except PipelineError as exc:
+            raise HTTPException(status_code=exc.status, detail=exc.detail) from None
+    body["resurrection_id"] = str(body["resurrection_id"])
+    body["certificate_id"] = str(body["certificate_id"]) if body["certificate_id"] else None
+    return JSONResponse({**body, "reused": False})

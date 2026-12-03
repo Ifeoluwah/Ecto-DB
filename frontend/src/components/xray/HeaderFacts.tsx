@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import type { EncodingSource } from "../../api";
 import { headerKey, type HeaderFacts as Facts } from "../../lib/byteMap";
+import { RITUAL } from "../../lib/ritual";
 import { dormancy, formatHeaderDate } from "../../lib/time";
 import { Badge, EncodingSourceBadge } from "../Badge";
 
@@ -8,13 +9,14 @@ type Row = { label: string; group: string; value: ReactNode };
 
 export const ACTIVE_RING = "outline outline-2 outline-ghost shadow-glow";
 
-export function HeaderFacts({
+export const HeaderFacts = memo(function HeaderFacts({
   facts,
   encoding,
   encodingSource,
   activeGroup,
   onActivate,
   today = new Date(),
+  animate = false,
 }: {
   facts: Facts;
   encoding: string;
@@ -22,7 +24,10 @@ export function HeaderFacts({
   activeGroup: string | null;
   onActivate: (key: string | null) => void;
   today?: Date;
+  /** Ritual: each fact types in, one after another. The real text is in the DOM throughout. */
+  animate?: boolean;
 }) {
+  let order = 0;
   const rows: Row[] = [
     {
       label: "Version",
@@ -71,9 +76,11 @@ export function HeaderFacts({
 
   const item = (key: string, group: string, label: string, value: ReactNode) => {
     const active = activeGroup === group;
+    const delay = RITUAL.factsStart + order++ * RITUAL.factStagger;
     return (
       <div
         key={key}
+        style={animate ? { animationDelay: `${delay}ms` } : undefined}
         tabIndex={0}
         data-group={group}
         data-active={active ? "true" : "false"}
@@ -84,7 +91,7 @@ export function HeaderFacts({
         onBlur={() => onActivate(null)}
         className={`flex items-baseline justify-between gap-4 rounded-md border px-3 py-1.5 transition-shadow duration-150 ${
           active ? `border-transparent bg-ghost/10 ${ACTIVE_RING}` : "border-transparent"
-        }`}
+        }${animate ? " ritual-type" : ""}`}
       >
         <dt className="shrink-0 text-sm text-ash">{label}</dt>
         <dd className="text-right text-sm text-bone">{value}</dd>
@@ -116,4 +123,4 @@ export function HeaderFacts({
       </dl>
     </section>
   );
-}
+});

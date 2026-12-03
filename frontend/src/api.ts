@@ -48,11 +48,31 @@ export type EncodingEvidence = {
   example: string | null;
 };
 
+/** Latest Resurrection Certificate for the resurrection's table (read-only). */
+export type Certificate = {
+  certificate_id: string;
+  header_record_count: number | null;
+  loaded_record_count: number | null;
+  normalised_table_checksum: string | null;
+  round_trip_verified: boolean | null;
+  property_test_example_count: number | null;
+};
+
 export type ResurrectionDetail = ResurrectionSummary & {
   byte_map: Span[];
   field_list: Field[];
   raw_header_bytes: string; // base64
   encoding_evidence?: EncodingEvidence | null;
+  certificate?: Certificate | null;
+};
+
+/** The three checks from a fresh POST /api/resurrect (or a reused verified demo). */
+export type Verification = {
+  record_count_ok: boolean;
+  checksum_ok: boolean;
+  round_trip_ok: boolean;
+  round_trip_verified: boolean;
+  table_checksum?: string;
 };
 
 export type ResurrectResult = {
@@ -62,6 +82,8 @@ export type ResurrectResult = {
   encoding: string;
   encoding_source: EncodingSource;
   warnings: string[];
+  verification?: Verification;
+  reused?: boolean; // demo endpoint: an existing verified resurrection was returned
 };
 
 export type LabelsResponse = {
@@ -157,7 +179,48 @@ export async function resurrect(
   if (encoding) form.append("encoding", encoding);
   const res = await fetch("/api/resurrect", { method: "POST", body: form });
   if (!res.ok) throw await errorFrom(res);
-  return (await res.json()) as ResurrectResult;
+  return remember((await res.json()) as ResurrectResult);
+}
+
+/** One-click demo: an allowlisted sample file, reused when already verified. */
+export async function demoResurrect(name: "census"): Promise<ResurrectResult> {
+  const res = await fetch(`/api/demo/resurrect?name=${encodeURIComponent(name)}`, { method: "POST" });
+  if (!res.ok) {
+    const err = await errorFrom(res);
+    if (res.status === 429) {
+      const retry = res.headers.get("Retry-After");
+      if (retry) err.detail = `${err.detail} (retry in ${retry} s)`;
+    }
+    throw err;
+  }
+  return remember((await res.json()) as ResurrectResult);
+}
+
+// The exact checks from the response that created (or reused) a resurrection,
+// kept for the session so the X-Ray stamp can name a failed check. Without
+// them the X-Ray falls back to the stored certificate.
+const verificationKey = (id: string) => `lazarus:verification:${id}`;
+
+function remember(result: ResurrectResult): ResurrectResult {
+  if (result.verification) {
+    try {
+      sessionStorage.setItem(verificationKey(result.resurrection_id), JSON.stringify(result.verification));
+    } catch {
+      // storage unavailable: the certificate is used instead
+    }
+  }
+  return result;
+}
+
+export function recalledVerification(id: string): Verification | null {
+  try {
+    const raw = sessionStorage.getItem(verificationKey(id));
+    if (!raw) return null;
+    const v = JSON.parse(raw) as Partial<Verification>;
+    return typeof v.round_trip_verified === "boolean" ? (v as Verification) : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function postLabels(id: string): Promise<LabelsResponse> {

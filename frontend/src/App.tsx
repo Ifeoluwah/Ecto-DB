@@ -5,6 +5,7 @@ import { Nav } from "./components/Nav";
 import { Placeholder } from "./components/Placeholder";
 import { ResurrectionList } from "./components/ResurrectionList";
 import { XRay } from "./components/xray/XRay";
+import { forgetReveal } from "./components/xray/useRitual";
 import { navigate, useHashRoute, xrayHref } from "./router";
 
 const DRAWER_KEY = "lazarus:drawer-open";
@@ -31,6 +32,8 @@ export default function App() {
   }, [drawerOpen]);
 
   const onResurrected = (id: string) => {
+    // Play the ritual for this resurrection even if it was opened before (a reused demo).
+    forgetReveal(id);
     setListKey((k) => k + 1);
     navigate(xrayHref(id));
   };
