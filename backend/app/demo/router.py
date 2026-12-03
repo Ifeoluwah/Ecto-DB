@@ -67,8 +67,12 @@ def client_key(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-async def find_verified(readonly_pool, sha: str) -> dict | None:
-    """The newest verified resurrection of these bytes whose table still exists."""
+async def find_verified(readonly_pool, sha: str, project_id: str | None = None) -> dict | None:
+    """The newest verified resurrection of these bytes whose table still exists.
+
+    Within one project (spec 10), or among single files when project_id is None:
+    a project's file never answers for a single upload, and vice versa.
+    """
     async with readonly_pool.acquire() as conn:
         row = await conn.fetchrow(
             """
@@ -84,10 +88,11 @@ async def find_verified(readonly_pool, sha: str) -> dict | None:
                      ORDER BY c.seq DESC LIMIT 1
               ) c ON true
              WHERE r.source_sha256 = $1 AND c.round_trip_verified
+               AND r.project_id IS NOT DISTINCT FROM $2
              ORDER BY r.created_at DESC
              LIMIT 1
             """,
-            sha,
+            sha, project_id,
         )
     if row is None:
         return None

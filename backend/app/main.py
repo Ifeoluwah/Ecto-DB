@@ -86,6 +86,8 @@ from .verifier.router import router as verifier_router  # noqa: E402
 app.include_router(verifier_router)
 from .graveyard.router import router as graveyard_router  # noqa: E402
 app.include_router(graveyard_router)
+from .projects.router import router as projects_router  # noqa: E402
+app.include_router(projects_router)
 
 
 # ---------------------------------------------------------------------------

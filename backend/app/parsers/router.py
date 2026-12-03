@@ -83,6 +83,7 @@ async def list_resurrections() -> JSONResponse:
                    encoding, encoding_source, byte_map, field_list,
                    created_at
               FROM lazarus_meta.resurrections
+             WHERE project_id IS NULL  -- single files; project files are listed by their project (spec 10)
              ORDER BY created_at DESC
             """
         )
@@ -115,7 +116,7 @@ async def get_resurrection(resurrection_id: str) -> JSONResponse:
             """
             SELECT id, source_filename, source_sha256, target_table,
                    encoding, encoding_source, byte_map, field_list,
-                   raw_header_bytes, created_at
+                   raw_header_bytes, created_at, project_id
               FROM lazarus_meta.resurrections
              WHERE id = $1::uuid
             """,
@@ -175,6 +176,7 @@ async def get_resurrection(resurrection_id: str) -> JSONResponse:
         "certificate": certificate,
         "columns": columns,
         "id": str(row["id"]),
+        "project_id": row["project_id"],  # spec 10; null for a single file
         "source_filename": row["source_filename"],
         "source_sha256": row["source_sha256"],
         "target_table": row["target_table"],

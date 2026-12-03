@@ -35,8 +35,13 @@ async def resurrect_bytes(
     encoding: str | None,
     ingestor_pool: Any,
     readonly_pool: Any,
+    project_id: str | None = None,
 ) -> dict[str, Any]:
-    """Run the full pipeline on raw DBF bytes and return the API response body."""
+    """Run the full pipeline on raw DBF bytes and return the API response body.
+
+    project_id (spec 10) puts the resurrection in a project; everything else is
+    exactly the single-file pipeline.
+    """
     if len(data) > MAX_UPLOAD_BYTES:
         raise PipelineError(413, "File exceeds 50 MB limit")
 
@@ -54,7 +59,7 @@ async def resurrect_bytes(
         raise PipelineError(422, str(exc)) from None
 
     try:
-        load_result = await load(normalised, parse_result, filename, data, ingestor_pool)
+        load_result = await load(normalised, parse_result, filename, data, ingestor_pool, project_id=project_id)
     except Exception as exc:
         logger.exception("Load failed")
         raise PipelineError(500, f"Load error: {exc}") from None

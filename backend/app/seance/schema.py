@@ -43,6 +43,7 @@ async def scope_tables(ctx: ToolContext, resurrection_id: str | None) -> list[di
                       FROM lazarus_meta.resurrections r
                       JOIN information_schema.tables t
                         ON t.table_schema = 'resurrected' AND t.table_name = r.target_table
+                     WHERE r.project_id IS NULL  -- single files; a project is queried in its own scope
                      ORDER BY r.source_sha256, r.created_at DESC
                 ) latest
                  ORDER BY created_at DESC

@@ -547,3 +547,11 @@
 - **What Kiro did:** `XRay.tsx`: "+ New resurrection" calls `setCurrent(null)`. `GhostDiffPage.tsx` follows the live current id, refetches on every change and drops a cleared id from the URL. `SeanceConsole.tsx` refetches its archive list when the current id changes. Five new navigation tests; the two "+ New resurrection" ones fail without the fix. `test/setup.ts` and the navigation test helpers now wait for jsdom's late `hashchange` events. Frontend 239 passed, tsc and build OK; browser check on the rebuilt dev stack.
 - **Correction:** "+ New resurrection" only changed the URL and kept the previous current id, and Ghost Diff read the id once at mount, so it kept showing the old file. Now the link clears it and every page follows changes at once. The existing test that expected the id to be kept now expects it cleared.
 - **Kiro feature used:** chat
+
+## Spec 10: projects
+
+- **Date/time:** 2026-12-03
+- **User prompt:** Spec 10-projects on branch feature/projects: projects grouping several .dbf files (data model + API, project page, project context everywhere, honesty notes); commit per task, merge only after approval.
+- **What Kiro did:** Task A: spec docs in `.kiro/specs/10-projects/`; migration `008-projects.sql` (projects table, nullable `resurrections.project_id`); `project_id` through loader and pipeline; `app/projects/` API (create, detail with per-file status and totals, summary, demo id, multi-file upload), rate limit, `security_events` audit rows; single-file dedupe and listing limited to project-less files. 14 new tests; backend 512 passed (1 skipped).
+- **Correction:** none. Deviations flagged to the user: demo project named "Demo project: heritage archives" (no file is from Census 2000); projects are unlisted but their tables stay readable via the public GraphQL API, so History lists only projects this browser opened.
+- **Kiro feature used:** spec

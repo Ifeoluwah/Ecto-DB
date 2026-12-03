@@ -56,7 +56,8 @@ def seed_files(sample_dir: Path | None = None) -> list[Path]:
 async def _other_work_exists(conn, shas: list[str]) -> bool:
     """True if any resurrection exists of a file that is not one of the seed files."""
     return bool(await conn.fetchval(
-        "SELECT EXISTS (SELECT 1 FROM lazarus_meta.resurrections WHERE NOT (source_sha256 = ANY($1::text[])))",
+        "SELECT EXISTS (SELECT 1 FROM lazarus_meta.resurrections "
+        "WHERE project_id IS NULL AND NOT (source_sha256 = ANY($1::text[])))",
         shas,
     ))
 
@@ -75,7 +76,7 @@ async def seed_samples(ingestor_pool, readonly_pool, sample_dir: Path | None = N
                 return result
             for (path, data), sha in zip(files, shas):
                 exists = await lock_conn.fetchval(
-                    "SELECT EXISTS (SELECT 1 FROM lazarus_meta.resurrections WHERE source_sha256 = $1)", sha
+                    "SELECT EXISTS (SELECT 1 FROM lazarus_meta.resurrections WHERE source_sha256 = $1 AND project_id IS NULL)", sha
                 )
                 if exists:
                     result.already.append(path.name)
