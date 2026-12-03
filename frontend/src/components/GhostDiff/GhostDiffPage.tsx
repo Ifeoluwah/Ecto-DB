@@ -271,9 +271,13 @@ export function GhostDiffPage({ id }: { id?: string }) {
           <RealToolsHero data={state.data.tools} verification={verification.state} />
 
           {verification.state.kind === "ready" ? (
-            <CertificateCard id={current} proof={verification.state.proof} facts={facts} cracked={cracked}>
-              <Reverify id={current} onResult={(ok) => setCracked(!ok)} />
-            </CertificateCard>
+            <CertificateCard
+              id={current}
+              proof={verification.state.proof}
+              facts={facts}
+              cracked={cracked}
+              footer={(chain) => <Reverify id={current} onResult={(ok) => setCracked(!ok)} aside={chain} />}
+            />
           ) : (
             <CertificatePending
               state={verification.state}

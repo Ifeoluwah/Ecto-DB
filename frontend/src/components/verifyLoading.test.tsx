@@ -135,7 +135,8 @@ describe("certificate loading state (Ghost Diff)", () => {
     const card = screen.getByTestId("ghost-certificate");
     expect(card).toHaveAttribute("data-state", "pending-loading");
     expect(card).toHaveAttribute("aria-busy", "true");
-    expect(within(card).getByText("Records in header")).toBeInTheDocument();
+    expect(within(card).getByText("Header rows")).toBeInTheDocument();
+    expect(within(card).getByText("Table rows")).toBeInTheDocument();
     expect(within(card).getByText("Property-test cases")).toBeInTheDocument();
     expect(within(card).getAllByTestId("skeleton").length).toBeGreaterThanOrEqual(4);
     expect(within(card).getByTestId("proof-grid-skeleton")).toBeInTheDocument();

@@ -13,7 +13,18 @@ const PASS: CheckResult[] = PROOF.check_results;
 const FAIL: CheckResult[] = PASS.map((c) => (c.id === "checksum" ? { ...c, passed: false, evidence: "SHA-256 source aa ≠ table bb" } : c));
 const failedProof: Proof = { ...PROOF, all_match: false, checks: { ...PROOF.checks, checksum_ok: false }, check_results: FAIL };
 
-/** The stamp sits in the certificate, centred above the stat strip. */
+/** Ghost Diff: the stamp sits beside the stat strip in one body row, scaled to ~60%. */
+function expectBesideStats(cert: HTMLElement) {
+  const stamp = within(cert).getByTestId("ritual-stamp");
+  const slot = within(cert).getByTestId("stamp-slot");
+  const strip = within(cert).getByTestId("stat-strip");
+  expect(slot).toContainElement(stamp);
+  expect(slot.parentElement).toBe(strip.parentElement); // one row
+  expect(strip.compareDocumentPosition(slot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(); // stamp on the right
+  expect(within(cert).getByTestId("stamp-scale").className).toContain("scale-[0.6]");
+  return stamp;
+}
+/** X-Ray: the stamp sits in the certificate, centred above the stat strip. */
 function expectAboveStats(cert: HTMLElement) {
   const stamp = within(cert).getByTestId("ritual-stamp");
   const slot = within(cert).getByTestId("stamp-slot");
@@ -56,15 +67,16 @@ describe("certificate stamp on the Ghost Diff", () => {
     serveGhost(PROOF);
     render(<GhostDiffPage id={ID} />);
     const cert = await screen.findByTestId("ghost-certificate");
-    const stamp = expectAboveStats(cert);
+    const stamp = expectBesideStats(cert);
     expect(stamp).toHaveAttribute("data-outcome", "pass");
     expect(stamp).toHaveTextContent("0 RECORDS LOST · 0 VALUES ALTERED");
     expect(stamp.className).toContain("text-ghost");
     expect(stamp).toHaveAttribute("data-motion", "thump");
     expect(stamp.className).toContain("cert-thump");
     expect(stamp.style.transform).toBe("rotate(-4deg)");
-    // The compact header summary stays
-    expect(within(cert).getByTestId("cert-status")).toHaveTextContent("✓ Verified · 3/3 checks");
+    // The header row carries the same result in text
+    expect(within(cert).getByTestId("cert-status")).toHaveTextContent("✓ Verified");
+    expect(within(cert).getByTestId("cert-checks")).toHaveTextContent("3/3 checks");
     expect(within(cert).getByRole("button", { name: /Verification checks: 3 of 3 passed/ })).toBeInTheDocument();
   });
 
@@ -72,11 +84,13 @@ describe("certificate stamp on the Ghost Diff", () => {
     serveGhost(failedProof);
     render(<GhostDiffPage id={ID} />);
     const cert = await screen.findByTestId("ghost-certificate");
-    const stamp = expectAboveStats(cert);
+    const stamp = expectBesideStats(cert);
     expect(stamp).toHaveAttribute("data-outcome", "fail");
     expect(stamp).toHaveTextContent("VERIFICATION FAILED · checksum, column proof check");
     expect(stamp.className).toContain("text-blood");
-    expect(within(cert).getByTestId("cert-status")).toHaveTextContent("Failed · 2/3 checks");
+    expect(within(cert).getByTestId("cert-status")).toHaveTextContent("✕ Failed");
+    expect(within(cert).getByTestId("cert-checks")).toHaveTextContent("2/3 checks");
+    expect(stamp).toHaveAttribute("data-motion", "thump"); // the failed stamp still lands with the thump
   });
 
   it("lands instantly with prefers-reduced-motion", async () => {

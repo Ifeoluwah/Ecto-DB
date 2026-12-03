@@ -33,6 +33,15 @@ export function dormancy(iso: string, today: Date = new Date()): string {
   return "dormant less than a month";
 }
 
+/** Short form for compact cells: "7y dormant", "5mo dormant", "<1mo dormant"; null if dated after today. */
+export function shortDormancy(iso: string, today: Date = new Date()): string | null {
+  const months = monthsBetween(iso, today);
+  if (months === null) return null;
+  if (months >= 12) return `${Math.floor(months / 12)}y dormant`;
+  if (months >= 1) return `${months}mo dormant`;
+  return "<1mo dormant";
+}
+
 /** "Today, 07:25", "Yesterday, 18:02", "3 Dec, 07:25" or "3 Dec 2025, 07:25", in local time. */
 export function relativeTime(iso: string, now: Date = new Date()): string {
   const d = new Date(iso);

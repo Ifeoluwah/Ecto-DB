@@ -1,11 +1,11 @@
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { exportSqlUrl, manifestUrl, type Proof, type ProofMetric } from "../../api";
 import type { HeaderFacts } from "../../lib/byteMap";
-import { dormancy, formatHeaderDate } from "../../lib/time";
+import { formatHeaderDate, shortDormancy } from "../../lib/time";
 import { Badge } from "../Badge";
 import { CopyButton } from "../CopyButton";
-import { CheckPanel } from "../CheckDots";
-import { CertificateSummary, Stamp } from "../Stamp";
+import { CheckDotsButton, CheckPanel } from "../CheckDots";
+import { Stamp } from "../Stamp";
 import { stampFromChecks } from "../../lib/ritual";
 import { prefersReducedMotion } from "../xray/useRitual";
 import { PendingDots, VerifyError, VerifyingLine } from "../VerifyStatus";
@@ -74,6 +74,30 @@ function Skeleton({ w = "w-16" }: { w?: string }) {
   return <span aria-hidden="true" data-testid="skeleton" className={`inline-block h-3.5 ${w} animate-pulse rounded bg-edge align-middle`} />;
 }
 
+const n = (v: number) => v.toLocaleString("en-US");
+
+/** "2 Aug 2019 (7y dormant)" from the header's last-update date (Header-Extracted). */
+function lastTouched(facts: HeaderFacts): string {
+  if (!facts.lastUpdate.iso) return `not a valid date (${facts.lastUpdate.raw})`;
+  const d = shortDormancy(facts.lastUpdate.iso);
+  return `${formatHeaderDate(facts.lastUpdate.iso)} (${d ?? "dated after today"})`;
+}
+
+/** One cell of the stat strip: a small label over a mono value. */
+function Stat({ label, children, testId, title }: { label: string; children: ReactNode; testId?: string; title?: string }) {
+  return (
+    <div className="min-w-0 px-3 py-2" title={title}>
+      <dt className="text-xs text-zinc-400">{label}</dt>
+      <dd className="mt-0.5 truncate font-mono text-sm tabular-nums text-zinc-100" data-testid={testId}>
+        {children}
+      </dd>
+    </div>
+  );
+}
+
+const STRIP = "grid min-w-0 flex-1 grid-cols-2 divide-white/5 rounded-md border border-white/[0.08] bg-[#0C0C0E] sm:grid-cols-4 sm:divide-x";
+const ACTION = "rounded-md border border-emerald-400/40 px-2.5 py-1 text-xs text-ghost hover:bg-emerald-500/10";
+
 /**
  * The certificate while its verification is pending, failed, or cannot run.
  * Same structure and height as the finished card, with skeleton values, so
@@ -95,44 +119,33 @@ export function CertificatePending({
   fields: number;
 }) {
   return (
-    <section aria-labelledby="ghost-cert-heading" data-testid="ghost-certificate" data-state={`pending-${state.kind}`} aria-busy={state.kind === "loading"} className="panel space-y-4 p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="ghost-cert-heading" className="label-caps">
+    <section aria-labelledby="ghost-cert-heading" data-testid="ghost-certificate" data-state={`pending-${state.kind}`} aria-busy={state.kind === "loading"} className="panel space-y-3 p-4">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <h2 id="ghost-cert-heading" className="text-base font-medium tracking-tight text-bone">
           Resurrection Certificate
         </h2>
+        <Skeleton w="w-20" />
         <Badge tone="neutral" title="Record counts, SHA-256 checksums and a DBF round-trip export">
           Hash-based verification
         </Badge>
       </div>
-      <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
-        {["Records in header", "Records in table", "Property-test cases"].map((label) => (
-          <div key={label} className="flex justify-between gap-3">
-            <dt className="text-ash">{label}</dt>
-            <dd>
-              <Skeleton />
-            </dd>
-          </div>
-        ))}
-        <div className="flex justify-between gap-3">
-          <dt className="text-ash">Time of death</dt>
-          <dd className="text-right text-bone">
-            {facts.lastUpdate.iso ? `Last touched ${formatHeaderDate(facts.lastUpdate.iso)} · ${dormancy(facts.lastUpdate.iso)}` : "—"}
-          </dd>
+      <div className="flex flex-wrap items-center gap-4">
+        <dl className={STRIP}>
+          <Stat label="Header rows"><Skeleton /></Stat>
+          <Stat label="Table rows"><Skeleton /></Stat>
+          <Stat label="Property-test cases"><Skeleton /></Stat>
+          <Stat label="Last touched">{lastTouched(facts)}</Stat>
+        </dl>
+        <div className="flex h-10 w-[13rem] shrink-0 items-center justify-center" data-testid="stamp-slot">
+          {state.kind === "loading" && <PendingDots />}
         </div>
-        <div className="sm:col-span-2">
-          <dt className="text-ash">Table checksum (SHA-256 of normalised values)</dt>
-          <dd>
-            <Skeleton w="w-full max-w-[32rem]" />
-          </dd>
-        </div>
-      </dl>
-      <div className="flex min-h-[2rem] flex-wrap items-center justify-end gap-3">
-        {state.kind === "loading" && (
-          <>
-            <VerifyingLine records={records} fields={fields} elapsedMs={elapsedMs} />
-            <PendingDots />
-          </>
-        )}
+      </div>
+      <div className="flex h-8 items-center gap-2 rounded-md border border-white/[0.08] bg-[#0C0C0E] px-3">
+        <span className="shrink-0 text-xs text-zinc-400">Table checksum</span>
+        <Skeleton w="w-full max-w-[32rem]" />
+      </div>
+      <div className="flex min-h-[1.75rem] flex-wrap items-center justify-end gap-3">
+        {state.kind === "loading" && <VerifyingLine records={records} fields={fields} elapsedMs={elapsedMs} />}
         {state.kind === "error" && <VerifyError message={state.message} onRetry={onRetry} />}
         {state.kind === "unavailable" && (
           <p role="alert" className="text-sm text-ash" data-testid="verify-unavailable">
@@ -140,18 +153,52 @@ export function CertificatePending({
           </p>
         )}
       </div>
-      <div>
-        <h3 className="label-caps mb-2">Column-level proof</h3>
-        <div className="max-h-[50vh] overflow-hidden rounded-md border border-edge" data-testid="proof-grid-skeleton">
-          {Array.from({ length: Math.min(fields, 14) }, (_, i) => (
-            <div key={i} className="flex h-[33px] items-center gap-4 border-t border-edge/60 px-3 first:border-t-0">
-              <Skeleton w="w-24" />
-              <Skeleton w="w-full" />
-            </div>
-          ))}
-        </div>
+      <div className="flex h-8 items-center gap-3 rounded-md border border-white/[0.08] px-3" data-testid="proof-grid-skeleton">
+        <span className="label-caps">Column-level proof</span>
+        <Skeleton w="w-32" />
       </div>
     </section>
+  );
+}
+
+/** "Column-level proof · n / n columns verified ✓ ▾": collapsed when every column matches, open and red otherwise. */
+function ColumnProof({ proof }: { proof: Proof }) {
+  const total = proof.columns.length;
+  const matched = proof.columns.filter((c) => c.all_match).length;
+  const allOk = matched === total;
+  const [open, setOpen] = useState(!allOk);
+  useEffect(() => {
+    if (!allOk) setOpen(true); // a failure is never hidden behind a click
+  }, [allOk]);
+  const panel = useId();
+  return (
+    <div data-testid="column-proof" data-state={allOk ? "pass" : "fail"}>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={panel}
+        onClick={() => setOpen((o) => !o)}
+        className={`flex h-8 w-full items-center justify-between gap-3 rounded-md border px-3 text-left text-sm hover:bg-white/[0.03] ${
+          allOk ? "border-white/[0.08]" : "border-rose-500/30 bg-rose-500/[0.06]"
+        }`}
+      >
+        <span>
+          <span className="label-caps">Column-level proof</span>
+          <span className="text-zinc-500"> · </span>
+          <span className={`font-mono tabular-nums ${allOk ? "text-zinc-100" : "text-rose-300"}`} data-testid="column-proof-summary">
+            {n(matched)} / {n(total)} columns verified {allOk ? <span className="text-ghost">✓</span> : <span className="text-blood">✕</span>}
+          </span>
+        </span>
+        <span aria-hidden="true" className={`text-zinc-400 transition-transform ${open ? "rotate-180" : ""}`}>
+          ▾
+        </span>
+      </button>
+      {open && (
+        <div id={panel} className="mt-2">
+          <ProofGrid proof={proof} />
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -160,13 +207,14 @@ export function CertificateCard({
   proof,
   facts,
   cracked,
-  children,
+  footer,
 }: {
   id: string;
   proof: Proof;
   facts: HeaderFacts;
   cracked: boolean;
-  children?: ReactNode; // re-verify controls and results (spec 06 Task E)
+  /** The footer row's controls (re-verify, rewrite history), given the chain status to place at its end. */
+  footer?: (chain: ReactNode) => ReactNode;
 }) {
   const cert = proof.certificate;
   const chain = proof.audit_chain;
@@ -180,12 +228,24 @@ export function CertificateCard({
   const [open, setOpen] = useState(false);
   const toggle = () => setOpen((o) => !o);
   const panelId = useId();
+  const checks = proof.check_results ?? [];
+  const passed = checks.filter((c) => c.passed).length;
+  // From the real counts: header vs table; "0 values altered" only when every check and column matched.
+  const lost = proof.header_record_count - proof.table_record_count;
+  const lostText = lost >= 0 ? `${n(lost)} ${lost === 1 ? "record" : "records"} lost` : `${n(-lost)} extra ${lost === -1 ? "record" : "records"}`;
+  const alteredText = verified ? "0 values altered" : "values not verified";
+  const chainNode = (
+    <span data-testid="ghost-chain" className={`text-xs ${chain?.chain_intact ? "text-ghost" : "text-blood"}`} title={chain?.note}>
+      {chain ? (chain.chain_intact ? "Audit chain intact ✓" : `Audit chain broken at seq ${chain.first_broken_seq}`) : "Audit chain not checked"}
+      {cert ? ` · certificate #${cert.seq}` : " · no certificate for this table"}
+    </span>
+  );
   return (
     <section
       aria-labelledby="ghost-cert-heading"
       data-testid="ghost-certificate"
       data-state={cracked ? "cracked" : ok ? "verified" : "mismatch"}
-      className={`panel relative space-y-4 overflow-hidden border-t p-5 ${
+      className={`panel relative space-y-3 overflow-hidden border-t p-4 ${
         verified ? "border-t-emerald-400/70" : "border-t-blood/80"
       } ${cracked ? "border-blood shadow-[0_0_18px_rgba(255,107,107,0.35)]" : ""}`}
     >
@@ -202,91 +262,83 @@ export function CertificateCard({
           <path d="M30 22 L18 30 M24 58 L12 62" stroke="#FF6B6B" strokeWidth="1.5" />
         </svg>
       )}
-      <div className="relative flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
+
+      {/* Header row: title · pill · n/n checks + dots · real results · badge · actions */}
+      <div className="relative flex flex-wrap items-center justify-between gap-x-3 gap-y-2" data-testid="cert-header">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
           <h2 id="ghost-cert-heading" className="text-base font-medium tracking-tight text-bone">
             Resurrection Certificate
           </h2>
-          <CertificateSummary state={verified ? "pass" : "fail"} checks={proof.check_results ?? null} open={open} onToggle={toggle} panelId={panelId} />
+          <Badge tone={verified ? "pass" : "fail"} testId="cert-status" state={verified ? "verified" : "failed"}>
+            {verified ? "✓ Verified" : "✕ Failed"}
+          </Badge>
+          <span className="flex items-center gap-1.5">
+            <span className="font-mono text-xs tabular-nums text-zinc-300" data-testid="cert-checks">
+              {passed}/{checks.length} checks
+            </span>
+            <CheckDotsButton checks={proof.check_results ?? null} open={open} onToggle={toggle} panelId={panelId} />
+          </span>
+          <span data-testid="cert-results" className={`font-mono text-xs tabular-nums ${verified ? "text-emerald-300" : "text-rose-300"}`}>
+            {lostText} · {alteredText}
+          </span>
           <Badge tone="neutral" title="Record counts, SHA-256 checksums and a DBF round-trip export">
             Hash-based verification
           </Badge>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2" data-testid="cert-actions">
           <CopyButton text={JSON.stringify(proof, null, 2)} label="Copy proof" />
-          <a
-            href={manifestUrl(id)}
-            download
-            title="The manifest is unsigned W3C PROV-style JSON-LD"
-            className="rounded-md border border-emerald-400/40 px-2.5 py-1 text-xs text-ghost hover:bg-emerald-500/10"
-          >
-            Download manifest
-          </a>
           {verified && (
             <a
               href={exportSqlUrl(id)}
               download
               title="CREATE TABLE with the same column types, the original .dbf types as column comments, and the data as COPY"
-              className="rounded-md border border-emerald-400/40 px-2.5 py-1 text-xs text-ghost hover:bg-emerald-500/10"
+              className={ACTION}
             >
               Download verified SQL
             </a>
           )}
+          <a href={manifestUrl(id)} download title="W3C PROV-style JSON-LD, unsigned" className={ACTION}>
+            Download manifest (unsigned)
+          </a>
         </div>
-      </div>
-
-      {/* The stamp, centred above the stat strip; it thumps in when the results arrive. */}
-      <div className="flex min-h-[4.5rem] items-center justify-center" data-testid="stamp-slot">
-        <Stamp outcome={outcome} thump={!prefersReducedMotion()} onClick={toggle} />
       </div>
       <CheckPanel checks={proof.check_results ?? null} open={open} id={panelId} />
-      <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2" data-testid="stat-strip">
-        <div className="flex justify-between gap-3">
-          <dt className="text-ash">Records in header</dt>
-          <dd className="font-mono tabular-nums text-bone">{proof.header_record_count.toLocaleString("en-US")}</dd>
-        </div>
-        <div className="flex justify-between gap-3">
-          <dt className="text-ash">Records in table</dt>
-          <dd className="font-mono tabular-nums text-bone" data-testid="table-records">{proof.table_record_count.toLocaleString("en-US")}</dd>
-        </div>
-        <div className="flex justify-between gap-3">
-          <dt className="text-ash">Property-test cases</dt>
-          <dd className="font-mono tabular-nums text-bone">{cert?.property_test_example_count?.toLocaleString("en-US") ?? "not recorded"}</dd>
-        </div>
-        <div className="flex justify-between gap-3">
-          <dt className="text-ash">Time of death</dt>
-          <dd className="text-right text-bone" data-testid="ghost-dormant">
-            {facts.lastUpdate.iso
-              ? `Last touched ${formatHeaderDate(facts.lastUpdate.iso)} · ${dormancy(facts.lastUpdate.iso)}`
-              : `not a valid date (${facts.lastUpdate.raw})`}
-          </dd>
-        </div>
-        <div className="sm:col-span-2">
-          <dt className="text-ash">Table checksum (SHA-256 of normalised values)</dt>
-          <dd className="well mt-1 flex items-center gap-2 px-3 py-1.5">
-            <span className="min-w-0 flex-1 break-all font-mono text-xs tabular-nums text-bone" data-testid="ghost-table-checksum">
-              {proof.table_checksum}
-            </span>
-            <CopyButton text={proof.table_checksum} label="Copy checksum" className="shrink-0" />
-          </dd>
-        </div>
-      </dl>
 
-
-      <div>
-        <h3 className="label-caps mb-2">Column-level proof</h3>
-        <ProofGrid proof={proof} />
+      {/* Body row: the stat strip, and the stamp at ~60% (same component, still thumping in). */}
+      <div className="flex flex-wrap items-center gap-4" data-testid="cert-body">
+        <dl className={STRIP} data-testid="stat-strip">
+          <Stat label="Header rows">{n(proof.header_record_count)}</Stat>
+          <Stat label="Table rows" testId="table-records">{n(proof.table_record_count)}</Stat>
+          <Stat label="Property-test cases">{cert?.property_test_example_count != null ? n(cert.property_test_example_count) : "not recorded"}</Stat>
+          <Stat label="Last touched" testId="ghost-dormant" title="The header's last-update date (Header-Extracted)">
+            {lastTouched(facts)}
+          </Stat>
+        </dl>
+        <div className="flex h-10 w-[13rem] shrink-0 items-center justify-center" data-testid="stamp-slot">
+          <div className="shrink-0 scale-[0.6]" data-testid="stamp-scale">
+            <Stamp outcome={outcome} thump={!prefersReducedMotion()} onClick={toggle} />
+          </div>
+        </div>
       </div>
 
-      {children}
-
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-edge pt-3 text-sm">
-        <span data-testid="ghost-chain" className={chain?.chain_intact ? "text-ghost" : "text-blood"} title={chain?.note}>
-          {chain ? (chain.chain_intact ? "Audit chain intact ✓" : `Audit chain broken at seq ${chain.first_broken_seq}`) : "Audit chain not checked"}
-          {cert ? ` · certificate #${cert.seq}` : " · no certificate for this table"}
+      {/* The table checksum: one slim recessed mono line. */}
+      <div className="flex h-8 items-center gap-2 rounded-md border border-white/[0.08] bg-[#0C0C0E] px-3" data-testid="checksum-line">
+        <span className="shrink-0 text-xs text-zinc-400" title="SHA-256 of the normalised values">Table checksum</span>
+        <span className="min-w-0 flex-1 truncate font-mono text-xs tabular-nums text-zinc-100" data-testid="ghost-table-checksum" title={proof.table_checksum}>
+          {proof.table_checksum}
         </span>
+        <CopyButton text={proof.table_checksum} label="Copy checksum" className="shrink-0" />
       </div>
-      <p className="text-xs text-ash">The manifest is unsigned W3C PROV-style JSON-LD.</p>
+
+      <ColumnProof proof={proof} />
+
+      {footer ? (
+        footer(chainNode)
+      ) : (
+        <div className="flex items-center justify-end border-t border-white/5 pt-3" data-testid="cert-footer">
+          {chainNode}
+        </div>
+      )}
     </section>
   );
 }

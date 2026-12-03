@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ApiError, reverify, rewriteHistory, type RewriteHistoryResult, type ReverifyResult } from "../../api";
 
 function message(err: unknown): string {
@@ -13,7 +13,7 @@ const show = (v: unknown) => (v === null || v === undefined ? "NULL" : String(v)
  * with the current table. A mismatch cracks the certificate (via onResult) and
  * names each row and column. Also the optional "Try to rewrite history" demo.
  */
-export function Reverify({ id, onResult }: { id: string; onResult: (ok: boolean) => void }) {
+export function Reverify({ id, onResult, aside }: { id: string; onResult: (ok: boolean) => void; aside?: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ReverifyResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -42,23 +42,26 @@ export function Reverify({ id, onResult }: { id: string; onResult: (ok: boolean)
   };
 
   return (
-    <div className="space-y-3 border-t border-edge pt-3" data-testid="reverify">
-      <div className="flex flex-wrap gap-2">
+    <div className="space-y-2 border-t border-white/5 pt-3" data-testid="reverify">
+      {/* One footer row: the primary action, a muted demo link, and the audit chain at the end. */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2" data-testid="cert-footer">
         <button
           type="button"
           onClick={run}
           disabled={busy}
-          className="rounded-md bg-ghost px-4 py-1.5 text-sm font-medium text-crypt disabled:opacity-40"
+          className="rounded-md bg-ghost px-3 py-1 text-sm font-medium text-crypt disabled:opacity-40"
         >
           {busy ? "Re-verifying…" : "Re-verify against source"}
         </button>
         <button
           type="button"
           onClick={tryRewrite}
-          className="rounded-md border border-blood/60 px-4 py-1.5 text-sm text-bone hover:border-blood"
+          title="Attempts an UPDATE on an audit row and shows Postgres's refusal"
+          className="text-xs text-zinc-400 underline decoration-white/20 underline-offset-2 hover:text-zinc-200"
         >
           Try to rewrite history
         </button>
+        {aside && <span className="ml-auto">{aside}</span>}
       </div>
 
       {error && (

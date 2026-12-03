@@ -94,28 +94,82 @@ describe("Ghost Diff page", () => {
     expect(calls.map((c) => c.key)).not.toContain(`GET /api/resurrections/${ID}/ghost?row=2&limit=20`); // already loaded
   });
 
-  it("shows the certificate with checks, proof grid, chain and manifest download", async () => {
+  it("shows the compact certificate: header with real results, stat strip, checksum line, collapsed proof, one footer", async () => {
     serveGhost();
     render(<GhostDiffPage id={ID} />);
     const cert = await screen.findByTestId("ghost-certificate");
     expect(cert).toHaveAttribute("data-state", "verified");
-    // The three verification checks, as status dots (all pass)
-    expect(["record_count", "checksum", "round_trip"].map((id) => within(cert).getByTestId(`dot-${id}`).dataset.state)).toEqual(["pass", "pass", "pass"]);
-    expect(within(cert).getByTestId("ghost-dormant")).toHaveTextContent(/^Last touched 2 Aug 2019 · dormant \d+ years?$/);
-    expect(within(cert).getByTestId("ghost-chain")).toHaveTextContent("Audit chain intact ✓ · certificate #42");
-    expect(within(cert).getByText("1,600")).toBeInTheDocument();
+    // 1. Header row: title · pill · n/n checks + dots · real results · badge · actions, in that order
+    const header = within(cert).getByTestId("cert-header");
+    expect(within(header).getByRole("heading", { name: "Resurrection Certificate" })).toBeInTheDocument();
+    expect(within(header).getByTestId("cert-status")).toHaveTextContent("✓ Verified");
+    expect(within(header).getByTestId("cert-checks")).toHaveTextContent("3/3 checks");
+    expect(["record_count", "checksum", "round_trip"].map((id) => within(header).getByTestId(`dot-${id}`).dataset.state)).toEqual(["pass", "pass", "pass"]);
+    // From the real counts: header PROOF.header_record_count vs table PROOF.table_record_count
+    expect(PROOF.header_record_count - PROOF.table_record_count).toBe(0);
+    expect(within(header).getByTestId("cert-results")).toHaveTextContent("0 records lost · 0 values altered");
+    expect(within(header).getByText("Hash-based verification")).toBeInTheDocument();
+    const actions = within(header).getByTestId("cert-actions");
+    expect(within(actions).getAllByRole("button").concat(within(actions).getAllByRole("link")).map((e) => e.textContent?.trim())).toEqual([
+      "Copy proof", "Download verified SQL", "Download manifest (unsigned)",
+    ]);
+    const manifest = within(actions).getByRole("link", { name: "Download manifest (unsigned)" });
+    expect(manifest).toHaveAttribute("href", `/api/resurrections/${ID}/manifest`);
+    expect(manifest).toHaveAttribute("title", "W3C PROV-style JSON-LD, unsigned");
+    const sql = within(actions).getByRole("link", { name: "Download verified SQL" });
+    expect(sql).toHaveAttribute("href", `/api/resurrections/${ID}/export.sql`);
+    expect(sql).toHaveAttribute("download");
+    expect(sql.nextElementSibling).toBe(manifest);
+    // 2. Body: a 4-cell stat strip and the stamp beside it; no separate stamp band or 2×2 grid
+    const strip = within(cert).getByTestId("stat-strip");
+    expect([...strip.querySelectorAll("dt")].map((d) => d.textContent)).toEqual(["Header rows", "Table rows", "Property-test cases", "Last touched"]);
+    expect(strip.className).toContain("sm:grid-cols-4");
+    expect(within(strip).getByText("1,600")).toBeInTheDocument();
+    expect(within(cert).getByTestId("ghost-dormant")).toHaveTextContent(/^2 Aug 2019 \(\d+y dormant\)$/);
+    // 3. The checksum on one slim line, with Copy
+    const line = within(cert).getByTestId("checksum-line");
+    expect(within(line).getByTestId("ghost-table-checksum")).toHaveTextContent(PROOF.table_checksum);
+    expect(within(line).getByRole("button", { name: "Copy checksum" })).toBeInTheDocument();
+    // 4. Column-level proof: collapsed when every column matches
+    const proofRow = within(cert).getByTestId("column-proof");
+    expect(proofRow).toHaveAttribute("data-state", "pass");
+    const toggle = within(proofRow).getByRole("button", { name: /Column-level proof/ });
+    expect(toggle).toHaveTextContent(`Column-level proof · ${PROOF.columns.length} / ${PROOF.columns.length} columns verified ✓`);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(within(cert).queryByTestId("proof-grid")).not.toBeInTheDocument();
+    await userEvent.click(toggle);
     const grid = within(cert).getByTestId("proof-grid");
     expect(within(grid).getByTestId("proof-name")).toHaveAttribute("data-match", "true");
     expect(within(grid).getAllByLabelText("matches")).toHaveLength(9); // 4 + 5 metrics
     expect(within(grid).getAllByLabelText("not applicable")).toHaveLength(1); // no sum for text
-    expect(within(cert).getByRole("link", { name: "Download manifest" })).toHaveAttribute(
-      "href", `/api/resurrections/${ID}/manifest`
-    );
-    // Next to it, for a verified resurrection: the verified SQL export
-    const sql = within(cert).getByRole("link", { name: "Download verified SQL" });
-    expect(sql).toHaveAttribute("href", `/api/resurrections/${ID}/export.sql`);
-    expect(sql).toHaveAttribute("download");
-    expect(within(cert).getByRole("link", { name: "Download manifest" }).nextElementSibling).toBe(sql);
+    // 5. One footer row: Re-verify · Try to rewrite history · audit chain
+    const footers = within(cert).getAllByTestId("cert-footer");
+    expect(footers).toHaveLength(1);
+    const footer = footers[0];
+    expect(within(footer).getByRole("button", { name: "Re-verify against source" })).toBeInTheDocument();
+    const rewrite = within(footer).getByRole("button", { name: "Try to rewrite history" });
+    expect(rewrite.className).toContain("text-zinc-400"); // muted, link-style
+    expect(within(footer).getByTestId("ghost-chain")).toHaveTextContent("Audit chain intact ✓ · certificate #42");
+    // The separate manifest note line is gone
+    expect(cert).not.toHaveTextContent("The manifest is unsigned W3C PROV-style JSON-LD.");
+  });
+
+  it("states the real results when they fail: records lost and values not verified, in red", async () => {
+    const short: Proof = {
+      ...PROOF,
+      table_record_count: PROOF.header_record_count - 1,
+      all_match: false,
+      checks: { ...PROOF.checks, record_count_ok: false },
+      check_results: PROOF.check_results.map((c) => (c.id === "record_count" ? { ...c, passed: false } : c)),
+    };
+    serveGhost(short);
+    render(<GhostDiffPage id={ID} />);
+    const header = within(await screen.findByTestId("ghost-certificate")).getByTestId("cert-header");
+    expect(within(header).getByTestId("cert-status")).toHaveTextContent("✕ Failed");
+    expect(within(header).getByTestId("cert-checks")).toHaveTextContent("2/3 checks");
+    expect(within(header).getByTestId("cert-results")).toHaveTextContent("1 record lost · values not verified");
+    expect(within(header).getByTestId("cert-results").className).toContain("text-rose-300");
+    expect(within(header).queryByRole("link", { name: "Download verified SQL" })).not.toBeInTheDocument();
   });
 
   it("shows ✓ VERIFIED with the emerald accent only when verification passed", async () => {
@@ -155,6 +209,24 @@ describe("Ghost Diff page", () => {
     expect(screen.getByTestId("lazarus-detail")).toHaveTextContent("verification failed: round trip");
   });
 
+  it("opens the column-level proof, in red, when any column failed", async () => {
+    const broken: Proof = {
+      ...PROOF,
+      all_match: false,
+      columns: [PROOF.columns[0], { ...PROOF.columns[1], all_match: false, match: { ...PROOF.columns[1].match, sha256: false } }],
+    };
+    serveGhost(broken);
+    render(<GhostDiffPage id={ID} />);
+    const cert = await screen.findByTestId("ghost-certificate");
+    const proofRow = within(cert).getByTestId("column-proof");
+    expect(proofRow).toHaveAttribute("data-state", "fail");
+    const toggle = within(proofRow).getByRole("button", { name: /Column-level proof/ });
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(toggle).toHaveTextContent(`Column-level proof · 1 / ${broken.columns.length} columns verified ✕`);
+    expect(toggle.className).toContain("border-rose-500/30");
+    expect(within(cert).getByTestId("proof-grid")).toBeInTheDocument();
+  });
+
   it("never says cryptographic, attestation or signed on the page", async () => {
     serveGhost();
     const { container } = render(<GhostDiffPage id={ID} />);
@@ -163,6 +235,7 @@ describe("Ghost Diff page", () => {
     expect(html).not.toMatch(/cryptograph/);
     expect(html).not.toMatch(/attestation/);
     expect(html).not.toMatch(/\bsigned\b/); // "unsigned" (the honest manifest label) is allowed
+    expect(html).not.toMatch(/fuzz/);
   });
 
   it("marks mismatched metrics in the proof grid", async () => {
