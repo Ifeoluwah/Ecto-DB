@@ -18,6 +18,7 @@ import { HexDump, HexLegend, type ByteRange } from "./HexDump";
 import { SchemaTable } from "./SchemaTable";
 import { ShaLine } from "./ShaLine";
 import { prefersReducedMotion, useRitual } from "./useRitual";
+import { inViewport, scrollWithin } from "../../lib/scrollWithin";
 
 type State =
   | { kind: "loading" }
@@ -93,7 +94,12 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
   const hexRef = useRef<HTMLDivElement>(null);
   const sideRef = useRef<HTMLDivElement>(null);
   const hexSectionRef = useRef<HTMLElement>(null);
-  const [highlight, setHighlight] = useState<{ key: string | null; source: Source }>({ key: null, source: "hex" });
+  // ollow is true only for keyboard focus: hover highlights, it never scrolls.
+  const [highlight, setHighlight] = useState<{ key: string | null; source: Source; follow: boolean }>({
+    key: null,
+    source: "hex",
+    follow: false,
+  });
   // Per-check results, re-checked against the stored source. Null while loading,
   // or when the source file is not stored (then the dots stay grey).
   const [checks, setChecks] = useState<CheckResult[] | null>(null);
@@ -126,16 +132,21 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
     [model.spans]
   );
 
-  // Clicking a field card: expand if collapsed, then scroll to and highlight its descriptor bytes.
+  // Selecting a field (row click or arrow keys): expand if collapsed, then
+  // scroll the hex container to its descriptor bytes and keep them highlighted.
+  // A click may scroll the page once to bring the hex view into sight; arrow
+  // keys never move the page.
   const selectField = useCallback(
-    (group: string) => {
+    (group: string, via: "click" | "key" = "click") => {
       const offset = firstOffset(group);
       setExpanded(true);
       setPinned(group);
       setMark(null);
       if (offset !== null) jumpTo(offset);
-      const behavior: ScrollBehavior = prefersReducedMotion() ? "auto" : "smooth";
-      hexSectionRef.current?.scrollIntoView({ block: "nearest", behavior });
+      const section = hexSectionRef.current;
+      if (via === "click" && section && !inViewport(section)) {
+        section.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+      }
     },
     [firstOffset, jumpTo]
   );
@@ -191,20 +202,22 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
     setSearchNote("");
   };
 
-  const fromHex = useCallback((key: string | null) => {
-    setHighlight((h) => (h.key === key && h.source === "hex" ? h : { key, source: "hex" }));
+  const fromHex = useCallback((key: string | null, follow = false) => {
+    setHighlight((h) => (h.key === key && h.source === "hex" && h.follow === follow ? h : { key, source: "hex", follow }));
   }, []);
-  const fromSide = useCallback((key: string | null) => {
-    setHighlight((h) => (h.key === key && h.source === "side" ? h : { key, source: "side" }));
+  const fromSide = useCallback((key: string | null, follow = false) => {
+    setHighlight((h) => (h.key === key && h.source === "side" && h.follow === follow ? h : { key, source: "side", follow }));
   }, []);
 
-  // Follow the highlight in the other pane: hovering or focusing a card or fact
-  // scrolls the hex to its first span; hovering a span scrolls to its card or fact.
+  // Follow the highlight in the other pane, on keyboard focus only (clicks and
+  // arrows go through selectField). Hover never scrolls. Only the other pane's
+  // own scroll container moves, never the window, and only if the target is
+  // outside its visible area.
   useEffect(() => {
-    if (!highlight.key) return;
-    // The compact preview has no scroller of its own; following would scroll the page.
+    if (!highlight.key || !highlight.follow) return;
+    // The compact preview has no scroller of its own.
     if (highlight.source === "side" && !expanded) return;
-    const behavior: ScrollBehavior = prefersReducedMotion() ? "auto" : "smooth";
+    const smooth = !prefersReducedMotion();
     const target =
       highlight.source === "side"
         ? Array.from(hexRef.current?.querySelectorAll<HTMLElement>("[data-span-start]") ?? []).find(
@@ -213,7 +226,7 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
         : Array.from(sideRef.current?.querySelectorAll<HTMLElement>("[data-group][tabindex]") ?? []).find(
             (el) => el.dataset.group === highlight.key
           );
-    if (target) target.scrollIntoView({ block: "nearest", behavior });
+    if (target) scrollWithin(highlight.source === "side" ? hexRef.current : sideRef.current, target, smooth);
     else if (highlight.source === "side") {
       // Not rendered (virtualised out of view): scroll the full view to it instead.
       const offset = firstOffset(highlight.key);

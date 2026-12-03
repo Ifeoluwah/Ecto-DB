@@ -377,3 +377,11 @@
 **What Kiro did:** SchemaTable.tsx; GET /api/resurrections/{id} now returns the table's actual column types (information_schema); FieldCard and the X-Ray's Inferred-label request removed (the labels API stays in the backend). Card-based tests now target rows; label lifecycle/slot tests and the Enter-on-card test removed with the features; new schema tests. Backend 400 passed, 1 skipped; frontend 131 passed; build OK; ritual e2e passes.
 **Correction:** none
 **Kiro feature used:** chat
+
+## Fix: X-Ray scroll jumping
+
+**Date:** 2026-12-03
+**User prompt:** Bug: scrolling the X-Ray page jumps back up; the follow-the-highlight effect calls scrollIntoView on hover, which scrolls the window. Hover must only highlight; follow only on click or keyboard; scroll only the pane's own container (scrollTop), only when the target is out of view; selectField may scroll the page once, on click only (summary).
+**What Kiro did:** Highlight state now records whether it came from hover or focus; the follow effect runs on focus only and uses scrollWithin() (sets the container's scrollTop, no-op when the container does not scroll or the target is visible); the hex jump only scrolls when the row is out of view; selectField scrolls the page only on click and only if the hex section is off-screen; arrow keys never move the page. Two tests that asserted the old hover/focus scrollIntoView behaviour were rewritten to the new rule; new scroll.test.tsx. Frontend 138 passed; build OK; ritual e2e passes; live wheel-scroll over the hex view and schema rows: 0 backward jumps.
+**Correction:** the spec 05 "strong linked hover" polish made hover scroll the other pane with scrollIntoView, which scrolled the whole window and pulled the page back while scrolling. Hover now only highlights.
+**Kiro feature used:** chat

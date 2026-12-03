@@ -22,7 +22,7 @@ export const HeaderFacts = memo(function HeaderFacts({
   encoding: string;
   encodingSource: EncodingSource;
   activeGroup: string | null;
-  onActivate: (key: string | null) => void;
+  onActivate: (key: string | null, follow?: boolean) => void;
   today?: Date;
   /** Ritual: each fact types in, one after another. The real text is in the DOM throughout. */
   animate?: boolean;
@@ -87,7 +87,7 @@ export const HeaderFacts = memo(function HeaderFacts({
         aria-current={active ? "true" : undefined}
         onMouseEnter={() => onActivate(group)}
         onMouseLeave={() => onActivate(null)}
-        onFocus={() => onActivate(group)}
+        onFocus={() => onActivate(group, true)}
         onBlur={() => onActivate(null)}
         className={`flex items-baseline justify-between gap-4 rounded-md border px-3 py-1.5 transition-shadow duration-150 ${
           active ? `border-transparent bg-ghost/10 ${ACTIVE_RING}` : "border-transparent"

@@ -80,8 +80,9 @@ export function SchemaTable({
   columnTypes: Map<string, string> | null;
   activeGroup: string | null;
   selectedGroup: string | null;
-  onActivate: (group: string | null) => void;
-  onSelect: (group: string) => void;
+  onActivate: (group: string | null, follow?: boolean) => void;
+  /** "click" may scroll the page once to the hex view; "key" (arrows) never does. */
+  onSelect: (group: string, via: "click" | "key") => void;
   animate?: boolean;
 }) {
   const [query, setQuery] = useState("");
@@ -113,7 +114,7 @@ export function SchemaTable({
     const at = filtered.findIndex((r) => r.group === selectedGroup);
     const next =
       at < 0 ? (e.key === "ArrowDown" ? 0 : filtered.length - 1) : Math.min(filtered.length - 1, Math.max(0, at + (e.key === "ArrowDown" ? 1 : -1)));
-    onSelect(filtered[next].group);
+    onSelect(filtered[next].group, "key");
   };
 
   return (
@@ -194,9 +195,9 @@ export function SchemaTable({
                   aria-selected={isSelected}
                   onMouseEnter={() => onActivate(r.group)}
                   onMouseLeave={() => onActivate(null)}
-                  onFocus={() => onActivate(r.group)}
+                  onFocus={() => onActivate(r.group, true)}
                   onBlur={() => onActivate(null)}
-                  onClick={() => onSelect(r.group)}
+                  onClick={() => onSelect(r.group, "click")}
                   style={animate ? { animationDelay: `${RITUAL.cardsStart + i * RITUAL.cardStagger}ms` } : undefined}
                   className={`cursor-pointer border-b border-edge/60 border-l-2 last:border-b-0 ${
                     isSelected ? "border-l-ghost bg-ghost/10" : isActive ? "border-l-transparent bg-ghost/5" : "border-l-transparent hover:bg-ghost/5"

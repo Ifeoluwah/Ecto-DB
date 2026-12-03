@@ -174,15 +174,15 @@ describe("linked highlighting", () => {
     await user.tab();
     expect(document.activeElement).toBe(starts[0]);
     expect(fact("Version")).toHaveAttribute("data-active", "true");
-    // Focusing a span scrolls its header fact into view in the side pane
-    expect(scrolled).toEqual([fact("Version")]);
+    // Focus follows only by scrolling a pane's own container, never with
+    // scrollIntoView (which would move the window); see scroll.test.tsx.
+    expect(scrolled).toEqual([]);
 
     act(() => card("TEL_NO").focus());
     expect(card("TEL_NO")).toHaveAttribute("aria-current", "true");
     expect(cells("field:TEL_NO").every((c) => c.dataset.active === "true")).toBe(true);
-    // Focusing the card scrolls its first span (the name bytes) into view
     const telStart = Array.from(starts).find((s) => s.dataset.group === "field:TEL_NO")!;
-    expect(scrolled).toEqual([fact("Version"), telStart]);
+    expect(scrolled).toEqual([]);
     expect(telStart.getAttribute("aria-label")).toBe("TEL_NO field name, offset 64, 11 bytes, value TEL_NO");
   });
 });

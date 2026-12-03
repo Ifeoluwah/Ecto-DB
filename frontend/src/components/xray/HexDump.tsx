@@ -23,7 +23,8 @@ type Props = {
   firstRecordOffset: number | null;
   activeGroup: string | null;
   revealed: number;
-  onActivate: (groupKey: string | null) => void;
+  /** Hover passes follow=false (highlight only); keyboard focus passes follow=true. */
+  onActivate: (groupKey: string | null, follow?: boolean) => void;
   /** During the ritual: ms over which rows stream in, row by row; null when static. */
   streamMs?: number | null;
 };
@@ -321,7 +322,12 @@ export const HexDump = memo(function HexDump({
     if (index < 0) return;
     const el = scrollRef?.current;
     const height = el?.clientHeight || FALLBACK_VIEWPORT;
-    const top = Math.max(0, index * ROW_H - Math.floor(height / 3));
+    const current = el?.scrollTop ?? 0;
+    const rowTop = index * ROW_H;
+    // Already visible inside the hex container: leave it where it is.
+    if (rowTop >= current && rowTop + ROW_H <= current + height) return;
+    // Only the hex view's own container scrolls; never the window.
+    const top = Math.max(0, rowTop - Math.floor(height / 3));
     if (el) el.scrollTop = top;
     setView({ top, height });
   }, [jumpTo, mode, items, scrollRef]);
@@ -332,7 +338,7 @@ export const HexDump = memo(function HexDump({
   const windowItems = items.slice(first, last);
 
   const onOver = (e: MouseEvent) => onActivate(groupFrom(e.target));
-  const onFocus = (e: FocusEvent) => onActivate(groupFrom(e.target));
+  const onFocus = (e: FocusEvent) => onActivate(groupFrom(e.target), true);
 
   return (
     <div

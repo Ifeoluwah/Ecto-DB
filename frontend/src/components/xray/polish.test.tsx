@@ -96,7 +96,7 @@ describe("2. strong linked hover and focus", () => {
     expect(spanCells().every((c) => c.dataset.state === "idle")).toBe(true);
   });
 
-  it("hovering scrolls the other pane: span -> card, card -> span", async () => {
+  it("hovering only highlights: it never scrolls either pane or the page", async () => {
     setReducedMotion(true);
     const scrolled: Element[] = [];
     Element.prototype.scrollIntoView = function (this: Element) {
@@ -106,14 +106,12 @@ describe("2. strong linked hover and focus", () => {
     // The hex view is compact by default; these checks need every row.
     fireEvent.click(screen.getByRole("button", { name: "Show full X-Ray" }));
     fireEvent.mouseOver(cells("field:NAME")[2]);
-    expect(scrolled).toEqual([card("NAME")]);
-
+    expect(card("NAME")).toHaveAttribute("data-active", "true");
     fireEvent.mouseLeave(screen.getByRole("group", { name: /Hex dump/ }));
     fireEvent.mouseEnter(card("TEL_NO"));
-    const telStart = document.querySelector<HTMLElement>('[data-span-start][data-group="field:TEL_NO"]');
-    expect(scrolled).toEqual([card("NAME"), telStart]);
-  });
-});
+    expect(cells("field:TEL_NO").every((c) => c.dataset.active === "true")).toBe(true);
+    expect(scrolled).toEqual([]);
+  });});
 
 describe("3. encoding callout", () => {
   it("explains a Detected encoding with server-side evidence", async () => {
