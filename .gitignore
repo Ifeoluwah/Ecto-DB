@@ -1,4 +1,8 @@
 .env
+# Any other env file (e.g. .env.prod, .env.local) except the documented examples
+.env.*
+!.env.example
+!.env.prod.example
 __pycache__/
 *.pyc
 *.pyo

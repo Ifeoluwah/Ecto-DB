@@ -2,3 +2,6 @@
 # for Windows); the image installs its own for Linux.
 node_modules
 dist
+
+# Local browser-check output (gitignored)
+e2e/screenshots

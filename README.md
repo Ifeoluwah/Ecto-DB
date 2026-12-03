@@ -19,6 +19,10 @@ Python 3.12 (FastAPI), PostgreSQL 16, PostGraphile v4, React + TypeScript + Vite
 
 Work in progress. Setup instructions coming soon.
 
+## Deploy
+
+Production runs on one VM with `docker-compose.prod.yml`, with Caddy serving HTTPS. See [DEPLOY.md](DEPLOY.md) for the exact steps, and [.env.prod.example](.env.prod.example) for every variable.
+
 ## Use Lazarus from Kiro (MCP)
 
 The MCP server (`backend/app/mcp_server/`, FastMCP, stdio) runs inside the backend container and exposes six tools from the shared guarded tool layer in `backend/app/tools/`:

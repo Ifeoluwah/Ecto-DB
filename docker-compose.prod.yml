@@ -1,0 +1,150 @@
+# docker-compose.prod.yml: production on one VM (spec 08). Separate from the
+# dev file (docker-compose.yml), which publishes database and service ports.
+#
+#   docker compose -f docker-compose.prod.yml up -d --build    (or scripts/deploy.sh)
+#
+# Every value comes from .env on the server (see .env.prod.example); nothing
+# secret is in this file. Caddy is the only service with published ports.
+# No running service is given superuser credentials: POSTGRES_PASSWORD reaches
+# the postgres container only, where the image uses it to create the database
+# and run the init scripts on first boot.
+name: lazarus-prod
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+      # Read by init.sh on first boot only.
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}
+      INGESTOR_PASSWORD: ${INGESTOR_PASSWORD:?set INGESTOR_PASSWORD in .env}
+      READONLY_PASSWORD: ${READONLY_PASSWORD:?set READONLY_PASSWORD in .env}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      # Run once, in name order, when pg_data is first created.
+      - ./backend/db/init.sh:/docker-entrypoint-initdb.d/10-init.sh:ro
+      - ./backend/db/prod/postgraphile-watch.sql:/docker-entrypoint-initdb.d/20-postgraphile-watch.sql:ro
+    # No published port: only services on this compose network can reach it.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+    logging: *logging
+
+  # PostGraphile v4, pinned, with the dev flags minus --owner-connection: the
+  # watch fixtures are installed at first boot (20-postgraphile-watch.sql), so it
+  # runs as lazarus_readonly only. --disable-query-log keeps queries out of the logs.
+  postgraphile:
+    image: graphile/postgraphile:4.14.1
+    command: >
+      --connection postgresql://lazarus_readonly:${READONLY_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      --schema resurrected
+      --watch
+      --disable-default-mutations
+      --retry-on-init-fail
+      --disable-query-log
+      --port 5000
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null --header 'Content-Type: application/json' --post-data '{\"query\":\"{__typename}\"}' http://127.0.0.1:5000/graphql"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+    logging: *logging
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    # One worker (the rate limiters and demo locks are in memory), no --reload.
+    command: >
+      uvicorn app.main:app --host 0.0.0.0 --port 8000
+      --workers 1 --no-server-header --timeout-keep-alive 5 --timeout-graceful-shutdown 20
+    environment:
+      INGESTOR_DATABASE_URL: postgresql://lazarus_ingestor:${INGESTOR_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      READONLY_DATABASE_URL: postgresql://lazarus_readonly:${READONLY_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      POSTGRAPHILE_URL: http://postgraphile:5000/graphql
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.groq.com/openai/v1}
+      LLM_MODEL: ${LLM_MODEL:-openai/gpt-oss-120b}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      KIRO_ENGINE_ENABLED: ${KIRO_ENGINE_ENABLED:-false}
+      PII_NHS_COLUMNS: ${PII_NHS_COLUMNS:-}
+      SAMPLE_DATA_DIR: /sample-data
+      # Safe only because the backend has no published port: every request
+      # arrives through Caddy, which sets X-Forwarded-For itself.
+      TRUST_FORWARDED_FOR: "true"
+      SEED_SAMPLES: "true"
+    volumes:
+      - ./sample-data:/sample-data:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # Healthy when the API answers and both database pools are reachable
+    # (/api/health returns 503 with details when another check fails).
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import json, sys, urllib.request, urllib.error
+          try:
+              body = urllib.request.urlopen("http://127.0.0.1:8000/api/health", timeout=8).read()
+          except urllib.error.HTTPError as e:
+              body = e.read()
+          sys.exit(0 if json.loads(body).get("pools_reachable") else 1)
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 40s
+    restart: unless-stopped
+    logging: *logging
+
+  # The only public entry: HTTPS for SITE_HOST, the SPA, /api and /graphql.
+  caddy:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.prod
+    environment:
+      SITE_HOST: ${SITE_HOST:?set SITE_HOST in .env}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data      # certificates and keys: keep across rebuilds
+      - caddy_config:/config
+    depends_on:
+      backend:
+        condition: service_healthy
+      postgraphile:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  pg_data:
+  caddy_data:
+  caddy_config:

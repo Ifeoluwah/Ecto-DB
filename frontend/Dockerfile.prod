@@ -1,0 +1,12 @@
+# frontend/Dockerfile.prod (spec 08 R2.1): build the SPA, then serve it with Caddy.
+# The Caddyfile is mounted by docker-compose.prod.yml (deploy/Caddyfile).
+
+FROM node:20-slim AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
+RUN npm run build
+
+FROM caddy:2.10-alpine
+COPY --from=build /app/dist /srv

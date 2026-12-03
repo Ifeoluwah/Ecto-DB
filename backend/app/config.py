@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     # Use the first X-Forwarded-For address as the client IP. Only enable behind
     # a reverse proxy that sets it; otherwise clients could choose their own key.
     trust_forwarded_for: bool = False
+    # Resurrect the sample files once on a fresh deployment (app/seed.py). On in
+    # docker-compose.prod.yml; off by default so dev and tests never seed.
+    seed_samples: bool = False
 
 
 settings = Settings()

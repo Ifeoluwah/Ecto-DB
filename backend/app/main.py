@@ -59,7 +59,13 @@ async def lifespan(app: FastAPI):
     await startup_check(api_context())
     from .verifier.source import backfill_sample_sources
     await backfill_sample_sources(api_context())
+    seeding = None
+    if settings.seed_samples:
+        from .seed import seed_on_startup
+        seeding = asyncio.create_task(seed_on_startup())  # in the background: /api/health answers meanwhile
     yield
+    if seeding is not None and not seeding.done():
+        seeding.cancel()
     await close_pools()
 
 
