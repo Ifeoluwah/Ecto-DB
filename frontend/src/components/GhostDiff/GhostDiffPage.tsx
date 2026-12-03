@@ -99,7 +99,7 @@ export function GhostDiffPage({ id }: { id?: string }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-bone">Ghost Diff &amp; Certificate</h1>
+          <h1 className="text-2xl font-medium tracking-tight text-bone">Ghost Diff &amp; Certificate</h1>
           <p className="mt-1 text-sm text-ash">What standard tools did to this file with default settings, and what Lazarus kept, field by field.</p>
         </div>
         {choices && choices.length > 0 && picker}
@@ -124,7 +124,7 @@ export function GhostDiffPage({ id }: { id?: string }) {
 
       {state.kind === "ready" && facts && current && (
         <>
-          <RealToolsHero data={state.data.tools} />
+          <RealToolsHero data={state.data.tools} verification={verification.state} />
 
           {verification.state.kind === "ready" ? (
             <CertificateCard id={current} proof={verification.state.proof} facts={facts} cracked={cracked}>

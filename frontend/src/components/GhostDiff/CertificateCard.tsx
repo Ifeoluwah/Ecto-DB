@@ -3,6 +3,7 @@ import { manifestUrl, type Proof, type ProofMetric } from "../../api";
 import type { HeaderFacts } from "../../lib/byteMap";
 import { dormancy, formatHeaderDate } from "../../lib/time";
 import { Badge } from "../Badge";
+import { CopyButton } from "../CopyButton";
 import { CheckDots } from "../CheckDots";
 import { PendingDots, VerifyError, VerifyingLine } from "../VerifyStatus";
 import type { ProofState } from "../../lib/useProof";
@@ -167,40 +168,73 @@ export function CertificateCard({
   const cert = proof.certificate;
   const chain = proof.audit_chain;
   const ok = proof.all_match && !cracked;
+  // Verified only when the column proof matches and every re-checked check passed.
+  const verified = ok && (proof.check_results ?? []).every((c) => c.passed);
   return (
     <section
       aria-labelledby="ghost-cert-heading"
       data-testid="ghost-certificate"
       data-state={cracked ? "cracked" : ok ? "verified" : "mismatch"}
-      className={`panel relative space-y-4 overflow-hidden p-5 ${cracked ? "border-blood shadow-[0_0_18px_rgba(255,107,107,0.35)]" : ""}`}
+      className={`panel relative space-y-4 overflow-hidden border-t p-5 ${
+        verified ? "border-t-emerald-400/70" : "border-t-blood/80"
+      } ${cracked ? "border-blood shadow-[0_0_18px_rgba(255,107,107,0.35)]" : ""}`}
     >
+      {verified && (
+        <div
+          aria-hidden="true"
+          data-testid="certificate-glow"
+          className="pointer-events-none absolute -right-28 -top-28 h-72 w-72 rounded-full bg-[radial-gradient(circle,rgba(16,185,129,0.12),transparent_70%)]"
+        />
+      )}
       {cracked && (
         <svg aria-hidden="true" data-testid="certificate-crack" className="pointer-events-none absolute right-6 top-0 h-40 w-24" viewBox="0 0 60 100" fill="none">
           <path d="M40 0 L30 22 L42 34 L24 58 L36 70 L20 100" stroke="#FF6B6B" strokeWidth="2.5" strokeLinejoin="bevel" />
           <path d="M30 22 L18 30 M24 58 L12 62" stroke="#FF6B6B" strokeWidth="1.5" />
         </svg>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="ghost-cert-heading" className="label-caps">
-          Resurrection Certificate
-        </h2>
-        <Badge tone="neutral" title="Record counts, SHA-256 checksums and a DBF round-trip export">
-          Hash-based verification
-        </Badge>
+      <div className="relative flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 id="ghost-cert-heading" className="text-base font-medium tracking-tight text-bone">
+            Resurrection Certificate
+          </h2>
+          <span
+            data-testid="cert-status"
+            data-state={verified ? "verified" : "failed"}
+            className={`rounded-full border px-2 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider ${
+              verified ? "border-emerald-400/40 bg-emerald-500/10 text-ghost" : "border-blood/50 bg-blood/10 text-blood"
+            }`}
+          >
+            {verified ? "✓ Verified" : "Failed"}
+          </span>
+          <Badge tone="neutral" title="Record counts, SHA-256 checksums and a DBF round-trip export">
+            Hash-based verification
+          </Badge>
+        </div>
+        <div className="flex items-center gap-2">
+          <CopyButton text={JSON.stringify(proof, null, 2)} label="Copy proof" />
+          <a
+            href={manifestUrl(id)}
+            download
+            title="The manifest is unsigned W3C PROV-style JSON-LD"
+            className="rounded-md border border-emerald-400/40 px-2.5 py-1 text-xs text-ghost hover:bg-emerald-500/10"
+          >
+            Download manifest
+          </a>
+        </div>
       </div>
 
       <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
         <div className="flex justify-between gap-3">
           <dt className="text-ash">Records in header</dt>
-          <dd className="font-mono text-bone">{proof.header_record_count.toLocaleString("en-US")}</dd>
+          <dd className="font-mono tabular-nums text-bone">{proof.header_record_count.toLocaleString("en-US")}</dd>
         </div>
         <div className="flex justify-between gap-3">
           <dt className="text-ash">Records in table</dt>
-          <dd className="font-mono text-bone" data-testid="table-records">{proof.table_record_count.toLocaleString("en-US")}</dd>
+          <dd className="font-mono tabular-nums text-bone" data-testid="table-records">{proof.table_record_count.toLocaleString("en-US")}</dd>
         </div>
         <div className="flex justify-between gap-3">
           <dt className="text-ash">Property-test cases</dt>
-          <dd className="font-mono text-bone">{cert?.property_test_example_count?.toLocaleString("en-US") ?? "not recorded"}</dd>
+          <dd className="font-mono tabular-nums text-bone">{cert?.property_test_example_count?.toLocaleString("en-US") ?? "not recorded"}</dd>
         </div>
         <div className="flex justify-between gap-3">
           <dt className="text-ash">Time of death</dt>
@@ -212,7 +246,12 @@ export function CertificateCard({
         </div>
         <div className="sm:col-span-2">
           <dt className="text-ash">Table checksum (SHA-256 of normalised values)</dt>
-          <dd className="break-all font-mono text-xs text-bone" data-testid="ghost-table-checksum">{proof.table_checksum}</dd>
+          <dd className="well mt-1 flex items-center gap-2 px-3 py-1.5">
+            <span className="min-w-0 flex-1 break-all font-mono text-xs tabular-nums text-bone" data-testid="ghost-table-checksum">
+              {proof.table_checksum}
+            </span>
+            <CopyButton text={proof.table_checksum} label="Copy checksum" className="shrink-0" />
+          </dd>
         </div>
       </dl>
 
@@ -232,13 +271,6 @@ export function CertificateCard({
           {chain ? (chain.chain_intact ? "Audit chain intact ✓" : `Audit chain broken at seq ${chain.first_broken_seq}`) : "Audit chain not checked"}
           {cert ? ` · certificate #${cert.seq}` : " · no certificate for this table"}
         </span>
-        <a
-          href={manifestUrl(id)}
-          download
-          className="rounded-md border border-ghost/60 px-3 py-1.5 text-ghost hover:bg-ghost/10"
-        >
-          Download verification manifest
-        </a>
       </div>
       <p className="text-xs text-ash">The manifest is unsigned W3C PROV-style JSON-LD.</p>
     </section>

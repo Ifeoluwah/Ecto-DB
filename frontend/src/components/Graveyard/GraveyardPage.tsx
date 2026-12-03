@@ -106,7 +106,7 @@ export function GraveyardPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-2xl font-bold text-bone">The Graveyard</h1>
+        <h1 className="text-2xl font-medium tracking-tight text-bone">The Graveyard</h1>
         <p className="mt-1 text-sm text-ash">
           Real legacy archives from <span className="font-mono">sample-data/graveyard/</span>.
         </p>
@@ -123,7 +123,7 @@ export function GraveyardPage() {
             <Badge tone="neutral" title="GDAL and pandas run with default settings on each .dbf alone, compared with Lazarus cell by cell">
               {data.label}
             </Badge>
-            <h2 id="graveyard-headline" data-testid="graveyard-headline" className="text-2xl font-bold leading-snug text-bone">
+            <h2 id="graveyard-headline" data-testid="graveyard-headline" className="text-2xl font-medium tracking-tight leading-snug text-bone">
               {data.headline}
             </h2>
           </section>

@@ -260,7 +260,7 @@ export function SeanceConsole() {
   return (
     <div className="space-y-3">
       <div>
-        <h1 className="text-2xl font-bold text-bone">Séance Console</h1>
+        <h1 className="text-2xl font-medium tracking-tight text-bone">Séance Console</h1>
         <p className="mt-1 max-w-prose text-sm text-ash">
           Ask the resurrected archives in plain English. Every query passes three rings: a SELECT-only check that must
           read the archive, the read-only role with a timeout, and an injection scan of the results.

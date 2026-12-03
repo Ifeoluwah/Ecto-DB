@@ -433,7 +433,7 @@ export type Proof = {
 };
 
 /** How a real tool's difference from Lazarus is classified (backend: verifier/realtools.py CLASSES). */
-export type RealToolClassId = "encoding" | "leading_zeros" | "float" | "deleted" | "other";
+export type RealToolClassId = "encoding" | "leading_zeros" | "float" | "deleted" | "number_format" | "other";
 
 export type RealCell = { tool: string; name: string; class: RealToolClassId; value: unknown };
 export type GhostField = {
@@ -502,6 +502,10 @@ export type RealToolResult = {
   timed_out: boolean;
   status: "ok" | "error";
   error: string | null;
+  /** The tool's own exception class when it failed (e.g. "UnicodeDecodeError"), or "Timeout". */
+  error_type?: string | null;
+  /** The text encoding the tool reports reading the .dbf with (e.g. "ISO-8859-1", "ascii"). */
+  encoding_used?: string | null;
   total_altered: number | null;
   rows_returned?: number;
   records?: number;
@@ -520,6 +524,8 @@ export type RealTools = {
   method: string;
   lazarus_altered: number | null;
   headline: string; // built by the backend from the tool results
+  /** The headline in two parts, shown two-tone: [what the tools did, what Lazarus did]. */
+  headline_parts?: [string, string];
   subline: string;
   worst_tool: string | null;
   proof: { tool: string; name: string; example: RealToolExample & { class: RealToolClassId } } | null;

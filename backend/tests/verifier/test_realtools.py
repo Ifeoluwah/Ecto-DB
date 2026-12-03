@@ -26,9 +26,9 @@ from app.verifier.realtools import (
     build_index,
     coerce,
     headline,
+    headline_parts,
     proof,
     run_all,
-    sentence_start,
     subline,
     worst_tool,
 )
@@ -81,7 +81,7 @@ def test_cp1252_declared_exact_counts() -> None:
     # GDAL maps the declared code page to ISO-8859-1: é, ü and £ are the same bytes there,
     # but ’ (0x92) and € (0x80) come back as C1 control characters. Deleted record dropped.
     gdal = r["gdal"]
-    assert _counts(gdal) == {"encoding": 1, "leading_zeros": 0, "float": 0, "deleted": 1, "other": 0}
+    assert _counts(gdal) == {"encoding": 1, "leading_zeros": 0, "float": 0, "deleted": 1, "number_format": 0, "other": 0}
     assert gdal["total_altered"] == 1 + 4  # one garbled value + the 4 values of the dropped record
     enc = next(c for c in gdal["classes"] if c["id"] == "encoding")["examples"][0]
     assert enc == {"row": 4, "column": "name", "lazarus": "O’Brien €5", "tool": "O\x92Brien \x805"}
@@ -91,12 +91,12 @@ def test_cp1252_declared_exact_counts() -> None:
                                 "files": [".dbf"], "cpg_present": False}
 
     # dbfread honours 0x57 as cp1252 and keeps codes as text; it skips the deleted record.
-    assert _counts(r["dbfread_pandas"]) == {"encoding": 0, "leading_zeros": 0, "float": 0, "deleted": 1, "other": 0}
+    assert _counts(r["dbfread_pandas"]) == {"encoding": 0, "leading_zeros": 0, "float": 0, "deleted": 1, "number_format": 0, "other": 0}
     assert r["dbfread_pandas"]["total_altered"] == 4
 
     # CSV round trip of the GDAL frame: GDAL's garbling plus read_csv turning codes into integers.
     csv = r["csv_round_trip"]
-    assert _counts(csv) == {"encoding": 1, "leading_zeros": 2, "float": 0, "deleted": 1, "other": 0}
+    assert _counts(csv) == {"encoding": 1, "leading_zeros": 2, "float": 0, "deleted": 1, "number_format": 0, "other": 0}
     assert csv["total_altered"] == 1 + 2 + 4
     lz = next(c for c in csv["classes"] if c["id"] == "leading_zeros")["examples"]
     assert [(e["lazarus"], e["tool"]) for e in lz] == [("01001", "1001"), ("00720", "720")]
@@ -112,8 +112,8 @@ def test_cp1252_undeclared_dbfread_error_is_the_result() -> None:
     assert db["status"] == "error"
     assert db["error"].startswith("UnicodeDecodeError: 'ascii' codec can't decode byte 0xe9")
     assert db["total_altered"] is None and db["classes"] == []
-    assert _counts(r["gdal"]) == {"encoding": 1, "leading_zeros": 0, "float": 0, "deleted": 1, "other": 0}
-    assert _counts(r["csv_round_trip"]) == {"encoding": 1, "leading_zeros": 2, "float": 0, "deleted": 1, "other": 0}
+    assert _counts(r["gdal"]) == {"encoding": 1, "leading_zeros": 0, "float": 0, "deleted": 1, "number_format": 0, "other": 0}
+    assert _counts(r["csv_round_trip"]) == {"encoding": 1, "leading_zeros": 2, "float": 0, "deleted": 1, "number_format": 0, "other": 0}
 
 
 def test_examples_are_pii_redacted() -> None:
@@ -130,7 +130,7 @@ def test_examples_are_pii_redacted() -> None:
 # ---------------------------------------------------------------------------
 
 def _tool(read, version=lambda: "fake 1.0") -> Tool:
-    return Tool("fake", "Fake tool", "the fake tool", "fake.read(path)", version, read)
+    return Tool("fake", "Fake tool", "the fake tool", "fake.read(path)", version, read, lambda path: "fake-8")
 
 
 def _only(monkeypatch, tool: Tool) -> dict:
@@ -207,9 +207,11 @@ def test_headline_picks_the_worst_tool() -> None:
     tools = [_fake("gdal", "GDAL", total=34), _fake("csv", "a pandas CSV round trip", total=14798),
              _fake("dbf", "pandas with dbfread", status="error")]
     assert worst_tool(tools)["tool"] == "csv"
-    assert headline(tools, 0) == "A pandas CSV round trip (default settings) silently altered 14,798 values in this file. Lazarus: 0."
-    assert headline([_fake("gdal", "GDAL", total=1)], None) == (
-        "GDAL (default settings) silently altered 1 value in this file. Lazarus: no verified certificate yet.")
+    # Two parts: the tools (the worst one's real count), then Lazarus
+    assert headline_parts(tools, 0) == ("Standard tools silently altered up to 14,798 values.", "Lazarus altered 0.")
+    assert headline(tools, 0) == "Standard tools silently altered up to 14,798 values. Lazarus altered 0."
+    assert headline_parts([_fake("gdal", "GDAL", total=1)], None) == (
+        "Standard tools silently altered up to 1 value.", "Lazarus: no verified certificate yet.")
     # A tie goes to the first tool in TOOLS order
     assert worst_tool([_fake("a", "A", total=5), _fake("b", "B", total=5)])["tool"] == "a"
     assert proof(tools)["tool"] == "csv"
@@ -221,11 +223,12 @@ def test_headline_when_nothing_was_altered_or_tools_failed() -> None:
     assert headline(clean, None) == "Standard tools read this file correctly. Lazarus: no verified certificate yet."
     assert proof(clean) is None
     partly = [_fake("gdal", "GDAL"), _fake("dbf", "pandas with dbfread", status="error")]
-    assert headline(partly, 0) == (
-        "No tool that read this file altered a value, but pandas with dbfread failed to read it. Lazarus: 0.")
+    assert headline_parts(partly, 0) == (
+        "No tool that read this file altered a value, but pandas with dbfread failed to read it.", "Lazarus altered 0.")
     failed = [_fake("gdal", "GDAL", status="error"), _fake("dbf", "pandas with dbfread", status="error")]
     assert worst_tool(failed) is None and proof(failed) is None
-    assert headline(failed, 0) == "No standard tool could read this file with default settings. Lazarus: 0."
+    assert headline_parts(failed, 0) == (
+        "No standard tool could read this file with default settings.", "Lazarus altered 0.")
 
 
 def test_subline_reflects_the_cpg() -> None:
@@ -252,6 +255,34 @@ def test_cells_and_missing_rows_match_the_counts() -> None:
     assert [x["tool"] for x in index.cells[(4, "name")]] == ["gdal", "csv_round_trip"]
     assert index.missing[3] == ["GDAL (pyogrio)", "pandas + dbfread", "pandas CSV round trip"]
     assert (1, "name") not in index.cells
+
+
+def test_numeric_text_reformatted_is_a_named_class() -> None:
+    _needs_tools()
+    data = make_dbf(
+        fields=[{"name": "LAT", "type": "C", "length": 11}, {"name": "LON", "type": "C", "length": 12}],
+        records=[{"LAT": "+41.9158651", "LON": "-096.7885168"}, {"LAT": "+18.1871483", "LON": "-065.8711890"}],
+        lang_driver_byte=0x57,
+    )
+    csv = _run(data)["csv_round_trip"]
+    assert _counts(csv) == {"encoding": 0, "leading_zeros": 0, "float": 0, "deleted": 0, "number_format": 4, "other": 0}
+    assert [(c[1], c[3]) for c in csv["cells"]] == [
+        ("lat", "41.9158651"), ("lon", "-96.7885168"), ("lat", "18.1871483"), ("lon", "-65.871189"),
+    ]
+    # GDAL keeps the text as text: nothing to report
+    assert _counts(_run(data)["gdal"])["number_format"] == 0
+
+
+def test_errors_carry_their_real_type_and_the_encoding_used() -> None:
+    _needs_tools()
+    db = _run(cp1252_file(0x00))["dbfread_pandas"]
+    assert db["status"] == "error" and db["error_type"] == "UnicodeDecodeError"
+    assert db["encoding_used"] == "ascii"
+    ok = _run(cp1252_file(0x57))
+    # Declared code page: GDAL recodes to UTF-8 itself (measured; pyogrio reports UTF-8)
+    assert ok["gdal"]["encoding_used"] == "UTF-8 (recoded by GDAL)" and ok["gdal"]["error_type"] is None
+    assert _run(cp1252_file(0x00))["gdal"]["encoding_used"] == "ISO-8859-1"
+    assert ok["dbfread_pandas"]["encoding_used"] == "cp1252"
 
 
 # ---------------------------------------------------------------------------
@@ -298,10 +329,17 @@ async def test_census_end_to_end(ctx) -> None:  # noqa: F811
     # The headline names the tool that altered the most values, with its real count
     worst = max((t for t in body["tools"] if t["status"] == "ok"), key=lambda t: t["total_altered"])
     assert body["worst_tool"] == worst["tool"]
-    assert body["headline"] == (
-        f"{sentence_start(worst['short'])} (default settings) silently altered "
-        f"{worst['total_altered']:,} values in this file. Lazarus: 0."
-    )
+    assert body["headline_parts"] == [
+        f"Standard tools silently altered up to {worst['total_altered']:,} values.", "Lazarus altered 0."
+    ]
+    assert body["headline"] == " ".join(body["headline_parts"])
+    # The encoding each tool reports reading the .dbf with (no .cpg), and dbfread's real error type
+    assert tools["gdal"]["encoding_used"] == "ISO-8859-1"
+    assert tools["csv_round_trip"]["encoding_used"] == "ISO-8859-1, then CSV as UTF-8"
+    assert tools["dbfread_pandas"]["encoding_used"] == "ascii"
+    assert tools["dbfread_pandas"]["error_type"] == "UnicodeDecodeError"
+    # The coordinate text columns come back as the same numbers written differently: a named class, not "other"
+    assert csv["number_format"] > 0 and csv["other"] == 0
     assert body["subline"] == "Given the .dbf alone, as files often travel without their .cpg sidecar."
     assert body["proof"]["tool"] == worst["tool"] and body["proof"]["example"] == worst["first_example"]
     # Per-cell results stay server-side; the response carries affected rows only

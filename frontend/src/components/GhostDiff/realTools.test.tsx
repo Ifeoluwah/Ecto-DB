@@ -1,90 +1,146 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import type { RealTools } from "../../api";
-import { REAL_TOOLS, REAL_TOOLS_CLEAN } from "./ghostFixtures";
-import { RealToolsHero, visible } from "./RealTools";
+import type { Proof, RealTools } from "../../api";
+import type { ProofState } from "../../lib/useProof";
+import { PROOF, REAL_TOOLS, REAL_TOOLS_CLEAN } from "./ghostFixtures";
+import { lazarusStatus, RealToolsHero, splitError, toolDetails, visible } from "./RealTools";
+
+const READY: ProofState = { kind: "ready", proof: PROOF };
+const failedProof = (): Proof => ({
+  ...PROOF,
+  all_match: false,
+  check_results: PROOF.check_results.map((c) => (c.id === "checksum" ? { ...c, passed: false } : c)),
+});
 
 describe("Real tools hero", () => {
-  it("shows the backend's headline naming the worst tool, and its subline", () => {
-    render(<RealToolsHero data={REAL_TOOLS} />);
-    expect(screen.getByTestId("real-headline")).toHaveTextContent(
-      "A pandas CSV round trip (default settings) silently altered 3 values in this file. Lazarus: 0.",
-    );
-    expect(screen.getByTestId("real-subline")).toHaveTextContent(
-      "Given the .dbf alone, as files often travel without their .cpg sidecar.",
-    );
-    expect(screen.getByTestId(`real-tool-${REAL_TOOLS.worst_tool}`)).toHaveAttribute("data-worst", "true");
-    expect(screen.getByTestId("real-tool-gdal")).toHaveAttribute("data-worst", "false");
+  it("shows the two-tone headline from the backend's parts, and the subline", () => {
+    render(<RealToolsHero data={REAL_TOOLS} verification={READY} />);
+    const [tools, lazarus] = REAL_TOOLS.headline_parts!;
+    expect(screen.getByTestId("real-headline")).toHaveTextContent(`${tools} ${lazarus}`);
+    expect(screen.getByTestId("real-headline-lazarus")).toHaveTextContent(lazarus);
+    expect(screen.getByTestId("real-headline-lazarus").className).toContain("text-ghost");
+    expect(screen.getByTestId("real-subline")).toHaveTextContent(REAL_TOOLS.subline);
   });
 
-  it("carries no naive-import wording, including in tooltips", () => {
-    const { container } = render(<RealToolsHero data={REAL_TOOLS} />);
-    expect(container.innerHTML.toLowerCase()).not.toContain("naive");
-  });
-
-  it("builds one compact row per tool from the run: name, version, altered count, classes", () => {
-    render(<RealToolsHero data={REAL_TOOLS} />);
-    expect(screen.getAllByRole("listitem")).toHaveLength(REAL_TOOLS.tools.length);
+  it("builds one aligned row per tool from the run: name, ⓘ details, pills, bar, count", () => {
+    render(<RealToolsHero data={REAL_TOOLS} verification={READY} />);
+    const ok = REAL_TOOLS.tools.filter((t) => t.status === "ok");
+    const max = Math.max(...ok.map((t) => t.total_altered!));
     for (const t of REAL_TOOLS.tools) {
       const row = screen.getByTestId(`real-tool-${t.tool}`);
       expect(row).toHaveTextContent(t.name);
-      expect(within(row).getByTestId("tool-version")).toHaveTextContent(t.version!);
-      if (t.status === "ok") {
-        expect(within(row).getByTestId("tool-total")).toHaveTextContent(`${t.total_altered!.toLocaleString("en-US")} altered`);
-      }
+      const info = within(row).getByTestId("tool-info");
+      expect(info).toHaveAttribute("title", toolDetails(t));
+      expect(info.getAttribute("title")).toContain(t.version!);
+      expect(info.getAttribute("title")).toContain(t.settings.call);
+      if (t.status !== "ok") continue;
+      // One pill per class with a count, from the results
+      const pills = within(row).queryAllByTestId(/^pill-/).map((p) => p.dataset.testid);
+      expect(pills).toEqual(t.classes.filter((c) => c.count > 0).map((c) => `pill-${c.id}`));
+      // Bar proportional to the worst tool
+      expect(within(row).getByTestId("tool-bar")).toHaveAttribute("data-share", ((t.total_altered! / max) * 100).toFixed(2));
+      expect(within(row).getByTestId("tool-total")).toHaveTextContent(`${t.total_altered!.toLocaleString("en-US")} altered`);
     }
     const csv = screen.getByTestId("real-tool-csv_round_trip");
-    expect(within(csv).getByTestId("tool-classes")).toHaveTextContent("(encoding garbled 1 · deleted rows dropped 1 records)");
+    expect(within(csv).getByTestId("pill-encoding")).toHaveTextContent("1 encoding");
+    expect(within(csv).getByTestId("pill-deleted")).toHaveTextContent("1 deleted row dropped");
+    expect(csv).toHaveAttribute("data-worst", "true");
+    expect(within(csv).getByTestId("tool-bar").className).toContain("bg-rose-400");
+    expect(within(screen.getByTestId("real-tool-gdal")).getByTestId("tool-bar").className).toContain("bg-amber");
   });
 
-  it("reports a tool error in its row, not hidden", () => {
-    render(<RealToolsHero data={REAL_TOOLS} />);
-    const row = screen.getByTestId("real-tool-dbfread_pandas");
-    expect(within(row).getByTestId("tool-error")).toHaveTextContent("tool error: UnicodeDecodeError: 'ascii' codec can't decode byte 0xc3");
-    expect(within(row).queryByTestId("tool-total")).not.toBeInTheDocument();
+  it("shows a failed tool's actual error type and message, a dashed failed bar and 'Failed'", () => {
+    render(<RealToolsHero data={REAL_TOOLS} verification={READY} />);
+    const t = REAL_TOOLS.tools.find((x) => x.status === "error")!;
+    const row = screen.getByTestId(`real-tool-${t.tool}`);
+    const pill = within(row).getByTestId("tool-error");
+    expect(pill).toHaveTextContent(`${t.error_type}: 'ascii' codec can't decode byte 0xc3`);
+    expect(pill).toHaveAttribute("title", t.error);
+    expect(within(row).getByTestId("tool-bar")).toHaveAttribute("data-share", "failed");
+    expect(within(row).getByTestId("tool-bar").className).toContain("border-dashed");
+    expect(within(row).getByTestId("tool-total")).toHaveTextContent("Failed");
+    expect(splitError({ error: "Timeout: x", error_type: null })).toEqual({ type: "Timeout", message: "x" });
   });
 
-  it("shows the proof bar from the worst tool's first real affected value", () => {
-    render(<RealToolsHero data={REAL_TOOLS} />);
+  it("pins Lazarus last and reflects the real verification state", () => {
+    const { rerender } = render(<RealToolsHero data={REAL_TOOLS} verification={READY} />);
+    const rows = screen.getAllByRole("row");
+    expect(rows[rows.length - 1]).toBe(screen.getByTestId("lazarus-row"));
+    expect(screen.getByTestId("lazarus-row")).toHaveAttribute("data-state", "pass");
+    expect(screen.getByTestId("lazarus-count")).toHaveTextContent("0 altered");
+    expect(screen.getByTestId("lazarus-detail")).toHaveTextContent("checksum + round trip verified ✓");
+
+    rerender(<RealToolsHero data={REAL_TOOLS} verification={{ kind: "ready", proof: failedProof() }} />);
+    expect(screen.getByTestId("lazarus-row")).toHaveAttribute("data-state", "fail");
+    expect(screen.getByTestId("lazarus-detail")).toHaveTextContent("verification failed: checksum");
+    expect(screen.getByTestId("lazarus-count")).toHaveTextContent("Failed");
+    expect(screen.getByTestId("lazarus-detail")).not.toHaveTextContent("verified ✓");
+
+    rerender(<RealToolsHero data={REAL_TOOLS} verification={{ kind: "loading" }} />);
+    expect(screen.getByTestId("lazarus-detail")).toHaveTextContent("verifying…");
+    rerender(<RealToolsHero data={REAL_TOOLS} verification={{ kind: "error", message: "verification did not complete (timed out after 30 s)" }} />);
+    expect(screen.getByTestId("lazarus-detail")).toHaveTextContent("timed out after 30 s");
+    rerender(<RealToolsHero data={{ ...REAL_TOOLS, lazarus_altered: null }} verification={READY} />);
+    expect(screen.getByTestId("lazarus-detail")).toHaveTextContent("no verified certificate yet");
+    expect(lazarusStatus(null, 0).tone).toBe("pending");
+  });
+
+  it("shows the sample diff from the worst tool's first real affected value and the encoding it used", () => {
+    render(<RealToolsHero data={REAL_TOOLS} verification={READY} />);
     const ex = REAL_TOOLS.proof!.example;
-    expect(screen.getByTestId("tool-side")).toHaveTextContent("pandas CSV round trip default");
+    const tool = REAL_TOOLS.tools.find((t) => t.tool === REAL_TOOLS.proof!.tool)!;
+    expect(screen.getByTestId("tool-side")).toHaveTextContent(`${tool.name} default · ${tool.encoding_used}`);
     expect(screen.getByTestId("tool-value")).toHaveTextContent(String(ex.tool));
-    expect(screen.getByTestId("lazarus-side")).toHaveTextContent(`Lazarus (UTF-8 · row ${ex.row} · NAME)`);
+    expect(screen.getByTestId("lazarus-side")).toHaveTextContent(`Lazarus · UTF-8 · row ${ex.row} · NAME`);
     expect(screen.getByTestId("lazarus-value")).toHaveTextContent(String(ex.lazarus));
   });
 
-  it("says so when no tool altered anything (0), with no proof bar", () => {
-    render(<RealToolsHero data={REAL_TOOLS_CLEAN} />);
+  it("says so when no tool altered anything (0), with no sample diff", () => {
+    render(<RealToolsHero data={REAL_TOOLS_CLEAN} verification={READY} />);
     expect(screen.getByTestId("real-headline")).toHaveTextContent("Standard tools read this file correctly. Lazarus agrees: 0 altered.");
     expect(screen.getByTestId("real-subline")).toHaveTextContent("Given the .dbf with its .cpg sidecar.");
     expect(screen.queryByTestId("proof-bar")).not.toBeInTheDocument();
-    for (const row of screen.getAllByTestId("tool-total")) expect(row).toHaveTextContent("0 altered");
-    expect(screen.queryByTestId("tool-classes")).not.toBeInTheDocument();
+    for (const t of REAL_TOOLS_CLEAN.tools) {
+      const row = screen.getByTestId(`real-tool-${t.tool}`);
+      expect(within(row).getByTestId("tool-total")).toHaveTextContent("0 altered");
+      expect(within(row).queryAllByTestId(/^pill-/)).toHaveLength(0);
+      expect(within(row).getByTestId("tool-bar")).toHaveAttribute("data-share", "0.00");
+    }
   });
 
-  it("uses no fixed numbers, versions or samples: change the data and the hero follows", () => {
+  it("uses no fixed numbers, versions, errors or samples: change the data and the hero follows", () => {
     const changed: RealTools = {
       ...REAL_TOOLS,
-      headline: "GDAL (default settings) silently altered 12,345 values in this file. Lazarus: 0.",
+      headline_parts: ["Standard tools silently altered up to 12,345 values.", "Lazarus altered 0."],
       worst_tool: "gdal",
       lazarus_encoding: "cp850",
       records: 777,
       fields: 9,
       proof: { tool: "gdal", name: "GDAL (pyogrio)", example: { class: "leading_zeros", row: 41, column: "fips", lazarus: "00042", tool: "42" } },
       tools: REAL_TOOLS.tools.map((t) =>
-        t.tool === "gdal" ? { ...t, version: "GDAL 9.9.9 · pyogrio 9.9", total_altered: 12345 } : t,
+        t.tool === "gdal"
+          ? { ...t, version: "GDAL 9.9.9 · pyogrio 9.9", encoding_used: "CP437", total_altered: 12345,
+              classes: t.classes.map((c) => ({ ...c, count: c.id === "number_format" ? 12345 : 0 })) }
+          : t.status === "error" ? { ...t, error_type: "ValueError", error: "ValueError: bad header" } : t,
       ),
     };
-    render(<RealToolsHero data={changed} />);
-    expect(screen.getByTestId("real-headline")).toHaveTextContent("12,345 values");
+    render(<RealToolsHero data={changed} verification={READY} />);
+    expect(screen.getByTestId("real-headline")).toHaveTextContent("up to 12,345 values");
     const gdal = screen.getByTestId("real-tool-gdal");
-    expect(within(gdal).getByTestId("tool-version")).toHaveTextContent("GDAL 9.9.9 · pyogrio 9.9");
+    expect(within(gdal).getByTestId("tool-info").getAttribute("title")).toContain("GDAL 9.9.9 · pyogrio 9.9");
+    expect(within(gdal).getByTestId("pill-number_format")).toHaveTextContent("12,345 numbers reformatted");
     expect(within(gdal).getByTestId("tool-total")).toHaveTextContent("12,345 altered");
-    expect(gdal).toHaveAttribute("data-worst", "true");
-    expect(screen.getByTestId("tool-side")).toHaveTextContent("GDAL (pyogrio) default");
-    expect(screen.getByTestId("lazarus-side")).toHaveTextContent("Lazarus (cp850 · row 41 · FIPS)");
-    expect(screen.getByTestId("tool-value")).toHaveTextContent("42");
+    expect(within(gdal).getByTestId("tool-bar")).toHaveAttribute("data-share", "100.00");
+    expect(screen.getByTestId("tool-side")).toHaveTextContent("GDAL (pyogrio) default · CP437");
+    expect(screen.getByTestId("lazarus-side")).toHaveTextContent("Lazarus · cp850 · row 41 · FIPS");
+    expect(within(screen.getByTestId("real-tool-dbfread_pandas")).getByTestId("tool-error")).toHaveTextContent("ValueError: bad header");
     expect(screen.getByText(/777 records × 9 fields/)).toBeInTheDocument();
+  });
+
+  it("carries no naive-import or forbidden wording, tooltips included", () => {
+    const { container } = render(<RealToolsHero data={REAL_TOOLS} verification={READY} />);
+    const html = container.innerHTML.toLowerCase();
+    for (const word of [/naive/, /cryptograph/, /attestation/, /\bsigned\b/]) expect(html).not.toMatch(word);
   });
 
   it("makes control characters visible", () => {

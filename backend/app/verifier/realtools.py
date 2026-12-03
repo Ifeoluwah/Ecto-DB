@@ -45,12 +45,15 @@ LABEL = "Real tools, default settings"
 MAX_CELLS = 100_000          # per tool, stored for the Ghost Diff record view
 MAX_AFFECTED_ROWS = 10_000
 # Bump when the stored result shape or the comparison changes; older stored rows are then re-run.
-COMPARISON_VERSION = 2
+COMPARISON_VERSION = 3
 SETTINGS_LABEL = "settings: defaults, .dbf only"
 TOOL_TIMEOUT_S = 30.0
 MAX_ERROR_CHARS = 300
 
 CLASSES = [*({"id": r["id"], "title": r["title"]} for r in RULES),
+           # Text that holds a number (e.g. "+41.9158651", "-096.7885168") read as a number and
+           # written back: the same number, but the text (sign, zero padding, trailing zeros) changed.
+           {"id": "number_format", "title": "Numeric text read as a number"},
            {"id": "other", "title": "Other differences"}]
 
 METHOD = (
@@ -59,8 +62,10 @@ METHOD = (
     "text exactly, dates as dates. Blank text and null count as the same, because a DBF text "
     "field cannot hold a null. A difference is classified by the rule that reproduces it "
     "(undeclared encoding read as cp1252, digit-only text read as an integer, a number read as "
-    "float64); other garbled non-ASCII text counts as encoding, any other number change as "
-    "precision drift, anything else as other. Deleted records a tool leaves out count as dropped."
+    "float64); other garbled non-ASCII text counts as encoding; text holding a number that comes "
+    "back as the same number written differently counts as numeric text reformatted; any other "
+    "number change as precision drift, anything else as other. Deleted records a tool leaves out "
+    "count as dropped."
 )
 
 
@@ -72,10 +77,11 @@ METHOD = (
 class Tool:
     id: str
     name: str
-    short: str      # the headline subject, mid-sentence form: "<short> (default settings) silently altered ..."
+    short: str      # mid-sentence form for the Graveyard headline: "<short> (default settings) silently altered ..."
     call: str
     version: Callable[[], str]
     read: Callable[[Path], Any]       # path -> pandas DataFrame
+    encoding: Callable[[Path], str]   # the text encoding the tool says it reads this file with
 
     @property
     def settings(self) -> dict[str, Any]:
@@ -107,6 +113,28 @@ def _read_dbfread(path: Path):
     return pandas.DataFrame(iter(dbfread.DBF(path)))
 
 
+def _gdal_encoding(path: Path) -> str:
+    """What pyogrio reports it decodes GDAL's text with.
+
+    "UTF-8" means GDAL itself recoded the text from the code page it took from the
+    header (pyogrio does not expose which one); with no code page declared and no
+    .cpg, pyogrio reports ISO-8859-1.
+    """
+    import pyogrio
+    encoding = str(pyogrio.read_info(path).get("encoding"))
+    return "UTF-8 (recoded by GDAL)" if encoding.upper().replace("_", "-") == "UTF-8" else encoding
+
+
+def _dbfread_encoding(path: Path) -> str:
+    import dbfread
+    return str(dbfread.DBF(path, load=False).encoding)
+
+
+def _csv_encoding(path: Path) -> str:
+    # pandas writes and reads CSV as UTF-8 by default; the text was already decoded by GDAL.
+    return f"{_gdal_encoding(path)}, then CSV as UTF-8"
+
+
 def _read_csv_round_trip(path: Path):
     import pandas
     csv = path.with_suffix(".csv")
@@ -115,12 +143,13 @@ def _read_csv_round_trip(path: Path):
 
 
 TOOLS: list[Tool] = [
-    Tool("gdal", "GDAL (pyogrio)", "GDAL", "pyogrio.read_dataframe(path)", _gdal_version, _read_gdal),
+    Tool("gdal", "GDAL (pyogrio)", "GDAL", "pyogrio.read_dataframe(path)", _gdal_version, _read_gdal,
+         _gdal_encoding),
     Tool("dbfread_pandas", "pandas + dbfread", "pandas with dbfread", "pandas.DataFrame(iter(dbfread.DBF(path)))",
-         _dbfread_version, _read_dbfread),
+         _dbfread_version, _read_dbfread, _dbfread_encoding),
     Tool("csv_round_trip", "pandas CSV round trip", "a pandas CSV round trip",
          "df = pyogrio.read_dataframe(path); df.to_csv(csv); pandas.read_csv(csv)",
-         _gdal_version, _read_csv_round_trip),
+         _gdal_version, _read_csv_round_trip, _csv_encoding),
 ]
 
 
@@ -129,15 +158,31 @@ def safe_filename(name: str) -> str:
     return base if base.lower().endswith(".dbf") else f"{base}.dbf"
 
 
-def _execute(tool: Tool, data: bytes, filename: str) -> tuple[list[str], list[dict]]:
+class ToolFailed(Exception):
+    """A tool's own exception, with the encoding it reported before it failed."""
+
+    def __init__(self, error: BaseException, encoding: str | None):
+        super().__init__(str(error))
+        self.error = error
+        self.encoding = encoding
+
+
+def _execute(tool: Tool, data: bytes, filename: str) -> tuple[list[str], list[dict], str | None]:
     """Runs in a worker thread: write the .dbf alone to a temp dir and read it with the tool."""
     with tempfile.TemporaryDirectory(prefix="lazarus-realtool-") as tmp:
         path = Path(tmp) / filename
         path.write_bytes(data)
-        df = tool.read(path)
+        try:
+            encoding: str | None = tool.encoding(path)
+        except Exception:
+            encoding = None
+        try:
+            df = tool.read(path)
+        except Exception as exc:
+            raise ToolFailed(exc, encoding) from exc
         columns = [str(c) for c in df.columns]
         rows = [{str(k): v for k, v in r.items()} for r in df.to_dict("records")]
-    return columns, rows
+    return columns, rows, encoding
 
 
 # ---------------------------------------------------------------------------
@@ -227,6 +272,10 @@ def _classify(f: NormalisedField, expected: Any, actual: Any, raw: bytes, undecl
             return rule
     if f.type == "C" and isinstance(actual, str) and any(b >= 0x80 for b in raw):
         return "encoding"
+    if f.type == "C" and isinstance(expected, str) and isinstance(actual, str):
+        a, b = _decimal(expected), _decimal(actual)
+        if a is not None and b is not None and a.is_finite() and b.is_finite():
+            return "number_format" if a == b else "float"
     if isinstance(expected, decimal.Decimal) and isinstance(actual, decimal.Decimal):
         return "float"
     return "other"
@@ -345,7 +394,8 @@ async def tool_version(tool: Tool) -> str | None:
 
 
 def _error_result(base: dict[str, Any], message: str, timed_out: bool = False) -> dict[str, Any]:
-    return {**base, "status": "error", "error": message, "timed_out": timed_out, "total_altered": None,
+    return {**base, "status": "error", "error": message, "error_type": "Timeout" if timed_out else None,
+            "encoding_used": None, "timed_out": timed_out, "total_altered": None,
             "classes": [], "first_example": None, "affected_rows": [], "affected_row_count": 0,
             "cells": [], "cells_truncated": False, "missing_rows": []}
 
@@ -358,18 +408,22 @@ async def run_tool(tool: Tool, data: bytes, filename: str, parse: ParseResult,
     if version is None:
         return _error_result(base, "not installed in this backend image")
     try:
-        columns, rows = await asyncio.wait_for(
+        columns, rows, encoding = await asyncio.wait_for(
             asyncio.to_thread(_execute, tool, data, filename), TOOL_TIMEOUT_S
         )
     except asyncio.TimeoutError:
         return _error_result(base, f"timed out after {TOOL_TIMEOUT_S:g} s", timed_out=True)
+    except ToolFailed as exc:
+        return {**_error_result(base, _error_text(exc.error)), "error_type": type(exc.error).__name__,
+                "encoding_used": exc.encoding}
     except Exception as exc:
-        return _error_result(base, _error_text(exc))
+        return {**_error_result(base, _error_text(exc)), "error_type": type(exc).__name__}
+    base["encoding_used"] = encoding
     try:
         compared = compare_output(parse, normalised, columns, rows)
     except Exception as exc:  # a tool returned a shape we could not compare: say so
         return _error_result(base, f"output could not be compared: {_error_text(exc)}")
-    return {**base, "status": "ok", "error": None, **compared}
+    return {**base, "status": "ok", "error": None, "error_type": None, **compared}
 
 
 async def run_all(data: bytes, filename: str, parse: ParseResult,
@@ -439,18 +493,9 @@ def public(result: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in result.items() if k not in PRIVATE_KEYS}
 
 
-def lazarus_clause(lazarus_altered: int | None) -> str:
-    return "Lazarus: 0." if lazarus_altered == 0 else "Lazarus: no verified certificate yet."
-
-
 def _names(tools: list[dict[str, Any]]) -> str:
     names = [t["short"] for t in tools]
     return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
-
-
-def sentence_start(text: str) -> str:
-    """Capitalise a leading article ("a pandas …" → "A pandas …"); tool names such as pandas stay as written."""
-    return text[0].upper() + text[1:] if text.startswith("a ") else text
 
 
 def worst_tool(tools: list[dict[str, Any]]) -> dict[str, Any] | None:
@@ -459,21 +504,25 @@ def worst_tool(tools: list[dict[str, Any]]) -> dict[str, Any] | None:
     return max(ok, key=lambda t: t["total_altered"]) if ok else None
 
 
-def headline(tools: list[dict[str, Any]], lazarus_altered: int | None) -> str:
+def headline_parts(tools: list[dict[str, Any]], lazarus_altered: int | None) -> tuple[str, str]:
+    """The hero headline in two parts: what the tools did, then what Lazarus did (shown two-tone)."""
     worst = worst_tool(tools)
     failed = [t for t in tools if t["status"] != "ok"]
+    lazarus = "Lazarus altered 0." if lazarus_altered == 0 else "Lazarus: no verified certificate yet."
     if worst is not None and worst["total_altered"] > 0:
         n = worst["total_altered"]
-        return (f"{sentence_start(worst['short'])} (default settings) silently altered {n:,} {'value' if n == 1 else 'values'} "
-                f"in this file. {lazarus_clause(lazarus_altered)}")
+        return f"Standard tools silently altered up to {n:,} {'value' if n == 1 else 'values'}.", lazarus
     if worst is None:
-        return f"No standard tool could read this file with default settings. {lazarus_clause(lazarus_altered)}"
+        return "No standard tool could read this file with default settings.", lazarus
     if failed:
-        return (f"No tool that read this file altered a value, but {_names(failed)} failed to read it. "
-                f"{lazarus_clause(lazarus_altered)}")
+        return f"No tool that read this file altered a value, but {_names(failed)} failed to read it.", lazarus
     if lazarus_altered == 0:
-        return "Standard tools read this file correctly. Lazarus agrees: 0 altered."
-    return f"Standard tools read this file correctly. {lazarus_clause(lazarus_altered)}"
+        return "Standard tools read this file correctly.", "Lazarus agrees: 0 altered."
+    return "Standard tools read this file correctly.", lazarus
+
+
+def headline(tools: list[dict[str, Any]], lazarus_altered: int | None) -> str:
+    return " ".join(headline_parts(tools, lazarus_altered))
 
 
 def subline(tools: list[dict[str, Any]]) -> str:
@@ -512,6 +561,7 @@ async def real_tools_for(ctx: ToolContext, src: Source, lazarus_altered: int | N
         "method": METHOD,
         "lazarus_altered": lazarus_altered,
         "headline": headline(results, lazarus_altered),
+        "headline_parts": list(headline_parts(results, lazarus_altered)),
         "subline": subline(results),
         "worst_tool": (worst_tool(results) or {}).get("tool"),
         "proof": proof(results),

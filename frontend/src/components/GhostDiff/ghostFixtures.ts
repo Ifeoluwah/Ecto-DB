@@ -73,9 +73,9 @@ export const GHOST: GhostPage = {
 };
 
 const SETTINGS = (call: string, cpg = false) => ({ call, options: "defaults", files: [".dbf"], cpg_present: cpg });
-type Counts = Partial<Record<"encoding" | "leading_zeros" | "float" | "deleted" | "other", number>>;
+type Counts = Partial<Record<"encoding" | "leading_zeros" | "float" | "deleted" | "number_format" | "other", number>>;
 const classes = (counts: Counts) =>
-  (["encoding", "leading_zeros", "float", "deleted", "other"] as const).map((id) => ({
+  (["encoding", "leading_zeros", "float", "deleted", "number_format", "other"] as const).map((id) => ({
     id,
     title: id,
     count: counts[id] ?? 0,
@@ -101,7 +101,8 @@ export const REAL_TOOLS: RealTools = {
   fields: 2,
   method: "compared cell by cell",
   lazarus_altered: 0,
-  headline: "A pandas CSV round trip (default settings) silently altered 3 values in this file. Lazarus: 0.",
+  headline: "Standard tools silently altered up to 3 values. Lazarus altered 0.",
+  headline_parts: ["Standard tools silently altered up to 3 values.", "Lazarus altered 0."],
   subline: "Given the .dbf alone, as files often travel without their .cpg sidecar.",
   worst_tool: "csv_round_trip",
   proof: { tool: "csv_round_trip", name: "pandas CSV round trip", example: ENC_EXAMPLE },
@@ -112,6 +113,7 @@ export const REAL_TOOLS: RealTools = {
       tool: "gdal", name: "GDAL (pyogrio)", short: "GDAL", version: "GDAL 3.12.4 · pyogrio 0.13.0",
       settings: SETTINGS("pyogrio.read_dataframe(path)"), settings_label: "settings: defaults, .dbf only",
       run_at: "2026-12-03T10:00:00Z", cached: true, timed_out: false, status: "ok", error: null,
+      error_type: null, encoding_used: "ISO-8859-1",
       total_altered: 2, rows_returned: 1, records: 2, classes: classes({ deleted: 1 }),
       first_example: DROP_EXAMPLE, affected_rows: [2], affected_row_count: 1,
     },
@@ -119,13 +121,15 @@ export const REAL_TOOLS: RealTools = {
       tool: "dbfread_pandas", name: "pandas + dbfread", short: "pandas with dbfread", version: "dbfread 2.0.7 · pandas 3.1.2",
       settings: SETTINGS("pandas.DataFrame(iter(dbfread.DBF(path)))"), settings_label: "settings: defaults, .dbf only",
       run_at: "2026-12-03T10:00:00Z", cached: true, timed_out: false, status: "error",
-      error: "UnicodeDecodeError: 'ascii' codec can't decode byte 0xc3", total_altered: null, classes: [],
+      error: "UnicodeDecodeError: 'ascii' codec can't decode byte 0xc3", error_type: "UnicodeDecodeError",
+      encoding_used: "ascii", total_altered: null, classes: [],
       first_example: null, affected_rows: [], affected_row_count: 0,
     },
     {
       tool: "csv_round_trip", name: "pandas CSV round trip", short: "a pandas CSV round trip", version: "GDAL 3.12.4 · pandas 3.1.2",
       settings: SETTINGS("df.to_csv(csv); pandas.read_csv(csv)"), settings_label: "settings: defaults, .dbf only",
       run_at: "2026-12-03T10:00:00Z", cached: false, timed_out: false, status: "ok", error: null,
+      error_type: null, encoding_used: "ISO-8859-1, then CSV as UTF-8",
       total_altered: 3, rows_returned: 1, records: 2, classes: classes({ encoding: 1, deleted: 1 }),
       first_example: ENC_EXAMPLE, affected_rows: [1, 2], affected_row_count: 2,
     },
@@ -137,6 +141,7 @@ export const REAL_TOOLS_CLEAN: RealTools = {
   ...REAL_TOOLS,
   lazarus_altered: 0,
   headline: "Standard tools read this file correctly. Lazarus agrees: 0 altered.",
+  headline_parts: ["Standard tools read this file correctly.", "Lazarus agrees: 0 altered."],
   subline: "Given the .dbf with its .cpg sidecar.",
   worst_tool: "gdal",
   proof: null,

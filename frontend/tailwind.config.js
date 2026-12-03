@@ -4,12 +4,13 @@ export default {
   theme: {
     extend: {
       colors: {
-        crypt: "#0A0C0B", // page background
-        panel: "#111614", // panel background
-        edge: "#1F2A25", // 1px panel borders
+        crypt: "#09090B", // page background
+        panel: "#111114", // card surface (with border-white/[0.08] and an inset top highlight, see .panel)
+        well: "#0C0C0E", // recessed wells inside cards
+        edge: "#222227", // 1px inner borders (≈ white/8 on a card)
         bone: "#ECE7DA", // primary text
         ash: "#A9B3AD", // secondary text
-        dust: "#7D8A83", // muted text: 5.45:1 on crypt, 5.08:1 on panel
+        dust: "#7D8A83", // muted text: 5.5:1 on crypt, 5.1:1 on panel
         ghost: "#7CF2B0", // accent
         amber: "#F2B84B", // "Inferred" badges and the Séance "flagged" preset dot
         blood: "#FF6B6B", // failures: 7.07:1 on crypt

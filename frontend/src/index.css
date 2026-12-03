@@ -26,8 +26,13 @@
 }
 
 @layer components {
+  /* Cards: #111114, 1px white/8 border, a faint inset highlight along the top edge. */
   .panel {
-    @apply bg-panel border border-edge rounded-panel;
+    @apply bg-panel border border-white/[0.08] rounded-panel shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)];
+  }
+  /* Recessed wells inside cards. */
+  .well {
+    @apply bg-well border border-white/[0.06] rounded-lg;
   }
   .label-caps {
     @apply text-xs font-medium uppercase tracking-[0.14em] text-ash;

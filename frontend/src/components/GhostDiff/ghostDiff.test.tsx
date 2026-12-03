@@ -108,9 +108,54 @@ describe("Ghost Diff page", () => {
     expect(within(grid).getByTestId("proof-name")).toHaveAttribute("data-match", "true");
     expect(within(grid).getAllByLabelText("matches")).toHaveLength(9); // 4 + 5 metrics
     expect(within(grid).getAllByLabelText("not applicable")).toHaveLength(1); // no sum for text
-    expect(within(cert).getByRole("link", { name: "Download verification manifest" })).toHaveAttribute(
+    expect(within(cert).getByRole("link", { name: "Download manifest" })).toHaveAttribute(
       "href", `/api/resurrections/${ID}/manifest`
     );
+  });
+
+  it("shows ✓ VERIFIED with the emerald accent only when verification passed", async () => {
+    serveGhost();
+    render(<GhostDiffPage />);
+    const cert = await screen.findByTestId("ghost-certificate");
+    const pill = within(cert).getByTestId("cert-status");
+    expect(pill).toHaveAttribute("data-state", "verified");
+    expect(pill).toHaveTextContent("✓ Verified");
+    expect(within(cert).getByText("Hash-based verification")).toBeInTheDocument();
+    expect(cert.className).toContain("border-t-emerald-400");
+    expect(within(cert).getByTestId("certificate-glow")).toBeInTheDocument();
+    expect(within(cert).getByRole("button", { name: "Copy proof" })).toBeInTheDocument();
+    expect(within(cert).getByRole("button", { name: "Copy checksum" })).toBeInTheDocument();
+    expect(within(cert).getByTestId("ghost-table-checksum")).toHaveTextContent(PROOF.table_checksum);
+    // The Lazarus row in the hero follows the same verification
+    expect(screen.getByTestId("lazarus-row")).toHaveAttribute("data-state", "pass");
+  });
+
+  it("shows a red FAILED pill and no glow when a check failed", async () => {
+    const failed: Proof = {
+      ...PROOF,
+      all_match: false,
+      checks: { ...PROOF.checks, round_trip_ok: false },
+      check_results: PROOF.check_results.map((c) => (c.id === "round_trip" ? { ...c, passed: false } : c)),
+    };
+    serveGhost(failed);
+    render(<GhostDiffPage />);
+    const cert = await screen.findByTestId("ghost-certificate");
+    expect(within(cert).getByTestId("cert-status")).toHaveAttribute("data-state", "failed");
+    expect(within(cert).getByTestId("cert-status")).toHaveTextContent("Failed");
+    expect(within(cert).queryByTestId("certificate-glow")).not.toBeInTheDocument();
+    expect(cert.className).toContain("border-t-blood");
+    expect(screen.getByTestId("lazarus-row")).toHaveAttribute("data-state", "fail");
+    expect(screen.getByTestId("lazarus-detail")).toHaveTextContent("verification failed: round trip");
+  });
+
+  it("never says cryptographic, attestation or signed on the page", async () => {
+    serveGhost();
+    const { container } = render(<GhostDiffPage />);
+    await screen.findByTestId("ghost-certificate");
+    const html = container.innerHTML.toLowerCase();
+    expect(html).not.toMatch(/cryptograph/);
+    expect(html).not.toMatch(/attestation/);
+    expect(html).not.toMatch(/\bsigned\b/); // "unsigned" (the honest manifest label) is allowed
   });
 
   it("marks mismatched metrics in the proof grid", async () => {
