@@ -19,7 +19,9 @@ describe("Real tools hero", () => {
     expect(screen.getByTestId("real-headline")).toHaveTextContent(`${tools} ${lazarus}`);
     expect(screen.getByTestId("real-headline-lazarus")).toHaveTextContent(lazarus);
     expect(screen.getByTestId("real-headline-lazarus").className).toContain("text-ghost");
-    expect(screen.getByTestId("real-subline")).toHaveTextContent(REAL_TOOLS.subline);
+    // The .cpg line is the card's eyebrow now, from the settings the tools ran with; no separate subline
+    expect(screen.getByTestId("real-eyebrow")).toHaveTextContent("Default settings · .dbf without .cpg");
+    expect(screen.queryByTestId("real-subline")).not.toBeInTheDocument();
   });
 
   it("builds one aligned row per tool from the run: name, ⓘ details, pills, bar, count", () => {
@@ -98,7 +100,7 @@ describe("Real tools hero", () => {
   it("says so when no tool altered anything (0), with no sample diff", () => {
     render(<RealToolsHero data={REAL_TOOLS_CLEAN} verification={READY} />);
     expect(screen.getByTestId("real-headline")).toHaveTextContent("Standard tools read this file correctly. Lazarus agrees: 0 altered.");
-    expect(screen.getByTestId("real-subline")).toHaveTextContent("Given the .dbf with its .cpg sidecar.");
+    expect(screen.getByTestId("real-eyebrow")).toHaveTextContent("Default settings · .dbf with .cpg"); // these tools had the .cpg
     expect(screen.queryByTestId("proof-bar")).not.toBeInTheDocument();
     for (const t of REAL_TOOLS_CLEAN.tools) {
       const row = screen.getByTestId(`real-tool-${t.tool}`);
@@ -134,7 +136,9 @@ describe("Real tools hero", () => {
     expect(screen.getByTestId("tool-side")).toHaveTextContent("GDAL (pyogrio) default · CP437");
     expect(screen.getByTestId("lazarus-side")).toHaveTextContent("Lazarus · cp850 · row 41 · FIPS");
     expect(within(screen.getByTestId("real-tool-dbfread_pandas")).getByTestId("tool-error")).toHaveTextContent("ValueError: bad header");
-    expect(screen.getByText(/777 records × 9 fields/)).toBeInTheDocument();
+    // records × fields is the headline's tooltip, not a line of its own
+    expect(screen.getByTestId("real-headline")).toHaveAttribute("title", "777 records × 9 fields compared with Lazarus cell by cell");
+    expect(screen.queryByText(/777 records × 9 fields/)).not.toBeInTheDocument();
   });
 
   it("carries no naive-import or forbidden wording, tooltips included", () => {

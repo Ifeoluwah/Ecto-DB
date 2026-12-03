@@ -11,8 +11,11 @@ describe("Ghost Diff page", () => {
     serveGhost();
     render(<GhostDiffPage id={ID} />);
     expect(await screen.findByTestId("real-headline")).toHaveTextContent(REAL_TOOLS.headline);
-    expect(screen.getByTestId("real-subline")).toHaveTextContent(REAL_TOOLS.subline);
-    expect(screen.getByText("Real tools, default settings")).toBeInTheDocument();
+    expect(screen.getByTestId("real-eyebrow")).toHaveTextContent("Default settings · .dbf without .cpg");
+    expect(screen.getByTestId("real-headline")).toHaveAttribute(
+      "title", `${REAL_TOOLS.records.toLocaleString("en-US")} records × ${REAL_TOOLS.fields} fields compared with Lazarus cell by cell`);
+    // No page subtitle
+    expect(screen.queryByText(/What standard tools did to this file/)).not.toBeInTheDocument();
     expect(screen.queryByText(/naive/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/simulation/i)).not.toBeInTheDocument();
     expect(document.body.textContent?.toLowerCase()).not.toContain("naive");
@@ -99,27 +102,41 @@ describe("Ghost Diff page", () => {
     render(<GhostDiffPage id={ID} />);
     const cert = await screen.findByTestId("ghost-certificate");
     expect(cert).toHaveAttribute("data-state", "verified");
-    // 1. Header row: title · pill · n/n checks + dots · real results · badge · actions, in that order
+    // 1. Header on one line: title · pill · n/n checks + dots, and one Export menu on the right
     const header = within(cert).getByTestId("cert-header");
+    expect(header.className).toContain("lg:flex-nowrap");
     expect(within(header).getByRole("heading", { name: "Resurrection Certificate" })).toBeInTheDocument();
     expect(within(header).getByTestId("cert-status")).toHaveTextContent("✓ Verified");
     expect(within(header).getByTestId("cert-checks")).toHaveTextContent("3/3 checks");
     expect(["record_count", "checksum", "round_trip"].map((id) => within(header).getByTestId(`dot-${id}`).dataset.state)).toEqual(["pass", "pass", "pass"]);
-    // From the real counts: header PROOF.header_record_count vs table PROOF.table_record_count
-    expect(PROOF.header_record_count - PROOF.table_record_count).toBe(0);
-    expect(within(header).getByTestId("cert-results")).toHaveTextContent("0 records lost · 0 values altered");
-    expect(within(header).getByText("Hash-based verification")).toBeInTheDocument();
-    const actions = within(header).getByTestId("cert-actions");
-    expect(within(actions).getAllByRole("button").concat(within(actions).getAllByRole("link")).map((e) => e.textContent?.trim())).toEqual([
-      "Copy proof", "Download verified SQL", "Download manifest (unsigned)",
-    ]);
-    const manifest = within(actions).getByRole("link", { name: "Download manifest (unsigned)" });
-    expect(manifest).toHaveAttribute("href", `/api/resurrections/${ID}/manifest`);
-    expect(manifest).toHaveAttribute("title", "W3C PROV-style JSON-LD, unsigned");
-    const sql = within(actions).getByRole("link", { name: "Download verified SQL" });
+    expect(within(header).getByRole("button", { name: /Verification checks: 3 of 3 passed/ })).toBeInTheDocument();
+    for (const id of ["record_count", "checksum", "round_trip"]) {
+      expect(within(header).getByTestId(`dot-${id}`).getAttribute("title")).toMatch(/: passed: /); // a tooltip per check
+    }
+    // Only these in the header: no results text, badge or loose action buttons
+    expect(within(header).queryByTestId("cert-results")).not.toBeInTheDocument();
+    expect(within(header).queryByText("Hash-based verification")).not.toBeInTheDocument();
+    expect(within(header).queryByRole("button", { name: "Copy proof" })).not.toBeInTheDocument();
+    const exportButton = within(header).getByRole("button", { name: "Export" });
+    expect(exportButton).toHaveAttribute("aria-haspopup", "menu");
+    expect(exportButton).toHaveAttribute("aria-expanded", "false");
+    expect(within(header).getByTestId("export-menu").previousElementSibling).toBeTruthy(); // right-aligned, after the title group
+    await userEvent.click(exportButton);
+    const menu = within(header).getByRole("menu", { name: "Export" });
+    expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Verified SQL", "Manifest (unsigned)", "Copy proof"]);
+    const sql = within(menu).getByRole("menuitem", { name: "Verified SQL" });
     expect(sql).toHaveAttribute("href", `/api/resurrections/${ID}/export.sql`);
     expect(sql).toHaveAttribute("download");
-    expect(sql.nextElementSibling).toBe(manifest);
+    const manifest = within(menu).getByRole("menuitem", { name: "Manifest (unsigned)" });
+    expect(manifest).toHaveAttribute("href", `/api/resurrections/${ID}/manifest`);
+    expect(manifest).toHaveAttribute("title", "W3C PROV-style JSON-LD, unsigned");
+    // Keyboard: arrows move between items, Esc closes and returns focus to the button
+    sql.focus();
+    fireEvent.keyDown(menu, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(manifest);
+    fireEvent.keyDown(menu, { key: "Escape" });
+    expect(within(header).queryByRole("menu")).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(exportButton);
     // 2. Body: a 4-cell stat strip and the stamp beside it; no separate stamp band or 2×2 grid
     const strip = within(cert).getByTestId("stat-strip");
     expect([...strip.querySelectorAll("dt")].map((d) => d.textContent)).toEqual(["Header rows", "Table rows", "Property-test cases", "Last touched"]);
@@ -128,7 +145,9 @@ describe("Ghost Diff page", () => {
     expect(within(cert).getByTestId("ghost-dormant")).toHaveTextContent(/^2 Aug 2019 \(\d+y dormant\)$/);
     // 3. The checksum on one slim line, with Copy
     const line = within(cert).getByTestId("checksum-line");
-    expect(within(line).getByTestId("ghost-table-checksum")).toHaveTextContent(PROOF.table_checksum);
+    const sha = within(line).getByTestId("ghost-table-checksum");
+    expect(sha).toHaveTextContent(`sha256: ${PROOF.table_checksum.slice(0, 8)}…${PROOF.table_checksum.slice(-8)}`);
+    expect(sha).toHaveAttribute("title", PROOF.table_checksum); // the full value on hover
     expect(within(line).getByRole("button", { name: "Copy checksum" })).toBeInTheDocument();
     // 4. Column-level proof: collapsed when every column matches
     const proofRow = within(cert).getByTestId("column-proof");
@@ -154,7 +173,7 @@ describe("Ghost Diff page", () => {
     expect(cert).not.toHaveTextContent("The manifest is unsigned W3C PROV-style JSON-LD.");
   });
 
-  it("states the real results when they fail: records lost and values not verified, in red", async () => {
+  it("offers no verified SQL when verification failed (disabled in the Export menu)", async () => {
     const short: Proof = {
       ...PROOF,
       table_record_count: PROOF.header_record_count - 1,
@@ -167,9 +186,12 @@ describe("Ghost Diff page", () => {
     const header = within(await screen.findByTestId("ghost-certificate")).getByTestId("cert-header");
     expect(within(header).getByTestId("cert-status")).toHaveTextContent("✕ Failed");
     expect(within(header).getByTestId("cert-checks")).toHaveTextContent("2/3 checks");
-    expect(within(header).getByTestId("cert-results")).toHaveTextContent("1 record lost · values not verified");
-    expect(within(header).getByTestId("cert-results").className).toContain("text-rose-300");
-    expect(within(header).queryByRole("link", { name: "Download verified SQL" })).not.toBeInTheDocument();
+    await userEvent.click(within(header).getByRole("button", { name: "Export" }));
+    const menu = within(header).getByRole("menu", { name: "Export" });
+    const sql = within(menu).getByRole("menuitem", { name: "Verified SQL" });
+    expect(sql).toHaveAttribute("aria-disabled", "true");
+    expect(sql).not.toHaveAttribute("href");
+    expect(within(menu).getByRole("menuitem", { name: "Manifest (unsigned)" })).toHaveAttribute("href");
   });
 
   it("shows ✓ VERIFIED with the emerald accent only when verification passed", async () => {
@@ -179,12 +201,11 @@ describe("Ghost Diff page", () => {
     const pill = within(cert).getByTestId("cert-status");
     expect(pill).toHaveAttribute("data-state", "verified");
     expect(pill).toHaveTextContent("✓ Verified");
-    expect(within(cert).getByText("Hash-based verification")).toBeInTheDocument();
     expect(cert.className).toContain("border-t-emerald-400");
     expect(within(cert).getByTestId("certificate-glow")).toBeInTheDocument();
-    expect(within(cert).getByRole("button", { name: "Copy proof" })).toBeInTheDocument();
+    expect(within(cert).getByRole("button", { name: "Export" })).toBeInTheDocument();
     expect(within(cert).getByRole("button", { name: "Copy checksum" })).toBeInTheDocument();
-    expect(within(cert).getByTestId("ghost-table-checksum")).toHaveTextContent(PROOF.table_checksum);
+    expect(within(cert).getByTestId("ghost-table-checksum")).toHaveAttribute("title", PROOF.table_checksum);
     // The Lazarus row in the hero follows the same verification
     expect(screen.getByTestId("lazarus-row")).toHaveAttribute("data-state", "pass");
   });
@@ -200,7 +221,7 @@ describe("Ghost Diff page", () => {
     render(<GhostDiffPage id={ID} />);
     const cert = await screen.findByTestId("ghost-certificate");
     // Not verified: no verified SQL to download (the API would refuse it with 409)
-    expect(within(cert).queryByRole("link", { name: "Download verified SQL" })).not.toBeInTheDocument();
+    expect(within(cert).queryByRole("link", { name: /verified SQL/i })).not.toBeInTheDocument();
     expect(within(cert).getByTestId("cert-status")).toHaveAttribute("data-state", "failed");
     expect(within(cert).getByTestId("cert-status")).toHaveTextContent("Failed");
     expect(within(cert).queryByTestId("certificate-glow")).not.toBeInTheDocument();

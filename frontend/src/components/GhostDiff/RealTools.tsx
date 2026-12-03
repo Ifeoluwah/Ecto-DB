@@ -203,25 +203,34 @@ function SampleDiff({ data }: { data: RealToolsData }) {
  * settings, against Lazarus. Every number, version, error and sample comes
  * from the backend's real-tool results and the re-checked verification.
  */
+/** The card eyebrow: "Default settings · .dbf without .cpg", from the settings the tools actually ran with. */
+export function eyebrow(data: RealToolsData): string {
+  const ran = data.tools.filter((t) => t.settings);
+  const withCpg = ran.length > 0 && ran.every((t) => t.settings.cpg_present);
+  return `Default settings · .dbf ${withCpg ? "with" : "without"} .cpg`;
+}
+
 export function RealToolsHero({ data, verification = null }: { data: RealToolsData; verification?: ProofState | null }) {
   const [tools, lazarus] = data.headline_parts ?? [data.headline, ""];
   const max = Math.max(0, ...data.tools.filter((t) => t.status === "ok").map((t) => t.total_altered ?? 0));
   const status = lazarusStatus(verification, data.lazarus_altered);
   return (
     <section aria-labelledby="real-tools-heading" className="panel space-y-4 p-5" data-testid="real-tools">
-      <p className="label-caps" title={data.method}>
-        {data.label}
+      <p className="label-caps" title={data.method} data-testid="real-eyebrow">
+        {eyebrow(data)}
       </p>
       <div>
-        <h2 id="real-tools-heading" className="text-2xl font-medium leading-snug tracking-tight" data-testid="real-headline">
+        <h2
+          id="real-tools-heading"
+          className="text-2xl font-medium leading-snug tracking-tight"
+          data-testid="real-headline"
+          title={`${n(data.records)} records × ${n(data.fields)} fields compared with Lazarus cell by cell`}
+        >
           <span className="text-bone">{tools}</span>{" "}
           <span className={data.lazarus_altered === 0 ? "text-ghost" : "text-zinc-400"} data-testid="real-headline-lazarus">
             {lazarus}
           </span>
         </h2>
-        <p className="mt-1 text-sm text-zinc-400" data-testid="real-subline">
-          {data.subline}
-        </p>
       </div>
       <div className="overflow-x-auto rounded-lg border border-white/[0.06] bg-well">
         <table className="w-full border-collapse" aria-label="Tools compared with Lazarus">
@@ -244,9 +253,6 @@ export function RealToolsHero({ data, verification = null }: { data: RealToolsDa
         </table>
       </div>
       <SampleDiff data={data} />
-      <p className="font-mono text-[11px] tabular-nums text-zinc-400">
-        {n(data.records)} records × {data.fields} fields compared with Lazarus cell by cell.
-      </p>
     </section>
   );
 }

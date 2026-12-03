@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { exportSqlUrl, manifestUrl, type Proof, type ProofMetric } from "../../api";
 import type { HeaderFacts } from "../../lib/byteMap";
 import { formatHeaderDate, shortDormancy } from "../../lib/time";
@@ -96,7 +96,128 @@ function Stat({ label, children, testId, title }: { label: string; children: Rea
 }
 
 const STRIP = "grid min-w-0 flex-1 grid-cols-2 divide-white/5 rounded-md border border-white/[0.08] bg-[#0C0C0E] sm:grid-cols-4 sm:divide-x";
-const ACTION = "rounded-md border border-emerald-400/40 px-2.5 py-1 text-xs text-ghost hover:bg-emerald-500/10";
+
+/** "sha256: 84bc32b9…5b0224a": the first and last 8 hex digits; the full value is in the tooltip and the copy. */
+export function shortSha(sha: string): string {
+  return sha.length > 20 ? `sha256: ${sha.slice(0, 8)}…${sha.slice(-8)}` : `sha256: ${sha}`;
+}
+
+const MENU_ITEM = "block w-full px-3 py-1.5 text-left text-xs text-zinc-200 hover:bg-white/[0.05] focus:bg-white/[0.06] focus:outline-none";
+
+/**
+ * One "Export ▾" menu: Verified SQL (verified certificates only), Manifest (unsigned), Copy proof.
+ * A real menu button: Enter, Space or ArrowDown opens it on the first item, arrows move, Esc closes
+ * and returns focus, a click outside closes it.
+ */
+export function ExportMenu({ id, proof, verified }: { id: string; proof: Proof; verified: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState<"idle" | "copied" | "failed">("idle");
+  const wrap = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
+  const items = () => [...(wrap.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([aria-disabled="true"])') ?? [])];
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (wrap.current && !wrap.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [open]);
+  useEffect(() => {
+    if (copied === "idle") return;
+    const t = window.setTimeout(() => setCopied("idle"), 2000);
+    return () => window.clearTimeout(t);
+  }, [copied]);
+  const close = (focusButton = true) => {
+    setOpen(false);
+    if (focusButton) button.current?.focus();
+  };
+  const onButtonKey = (e: KeyboardEvent) => {
+    if (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      setOpen(true);
+      window.setTimeout(() => items()[0]?.focus(), 0);
+    }
+  };
+  const onMenuKey = (e: KeyboardEvent) => {
+    const list = items();
+    const at = list.indexOf(document.activeElement as HTMLElement);
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const next = e.key === "ArrowDown" ? (at + 1) % list.length : (at - 1 + list.length) % list.length;
+      list[next]?.focus();
+    } else if (e.key === "Tab") {
+      setOpen(false);
+    }
+  };
+  const copyProof = async () => {
+    try {
+      if (!navigator.clipboard) throw new Error("no clipboard");
+      await navigator.clipboard.writeText(JSON.stringify(proof, null, 2));
+      setCopied("copied");
+    } catch {
+      setCopied("failed");
+    }
+    close();
+  };
+  return (
+    <div ref={wrap} className="relative shrink-0" data-testid="export-menu">
+      <button
+        ref={button}
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={menuId}
+        onClick={() => setOpen((o) => !o)}
+        onKeyDown={onButtonKey}
+        className="flex h-7 items-center gap-1.5 rounded-md border border-emerald-400/40 px-2.5 text-xs text-ghost hover:bg-emerald-500/10"
+      >
+        {copied === "copied" ? "Proof copied" : copied === "failed" ? "Copy failed" : "Export"}
+        <span aria-hidden="true" className={`transition-transform ${open ? "rotate-180" : ""}`}>
+          ▾
+        </span>
+      </button>
+      {open && (
+        <div
+          id={menuId}
+          role="menu"
+          aria-label="Export"
+          onKeyDown={onMenuKey}
+          className="absolute right-0 top-full z-50 mt-1 w-56 overflow-hidden rounded-md border border-white/10 bg-panel py-1 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)]"
+        >
+          {verified ? (
+            <a
+              role="menuitem"
+              href={exportSqlUrl(id)}
+              download
+              onClick={() => close(false)}
+              title="CREATE TABLE with the same column types, the original .dbf types as column comments, and the data as COPY"
+              className={MENU_ITEM}
+            >
+              Verified SQL
+            </a>
+          ) : (
+            <span role="menuitem" aria-disabled="true" title="Only a verified resurrection can be exported as verified SQL" className={`${MENU_ITEM} cursor-not-allowed text-zinc-500 hover:bg-transparent`}>
+              Verified SQL
+            </span>
+          )}
+          <a role="menuitem" href={manifestUrl(id)} download onClick={() => close(false)} title="W3C PROV-style JSON-LD, unsigned" className={MENU_ITEM}>
+            Manifest (unsigned)
+          </a>
+          <button type="button" role="menuitem" onClick={() => void copyProof()} className={MENU_ITEM}>
+            Copy proof
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 
 /**
  * The certificate while its verification is pending, failed, or cannot run.
@@ -125,9 +246,8 @@ export function CertificatePending({
           Resurrection Certificate
         </h2>
         <Skeleton w="w-20" />
-        <Badge tone="neutral" title="Record counts, SHA-256 checksums and a DBF round-trip export">
-          Hash-based verification
-        </Badge>
+        <Skeleton w="w-24" />
+
       </div>
       <div className="flex flex-wrap items-center gap-4">
         <dl className={STRIP}>
@@ -230,10 +350,6 @@ export function CertificateCard({
   const panelId = useId();
   const checks = proof.check_results ?? [];
   const passed = checks.filter((c) => c.passed).length;
-  // From the real counts: header vs table; "0 values altered" only when every check and column matched.
-  const lost = proof.header_record_count - proof.table_record_count;
-  const lostText = lost >= 0 ? `${n(lost)} ${lost === 1 ? "record" : "records"} lost` : `${n(-lost)} extra ${lost === -1 ? "record" : "records"}`;
-  const alteredText = verified ? "0 values altered" : "values not verified";
   const chainNode = (
     <span data-testid="ghost-chain" className={`text-xs ${chain?.chain_intact ? "text-ghost" : "text-blood"}`} title={chain?.note}>
       {chain ? (chain.chain_intact ? "Audit chain intact ✓" : `Audit chain broken at seq ${chain.first_broken_seq}`) : "Audit chain not checked"}
@@ -263,44 +379,24 @@ export function CertificateCard({
         </svg>
       )}
 
-      {/* Header row: title · pill · n/n checks + dots · real results · badge · actions */}
-      <div className="relative flex flex-wrap items-center justify-between gap-x-3 gap-y-2" data-testid="cert-header">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-          <h2 id="ghost-cert-heading" className="text-base font-medium tracking-tight text-bone">
+      {/* Header: one line from 1366 px up: title · pill · n/n checks + dots, and one Export menu on the right. */}
+      <div className="relative flex flex-wrap items-center justify-between gap-x-3 gap-y-2 lg:flex-nowrap" data-testid="cert-header">
+        <div className="flex min-w-0 items-center gap-x-3 lg:flex-nowrap">
+          <h2 id="ghost-cert-heading" className="shrink-0 whitespace-nowrap text-base font-medium tracking-tight text-bone">
             Resurrection Certificate
           </h2>
           <Badge tone={verified ? "pass" : "fail"} testId="cert-status" state={verified ? "verified" : "failed"}>
             {verified ? "✓ Verified" : "✕ Failed"}
           </Badge>
-          <span className="flex items-center gap-1.5">
-            <span className="font-mono text-xs tabular-nums text-zinc-300" data-testid="cert-checks">
+          <span className="flex shrink-0 items-center gap-1.5">
+            <span className="whitespace-nowrap font-mono text-xs tabular-nums text-zinc-300" data-testid="cert-checks">
               {passed}/{checks.length} checks
             </span>
+            {/* Labelled for assistive tech; each dot has its own tooltip naming the check and its result. */}
             <CheckDotsButton checks={proof.check_results ?? null} open={open} onToggle={toggle} panelId={panelId} />
           </span>
-          <span data-testid="cert-results" className={`font-mono text-xs tabular-nums ${verified ? "text-emerald-300" : "text-rose-300"}`}>
-            {lostText} · {alteredText}
-          </span>
-          <Badge tone="neutral" title="Record counts, SHA-256 checksums and a DBF round-trip export">
-            Hash-based verification
-          </Badge>
         </div>
-        <div className="flex items-center gap-2" data-testid="cert-actions">
-          <CopyButton text={JSON.stringify(proof, null, 2)} label="Copy proof" />
-          {verified && (
-            <a
-              href={exportSqlUrl(id)}
-              download
-              title="CREATE TABLE with the same column types, the original .dbf types as column comments, and the data as COPY"
-              className={ACTION}
-            >
-              Download verified SQL
-            </a>
-          )}
-          <a href={manifestUrl(id)} download title="W3C PROV-style JSON-LD, unsigned" className={ACTION}>
-            Download manifest (unsigned)
-          </a>
-        </div>
+        <ExportMenu id={id} proof={proof} verified={verified} />
       </div>
       <CheckPanel checks={proof.check_results ?? null} open={open} id={panelId} />
 
@@ -325,7 +421,7 @@ export function CertificateCard({
       <div className="flex h-8 items-center gap-2 rounded-md border border-white/[0.08] bg-[#0C0C0E] px-3" data-testid="checksum-line">
         <span className="shrink-0 text-xs text-zinc-400" title="SHA-256 of the normalised values">Table checksum</span>
         <span className="min-w-0 flex-1 truncate font-mono text-xs tabular-nums text-zinc-100" data-testid="ghost-table-checksum" title={proof.table_checksum}>
-          {proof.table_checksum}
+          {shortSha(proof.table_checksum)}
         </span>
         <CopyButton text={proof.table_checksum} label="Copy checksum" className="shrink-0" />
       </div>

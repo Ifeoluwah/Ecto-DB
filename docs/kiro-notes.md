@@ -608,3 +608,10 @@
 - **What Kiro did:** Rewrote `CertificateCard.tsx` and `CertificatePending` (same shape, so nothing jumps): records lost from header vs table rows, "0 values altered" only when verified; `ColumnProof` (auto-opens in red on failure); the stamp is the shared component inside a `scale-[0.6]` wrapper (thump kept, instant with reduced motion; X-Ray unchanged); `Reverify` renders the single footer row with the chain passed in. Tests updated for the changed layout, plus new ones for failing results, an expanded failed proof and the "fuzz" ban. Frontend 264 passed, tsc and build OK; browser check: card 301 px, one footer row.
 - **Correction:** The requested tooltip "W3C PROV-style JSON-LD, not signed" contained "signed", which point 6 and the existing test forbid; it reads "W3C PROV-style JSON-LD, unsigned" (flagged to the user).
 - **Kiro feature used:** chat
+## Ghost Diff: final polish
+
+- **Date/time:** 2026-12-03
+- **User prompt:** Final Ghost Diff polish: certificate header on one line (title, pill, "3/3 checks" + labelled dots, one right-aligned "Export ▾" menu: Verified SQL, Manifest (unsigned), Copy proof); checksum as "sha256: <first 8>…<last 8>" with the full value on hover and Copy; no page subtitle; the .cpg line as the eyebrow "Default settings · .dbf without .cpg"; records × fields as the headline's tooltip; no forbidden words.
+- **What Kiro did:** `ExportMenu` (menu button: Enter/Space/ArrowDown open, arrows move, Esc closes and returns focus, click outside closes; Verified SQL disabled unless verified) in a `lg:flex-nowrap` header; `shortSha`; `eyebrow()` from the tools' `cpg_present`; headline `title` with records × fields; page subtitle removed. Results text and the hash-based badge left the header, as the requested header list omits them. Tests updated. Frontend 264 passed, tsc and build OK; browser check: one 28 px header line at 1366 and 1440.
+- **Correction:** none. The manifest tooltip stays "W3C PROV-style JSON-LD, unsigned" (no bare "signed").
+- **Kiro feature used:** chat
