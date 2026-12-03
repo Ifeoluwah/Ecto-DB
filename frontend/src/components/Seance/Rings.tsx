@@ -6,7 +6,7 @@ import { SqlBlock } from "./SqlBlock";
 
 const GHOST = "#7CF2B0";
 const BLOOD = "#FF6B6B";
-const EDGE = "#2C3A33";
+const EDGE = "#3F3F46"; // zinc-700
 const RADII = [16, 11, 6]; // Ring 1 outermost, Ring 3 innermost (36px icon)
 
 export const PILL_LABELS = ["Ring 1 SQL check", "Ring 2 read-only", "Ring 3 injection scan"];

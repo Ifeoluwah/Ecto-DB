@@ -2,8 +2,8 @@ import type { ChartPlan, Mark } from "../../lib/chart";
 import { compact } from "../../lib/chart";
 
 const GHOST = "#7CF2B0";
-const AXIS = "#2C3A33";
-const TEXT = "#A9B3AD"; // ash: 4.5:1+ on the panel
+const AXIS = "#27272A"; // zinc-800
+const TEXT = "#A1A1AA"; // zinc-400: 4.5:1+ on the panel
 // Emerald shades for donut slices, darkest last
 const SHADES = ["#7CF2B0", "#5FD69A", "#47B884", "#33996E", "#227A58", "#165E44"];
 
@@ -59,7 +59,7 @@ function Bars({ x, y, marks, more }: { x: string; y: string; marks: Mark[]; more
           return (
             <g key={`${m.row}`} data-testid="chart-mark" data-label={m.label} data-value={m.raw} data-row={m.row}>
               <title>{exact(m.raw, m.label)}</title>
-              <text x={LABEL - 8} y={top + 14} textAnchor="end" fill="#ECE7DA" fontSize="12" fontFamily="ui-monospace, monospace">
+              <text x={LABEL - 8} y={top + 14} textAnchor="end" fill="#F4F4F5" fontSize="12" fontFamily="ui-monospace, monospace">
                 {m.label.length > 20 ? `${m.label.slice(0, 19)}…` : m.label}
               </text>
               <rect className="chart-grow" x={x0} y={top + 3} width={w} height={ROW - 7} rx="2" fill={GHOST} fillOpacity={0.85} />

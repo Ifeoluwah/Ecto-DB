@@ -1,5 +1,6 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { getGhost, type GhostField, type GhostPage, type GhostRecord } from "../../api";
+import { Segmented } from "../Segmented";
 import { CLASS_LABEL, visible as showValue } from "./RealTools";
 
 export const ROW_CAP = 10;
@@ -186,24 +187,18 @@ export function RecordDiff({
           {error && <p role="alert" className="text-xs text-blood">{error}</p>}
 
           <div className="flex flex-wrap items-center gap-2">
-            <div role="group" aria-label="Show fields" className="flex gap-1">
-              <button
-                type="button"
-                aria-pressed={filter === "real"}
-                onClick={() => { setFilter("real"); setShowAll(false); }}
-                className={`rounded-full border px-2.5 py-0.5 text-xs ${filter === "real" ? "border-blood/60 bg-blood/10 text-bone" : "border-edge text-ash"}`}
-              >
-                Fields a real tool altered ({broken.length})
-              </button>
-              <button
-                type="button"
-                aria-pressed={filter === "all"}
-                onClick={() => { setFilter("all"); setShowAll(false); }}
-                className={`rounded-full border px-2.5 py-0.5 text-xs ${filter === "all" ? "border-ghost bg-ghost/10 text-bone" : "border-edge text-ash"}`}
-              >
-                All fields ({rec.fields.length})
-              </button>
-            </div>
+            <Segmented
+              label="Show fields"
+              options={[
+                { value: "real", label: `Fields a real tool altered (${broken.length})` },
+                { value: "all", label: `All fields (${rec.fields.length})` },
+              ]}
+              value={filter}
+              onChange={(v) => {
+                setFilter(v);
+                setShowAll(false);
+              }}
+            />
             <input
               type="search"
               value={query}

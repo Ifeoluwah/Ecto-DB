@@ -47,8 +47,8 @@ export function CheckDotsButton({ checks, open, onToggle, panelId }: DotsProps) 
           const tone = !c
             ? "bg-dust"
             : c.passed
-              ? "bg-ghost shadow-[0_0_6px_rgba(124,242,176,0.7)]"
-              : "bg-blood shadow-[0_0_6px_rgba(255,107,107,0.7)]";
+              ? "bg-ghost"
+              : "bg-blood";
           return (
             <span
               key={id}

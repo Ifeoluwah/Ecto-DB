@@ -22,11 +22,13 @@ export function dbfType(f: Field): string {
   return f.decimal_count > 0 ? `${f.type}(${f.length},${f.decimal_count})` : `${f.type}(${f.length})`;
 }
 
+// Types are categories, not states, so they share the neutral soft badge (design.md: one palette).
+const NEUTRAL_PILL = "bg-white/5 text-zinc-300 border-white/10";
 const PILL: Record<string, string> = {
-  TEXT: "bg-[#94A3B8]/15 text-[#B6C2D2] border-[#94A3B8]/40",
-  NUMERIC: "bg-[#2DD4BF]/15 text-[#5EEAD4] border-[#2DD4BF]/40",
-  DATE: "bg-[#F2B84B]/15 text-[#F2B84B] border-[#F2B84B]/40",
-  BOOLEAN: "bg-[#B79CFF]/15 text-[#C9B5FF] border-[#B79CFF]/40",
+  TEXT: NEUTRAL_PILL,
+  NUMERIC: NEUTRAL_PILL,
+  DATE: NEUTRAL_PILL,
+  BOOLEAN: NEUTRAL_PILL,
 };
 
 export type SchemaRow = {

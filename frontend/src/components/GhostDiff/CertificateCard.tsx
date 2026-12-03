@@ -197,15 +197,9 @@ export function CertificateCard({
           <h2 id="ghost-cert-heading" className="text-base font-medium tracking-tight text-bone">
             Resurrection Certificate
           </h2>
-          <span
-            data-testid="cert-status"
-            data-state={verified ? "verified" : "failed"}
-            className={`rounded-full border px-2 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider ${
-              verified ? "border-emerald-400/40 bg-emerald-500/10 text-ghost" : "border-blood/50 bg-blood/10 text-blood"
-            }`}
-          >
+          <Badge tone={verified ? "pass" : "fail"} testId="cert-status" state={verified ? "verified" : "failed"}>
             {verified ? "✓ Verified" : "Failed"}
-          </span>
+          </Badge>
           <Badge tone="neutral" title="Record counts, SHA-256 checksums and a DBF round-trip export">
             Hash-based verification
           </Badge>

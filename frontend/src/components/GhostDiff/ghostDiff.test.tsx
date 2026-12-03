@@ -41,7 +41,7 @@ describe("Ghost Diff page", () => {
     const table = screen.getByTestId("diff-table");
     expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Field", "Raw DBF", "→ Postgres"]);
     // Default filter: fields a real tool altered in this row (NAME only)
-    expect(screen.getByRole("button", { name: "Fields a real tool altered (1)" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("radio", { name: "Fields a real tool altered (1)" })).toHaveAttribute("aria-checked", "true");
     const rows = within(table).getAllByRole("row").slice(1);
     expect(rows).toHaveLength(1);
     // One row holds field, raw and typed together: they cannot misalign
@@ -51,7 +51,7 @@ describe("Ghost Diff page", () => {
     expect(within(rows[0]).getByTestId("real-cell")).toHaveTextContent(`${cell.name} → ${String(cell.value)}`);
     expect(within(rows[0]).getByTestId("raw-value")).toHaveTextContent("Mayagüez3× space");
     expect(within(rows[0]).getByTestId("typed-value")).toHaveTextContent(/^Mayagüez$/);
-    await userEvent.click(screen.getByRole("button", { name: "All fields (2)" }));
+    await userEvent.click(screen.getByRole("radio", { name: "All fields (2)" }));
     expect(within(screen.getByTestId("diff-table")).getAllByRole("row").slice(1).map((r) => r.children[0].textContent)).toEqual([
       expect.stringContaining("NAME"),
       expect.stringContaining("AMOUNT"),
@@ -87,7 +87,7 @@ describe("Ghost Diff page", () => {
     expect(screen.getByTestId("dropped-note")).toHaveTextContent(
       "Row 2 is flagged deleted in the source: GDAL (pyogrio) and pandas CSV round trip left it out. Lazarus keeps it, flagged.",
     );
-    expect(screen.getByRole("button", { name: "Fields a real tool altered (2)" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Fields a real tool altered (2)" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Next affected record →" })).toBeDisabled();
     await userEvent.type(screen.getByLabelText("Row"), "2");
     await userEvent.click(screen.getByRole("button", { name: "Go" }));

@@ -12,12 +12,13 @@ export type FieldPart = "name" | "type" | "length" | "decimal_count";
 export type SpanKind = "header" | "name" | "type" | "size" | "terminator" | "other";
 
 export const KIND_COLOUR: Record<SpanKind, string> = {
-  header: "#7CF2B0", // header scalars
-  name: "#6FD3E8", // field name bytes
-  type: "#F2B84B", // field type byte
-  size: "#B79CFF", // length / decimal count
-  terminator: "#FF7A7A", // 0x0D header terminator
-  other: "#A9B3AD",
+  // One palette (design.md): emerald, amber, rose and zinc shades only. All >= 4.5:1 on the hex well.
+  header: "#7CF2B0", // header scalars (emerald)
+  name: "#E4E4E7", // field name bytes (zinc-200)
+  type: "#F2B84B", // field type byte (amber)
+  size: "#34D399", // length / decimal count (emerald-400)
+  terminator: "#FB7185", // 0x0D header terminator (rose-400)
+  other: "#A1A1AA", // zinc-400
 };
 
 export const KIND_LABEL: Record<Exclude<SpanKind, "other">, string> = {

@@ -1,7 +1,14 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { buildModel } from "../../lib/byteMap";
+import { buildModel, KIND_COLOUR } from "../../lib/byteMap";
+
+/** rgba() of a span kind's colour at an alpha, from the palette itself (not a pinned literal). */
+const rgba = (kind: keyof typeof KIND_COLOUR, a: number) => {
+  const h = KIND_COLOUR[kind].slice(1);
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+  return `rgba(${r}, ${g}, ${b}, ${a})`;
+};
 import { asArray, type Span } from "../../api";
 import { dormancy, formatHeaderDate, monthsBetween } from "../../lib/time";
 import { makeDetail } from "../../test/dbfFixture";
@@ -47,17 +54,17 @@ describe("1. colour by span kind", () => {
     await open();
     const version = cells("header:version")[0];
     expect(version.dataset.kind).toBe("header");
-    expect(version.style.backgroundColor).toBe("rgba(124, 242, 176, 0.15)");
+    expect(version.style.backgroundColor).toBe(rgba("header", 0.15));
     expect(version.style.borderTopColor).toBe("rgb(124, 242, 176)"); // 1px outline, same colour
     expect(version.style.boxShadow).toBe(""); // no extra ring when idle
     const nameByte = cells("field:NAME").find((c) => c.dataset.kind === "name")!;
-    expect(nameByte.style.backgroundColor).toBe("rgba(111, 211, 232, 0.15)");
+    expect(nameByte.style.backgroundColor).toBe(rgba("name", 0.15));
     const typeByte = cells("field:NAME").find((c) => c.dataset.kind === "type")!;
-    expect(typeByte.style.backgroundColor).toBe("rgba(242, 184, 75, 0.15)");
+    expect(typeByte.style.backgroundColor).toBe(rgba("type", 0.15));
     const sizeByte = cells("field:NAME").find((c) => c.dataset.kind === "size")!;
-    expect(sizeByte.style.backgroundColor).toBe("rgba(183, 156, 255, 0.15)");
+    expect(sizeByte.style.backgroundColor).toBe(rgba("size", 0.15));
     const term = cells("header:terminator")[0];
-    expect(term.style.backgroundColor).toBe("rgba(255, 122, 122, 0.15)");
+    expect(term.style.backgroundColor).toBe(rgba("terminator", 0.15));
 
     const legend = screen.getByRole("list", { name: "Byte colour legend" });
     for (const label of ["Header scalars", "Field name", "Field type", "Length / decimals", "Terminator"]) {
@@ -80,13 +87,13 @@ describe("2. strong linked hover and focus", () => {
     expect(others.every((c) => c.dataset.state === "dim")).toBe(true);
     // Dimmed: fill and outline at 35%; text switches to the muted colour (>= 4.5:1)
     const dimVersion = cells("header:version")[0];
-    expect(dimVersion.style.backgroundColor).toBe("rgba(124, 242, 176, 0.05)");
-    expect(dimVersion.style.borderTopColor).toBe("rgba(124, 242, 176, 0.35)");
+    expect(dimVersion.style.backgroundColor).toBe(rgba("header", 0.05));
+    expect(dimVersion.style.borderTopColor).toBe(rgba("header", 0.35));
     expect(dimVersion.className).toContain("text-dust");
     // Active: stronger fill, extra inset ring (2px) and a glow
     const telName = tel.find((c) => c.dataset.kind === "name")!;
-    expect(telName.style.backgroundColor).toBe("rgba(111, 211, 232, 0.3)");
-    expect(telName.style.boxShadow).toContain("0 0 8px rgba(111, 211, 232, 0.55)");
+    expect(telName.style.backgroundColor).toBe(rgba("name", 0.3));
+    expect(telName.style.boxShadow).toContain(`0 0 8px ${rgba("name", 0.55)}`);
     expect(telName.style.boxShadow).toContain("inset 0 1px 0");
     // The card gets a 2px outline and glow
     expect(card("TEL_NO")).toHaveAttribute("data-active", "true");

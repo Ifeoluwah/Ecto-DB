@@ -25,6 +25,13 @@
   }
 }
 
+@layer utilities {
+  /* Every mono value lines its digits up (design.md: numbers mono, tabular-nums). */
+  .font-mono {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
 @layer components {
   /* Cards: #111114, 1px white/8 border, a faint inset highlight along the top edge. */
   .panel {
@@ -34,8 +41,10 @@
   .well {
     @apply bg-well border border-white/[0.06] rounded-lg;
   }
+  /* Section titles: 11px uppercase, tracking-wider. zinc-400 rather than zinc-500, which is
+     4.1:1 on a card, below the 4.5:1 text contrast rule. */
   .label-caps {
-    @apply text-xs font-medium uppercase tracking-[0.14em] text-ash;
+    @apply text-[11px] font-medium uppercase tracking-wider text-zinc-400;
   }
 
   /* CRT treatment, hex panel only: faint scanlines painted behind the text
@@ -52,7 +61,7 @@
   /* Muted text inside the CRT stays >= 4.5:1 on a scanline under a dimmed
      fill (4.88:1 worst case); plain dust would drop to 4.12:1 there. */
   .crt .text-dust {
-    color: #8a978f;
+    color: #97979f; /* zinc, as bright as the old value */
   }
 
   .sigil-ring {
