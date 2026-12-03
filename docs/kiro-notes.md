@@ -515,3 +515,11 @@
 - **What Kiro did:** `GhostDiffPage.tsx` no longer defaults to the latest or calls `setCurrent`; new pick state with picker, 3 recent chips, and sample chips when History is empty. Six new tests in `navigation.test.tsx`; four test files now pass `id={ID}`. Frontend 231 passed, tsc and build OK.
 - **Correction:** Ghost Diff defaulted to the latest resurrection and set it as current, so the Altar tab jumped to an X-Ray the user never chose; now only user actions set it.
 - **Kiro feature used:** chat
+
+## Navigation: reload starts fresh
+
+- **Date/time:** 2026-12-03
+- **User prompt:** "Change: keep the current resurrection only in memory and the URL hash, not sessionStorage, so a full page reload with no id in the URL starts fresh at the Altar. Links with an id (#/xray/<id>, #/ghost-diff/<id>) still open that resurrection. Update tests. Commit "Navigation: reload starts fresh", push."
+- **What Kiro did:** `lib/current.ts` now holds the id in a module variable (no sessionStorage); `test/setup.ts` resets it after each test. Navigation tests simulate a real reload with `vi.resetModules()`: bare tab starts at the Altar, id links open their resurrection. Frontend 233 passed, tsc and build OK; live check after rebuilding the frontend container.
+- **Correction:** The previous fix still restored a stored id after a reload (including ones saved by the old bug), so the user saw no change; the current id is no longer stored.
+- **Kiro feature used:** chat

@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import App from "../App";
 import { getCurrent, setCurrent } from "../lib/current";
 import { makeDetail } from "../test/dbfFixture";
@@ -8,6 +8,13 @@ import { HEALTH_OK, mockFetch, type Reply } from "../test/fetchMock";
 import { setReducedMotion } from "../test/setup";
 import { GHOST, PROOF, REAL_TOOLS } from "./GhostDiff/ghostFixtures";
 
+// A full page reload: fresh copies of the app and its in-memory state.
+async function reload() {
+  vi.resetModules();
+  const { default: FreshApp } = await import("../App");
+  const fresh = await import("../lib/current");
+  return { FreshApp, getFreshCurrent: fresh.getCurrent };
+}
 // Two resurrections from different files; B is the newer one.
 const A = { ...makeDetail({ id: "res-A" }), source_filename: "parish.dbf", source_sha256: "a".repeat(64), created_at: "2026-12-01T09:00:00Z", is_test_run: false };
 const B = { ...makeDetail({ id: "res-B" }), source_filename: "ledger.dbf", source_sha256: "b".repeat(64), created_at: "2026-12-02T09:00:00Z", is_test_run: false };
@@ -138,18 +145,22 @@ describe("navigation keeps the current resurrection", () => {
     expect(xrayTab()).toHaveAttribute("href", "#/altar");
   });
 
-  it("a reload keeps the current id", async () => {
+  it("a full reload with no id in the URL starts fresh at the Altar", async () => {
     setReducedMotion(true);
     serve();
     window.location.hash = "#/xray/res-A";
     const first = render(<App />);
     await screen.findByTestId("xray");
+    expect(getCurrent()).toBe("res-A");
     first.unmount();
-    // Reload on another tab: sessionStorage survives, the hash has no id
+    // Nothing is stored in the browser for the current resurrection
+    expect(Object.keys(sessionStorage).filter((k) => k.includes("current"))).toEqual([]);
     window.location.hash = "#/seance";
-    render(<App />);
-    expect(xrayTab()).toHaveAttribute("href", "#/xray/res-A");
-    await waitFor(() => expect((screen.getByRole("combobox", { name: "Archive" }) as HTMLSelectElement).value).toBe("res-A"));
+    const { FreshApp, getFreshCurrent } = await reload();
+    render(<FreshApp />);
+    expect(getFreshCurrent()).toBeNull();
+    expect(xrayTab()).toHaveAttribute("href", "#/altar");
+    await waitFor(() => expect((screen.getByRole("combobox", { name: "Archive" }) as HTMLSelectElement).value).toBe(""));
   });
 });
 
@@ -218,19 +229,45 @@ describe("only user choices set the current resurrection", () => {
     await waitFor(() => expect(getCurrent()).toBe("res-A"));
     expect(xrayTab()).toHaveAttribute("href", "#/xray/res-A");
   });
-  it("a reload keeps a user-chosen current id, and Ghost Diff opens it", async () => {
+  it("a reload on Ghost Diff after a choice keeps it, because the id is in the URL", async () => {
     setReducedMotion(true);
     serve();
     window.location.hash = "#/ghost-diff";
     const first = render(<App />);
     await screen.findByTestId("ghost-pick");
     fireEvent.change(picker(), { target: { value: "res-A" } });
-    await waitFor(() => expect(getCurrent()).toBe("res-A"));
+    await go(window.location.hash);
+    expect(window.location.hash).toBe("#/ghost-diff/res-A");
+    first.unmount();
+    const { FreshApp, getFreshCurrent } = await reload();
+    render(<FreshApp />);
+    await waitFor(() => expect(picker().value).toBe("res-A"));
+    expect(getFreshCurrent()).toBe("res-A");
+    expect(xrayTab()).toHaveAttribute("href", "#/xray/res-A");
+    expect(screen.queryByTestId("ghost-pick")).not.toBeInTheDocument();
+  });
+  it("a reload on a bare tab forgets the choice: Ghost Diff asks again", async () => {
+    setReducedMotion(true);
+    serve();
+    window.location.hash = "#/xray/res-B";
+    const first = render(<App />);
+    await screen.findByTestId("xray");
     first.unmount();
     window.location.hash = "#/ghost-diff";
-    render(<App />);
-    expect(xrayTab()).toHaveAttribute("href", "#/xray/res-A");
-    await waitFor(() => expect(picker().value).toBe("res-A"));
-    expect(screen.queryByTestId("ghost-pick")).not.toBeInTheDocument();
+    const { FreshApp, getFreshCurrent } = await reload();
+    render(<FreshApp />);
+    expect(await screen.findByTestId("ghost-pick")).toBeInTheDocument();
+    expect(getFreshCurrent()).toBeNull();
+    expect(xrayTab()).toHaveAttribute("href", "#/altar");
+  });
+  it("an #/xray/<id> link opens that resurrection on a fresh load", async () => {
+    setReducedMotion(true);
+    serve();
+    window.location.hash = "#/xray/res-B";
+    const { FreshApp, getFreshCurrent } = await reload();
+    render(<FreshApp />);
+    expect(await screen.findByTestId("xray")).toBeInTheDocument();
+    expect(getFreshCurrent()).toBe("res-B");
+    expect(xrayTab()).toHaveAttribute("href", "#/xray/res-B");
   });
 });
