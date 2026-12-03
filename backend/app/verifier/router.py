@@ -125,6 +125,21 @@ async def manifest(resurrection_id: str, ctx: ToolContext = Depends(get_context)
     )
 
 
+@router.get("/api/offline-verifier/verify.py")
+async def offline_verifier() -> Response:
+    """The standalone, standard-library-only offline verifier, as a download."""
+    path = settings.tools_dir / "verify.py"
+    try:
+        body = path.read_bytes()
+    except OSError:
+        raise HTTPException(status_code=404, detail="The offline verifier is not available on this server") from None
+    return Response(
+        content=body,
+        media_type="text/x-python; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="verify.py"'},
+    )
+
+
 export_limiter = RateLimiter(settings.demo_rate_limit, settings.demo_rate_window_s)
 
 

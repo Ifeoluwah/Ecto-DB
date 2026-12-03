@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { exportSqlUrl, manifestUrl, type Proof, type ProofMetric } from "../../api";
+import { exportSqlUrl, manifestUrl, offlineVerifierUrl, type Proof, type ProofMetric } from "../../api";
 import type { HeaderFacts } from "../../lib/byteMap";
 import { formatHeaderDate, monthsBetween } from "../../lib/time";
 import { Badge } from "../Badge";
@@ -108,12 +108,19 @@ export function shortSha(sha: string): string {
 
 const MENU_ITEM = "block w-full px-3 py-1.5 text-left text-xs text-zinc-200 hover:bg-white/[0.05] focus:bg-white/[0.06] focus:outline-none";
 
+/** The offline check for this resurrection: the .dbf it came from and its verified SQL export. */
+export function verifyCommand(sourceFilename: string, table: string): string {
+  const arg = (s: string) => (/[\s"'$`\\]/.test(s) ? `"${s.replace(/(["$`\\])/g, "\\$1")}"` : s);
+  return `python verify.py ${arg(sourceFilename)} ${arg(`${table}-verified.sql`)}`;
+}
+
 /**
- * One "Export ▾" menu: Verified SQL (verified certificates only), Manifest (unsigned), Copy proof.
+ * One "Export ▾" menu: Verified SQL (verified certificates only), Manifest (unsigned),
+ * Offline verifier (verify.py), Copy proof.
  * A real menu button: Enter, Space or ArrowDown opens it on the first item, arrows move, Esc closes
  * and returns focus, a click outside closes it.
  */
-export function ExportMenu({ id, proof, verified }: { id: string; proof: Proof; verified: boolean }) {
+export function ExportMenu({ id, proof, verified, sourceFilename }: { id: string; proof: Proof; verified: boolean; sourceFilename: string }) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState<"idle" | "copied" | "failed">("idle");
   const wrap = useRef<HTMLDivElement>(null);
@@ -212,6 +219,16 @@ export function ExportMenu({ id, proof, verified }: { id: string; proof: Proof; 
           )}
           <a role="menuitem" href={manifestUrl(id)} download onClick={() => close(false)} title="W3C PROV-style JSON-LD, unsigned" className={MENU_ITEM}>
             Manifest (unsigned)
+          </a>
+          <a
+            role="menuitem"
+            href={offlineVerifierUrl}
+            download="verify.py"
+            onClick={() => close(false)}
+            title={verifyCommand(sourceFilename, proof.table)}
+            className={MENU_ITEM}
+          >
+            Offline verifier (verify.py)
           </a>
           <button type="button" role="menuitem" onClick={() => void copyProof()} className={MENU_ITEM}>
             Copy proof
@@ -336,11 +353,14 @@ export function CertificateCard({
   facts,
   cracked,
   footer,
+  sourceFilename,
 }: {
   id: string;
   proof: Proof;
   facts: HeaderFacts;
   cracked: boolean;
+  /** The source .dbf's name, for the offline verifier's command. */
+  sourceFilename: string;
   /** The footer row's controls (re-verify, rewrite history), given the chain status to place at its end. */
   footer?: (chain: ReactNode) => ReactNode;
 }) {
@@ -408,7 +428,7 @@ export function CertificateCard({
             hash-based
           </Badge>
         </div>
-        <ExportMenu id={id} proof={proof} verified={verified} />
+        <ExportMenu id={id} proof={proof} verified={verified} sourceFilename={sourceFilename} />
       </div>
       <CheckPanel checks={proof.check_results ?? null} open={open} id={panelId} />
 

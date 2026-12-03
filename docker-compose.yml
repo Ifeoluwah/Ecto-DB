@@ -66,6 +66,7 @@ services:
       SAMPLE_DATA_DIR: /sample-data
     volumes:
       - ./sample-data:/sample-data:ro
+      - ./tools:/tools:ro  # the offline verifier, served at /api/offline-verifier/verify.py
     ports:
       - "8000:8000"
     depends_on:

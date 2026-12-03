@@ -133,6 +133,7 @@ async def export_sql(ctx: ToolContext, resurrection_id: str) -> tuple[str, bytes
         "-- Lazarus DB verified SQL export",
         f"-- Source file:   {_one_line(row['source_filename'])}",
         f"-- Source SHA-256: {row['source_sha256']}",
+        f"-- Encoding:      {row['encoding']} ({row['encoding_source']})",
         f"-- Lazarus DB:    {VERSION}",
         f"-- Resurrected:   {resurrected_at}",
         f"-- Table checksum (canonical, SHA-256 over normalised records): {checksum}",
@@ -140,6 +141,7 @@ async def export_sql(ctx: ToolContext, resurrection_id: str) -> tuple[str, bytes
         f"-- Certificate:   verified (seq {cert['seq']}): record count, checksum and DBF round trip passed; "
         "the table still matches its checksum at export time",
         "-- Hash-based verification; this file is not signed. Recompute the checksum to confirm it.",
+        "-- Verify offline: python verify.py <original.dbf> <this file>  (canonical form: docs/canonical-form.md)",
         "-- Load with: psql -v ON_ERROR_STOP=1 -f <this file> (into an empty schema of your choice).",
         "",
         "BEGIN;",

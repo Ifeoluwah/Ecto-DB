@@ -279,6 +279,7 @@ export function GhostDiffPage({ id }: { id?: string }) {
               proof={verification.state.proof}
               facts={facts}
               cracked={cracked}
+              sourceFilename={state.data.detail.source_filename}
               footer={(chain) => <Reverify id={current} onResult={(ok) => setCracked(!ok)} aside={chain} />}
             />
           ) : (

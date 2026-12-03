@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     # Directory resurrect_and_verify may read from. Resolves to /sample-data in the
     # backend container and to <repo>/sample-data on the host.
     sample_data_dir: Path = Path(__file__).resolve().parents[2] / "sample-data"
+    # The standalone offline verifier (tools/verify.py), served for download. /tools in the
+    # backend container (a read-only mount); <repo>/tools on the host.
+    tools_dir: Path = Path(__file__).resolve().parents[2] / "tools"
     # POST /api/demo/resurrect: requests allowed per client IP per window.
     demo_rate_limit: int = 10
     demo_rate_window_s: float = 60.0

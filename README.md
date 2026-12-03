@@ -23,6 +23,16 @@ Work in progress. Setup instructions coming soon.
 
 Production runs on one VM with `docker-compose.prod.yml`, with Caddy serving HTTPS. See [DEPLOY.md](DEPLOY.md) for the exact steps, and [.env.prod.example](.env.prod.example) for every variable.
 
+## Verify an export offline
+
+A verified SQL export (Export ▾ › Verified SQL on the Ghost Diff) can be checked without Lazarus, with Python 3.9+ and nothing else installed:
+
+```
+python tools/verify.py <original.dbf> <table>-verified.sql
+```
+
+[tools/verify.py](tools/verify.py) parses the .dbf and the export's COPY block itself. It checks the .dbf's SHA-256, the record count and every value, and recomputes the table checksum. It prints PASS or FAIL, naming the first difference (row, column, expected, actual), and exits 0 or 1. The checksum's exact serialisation is specified in [docs/canonical-form.md](docs/canonical-form.md), so it can be reimplemented in any language.
+
 ## Use Lazarus from Kiro (MCP)
 
 The MCP server (`backend/app/mcp_server/`, FastMCP, stdio) runs inside the backend container and exposes six tools from the shared guarded tool layer in `backend/app/tools/`:

@@ -91,6 +91,7 @@ services:
       SEED_SAMPLES: "true"
     volumes:
       - ./sample-data:/sample-data:ro
+      - ./tools:/tools:ro  # the offline verifier, served at /api/offline-verifier/verify.py
     depends_on:
       postgres:
         condition: service_healthy

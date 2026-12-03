@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { GhostPage, Proof } from "../../api";
+import { verifyCommand } from "./CertificateCard";
 import { GhostDiffPage } from "./GhostDiffPage";
 import { GHOST, ID, PROOF, REAL_TOOLS, serveGhost } from "./ghostFixtures";
 import { brokenFields, paddingSegments } from "./RecordDiff";
@@ -124,7 +125,14 @@ describe("Ghost Diff page", () => {
     expect(within(header).getByTestId("export-menu").previousElementSibling).toBeTruthy(); // right-aligned, after the title group
     await userEvent.click(exportButton);
     const menu = within(header).getByRole("menu", { name: "Export" });
-    expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Verified SQL", "Manifest (unsigned)", "Copy proof"]);
+    expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual([
+      "Verified SQL", "Manifest (unsigned)", "Offline verifier (verify.py)", "Copy proof",
+    ]);
+    // The offline verifier: a download, with the exact command for this resurrection in its tooltip
+    const verifier = within(menu).getByRole("menuitem", { name: "Offline verifier (verify.py)" });
+    expect(verifier).toHaveAttribute("href", "/api/offline-verifier/verify.py");
+    expect(verifier).toHaveAttribute("download", "verify.py");
+    expect(verifier.getAttribute("title")).toMatch(new RegExp(`^python verify\\.py \\S+\\.dbf ${PROOF.table}-verified\\.sql$`));
     const sql = within(menu).getByRole("menuitem", { name: "Verified SQL" });
     expect(sql).toHaveAttribute("href", `/api/resurrections/${ID}/export.sql`);
     expect(sql).toHaveAttribute("download");
@@ -176,6 +184,11 @@ describe("Ghost Diff page", () => {
     expect(within(footer).getByTestId("ghost-chain")).toHaveTextContent("Audit #42 · chain intact ✓");
     // The separate manifest note line is gone
     expect(cert).not.toHaveTextContent("The manifest is unsigned W3C PROV-style JSON-LD.");
+  });
+
+  it("quotes file names with spaces in the offline verifier's command", () => {
+    expect(verifyCommand("parish.dbf", "parish")).toBe("python verify.py parish.dbf parish-verified.sql");
+    expect(verifyCommand("Parish Records 1997.dbf", "parish_records")).toBe('python verify.py "Parish Records 1997.dbf" parish_records-verified.sql');
   });
 
   it("offers no verified SQL when verification failed (disabled in the Export menu)", async () => {

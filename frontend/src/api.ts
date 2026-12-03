@@ -520,6 +520,8 @@ export const getGhost = (id: string, row = 1) => getJson<GhostPage>(`/api/resurr
 export const manifestUrl = (id: string) => `/api/resurrections/${rid(id)}/manifest`;
 /** The verified table as one SQL file (CREATE TABLE, column comments, COPY data); 409 unless verified. */
 export const exportSqlUrl = (id: string) => `/api/resurrections/${rid(id)}/export.sql`;
+/** tools/verify.py, the standalone standard-library-only offline verifier (docs/canonical-form.md). */
+export const offlineVerifierUrl = "/api/offline-verifier/verify.py";
 
 /** Real-tool comparison: GDAL and pandas with default settings on the stored .dbf. */
 export type RealToolExample = { row: number; column: string | null; lazarus: unknown; tool: unknown };
