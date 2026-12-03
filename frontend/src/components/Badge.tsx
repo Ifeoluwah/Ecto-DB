@@ -5,9 +5,9 @@ type Tone = "extracted" | "inferred" | "neutral";
 
 const TONES: Record<Tone, string> = {
   // Text colours all meet 4.5:1 on the panel background.
-  extracted: "border-ghost/50 text-ghost",
-  inferred: "border-amber/60 text-amber",
-  neutral: "border-edge text-ash",
+  extracted: "bg-emerald-500/10 text-emerald-300 border-emerald-500/20",
+  inferred: "bg-amber/10 text-amber border-amber/30",
+  neutral: "bg-white/5 text-zinc-300 border-white/10",
 };
 
 export function Badge({
@@ -22,7 +22,7 @@ export function Badge({
   return (
     <span
       title={title}
-      className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[11px] font-medium uppercase tracking-wider ${TONES[tone]}`}
+      className={`inline-flex items-center rounded border px-1.5 py-px text-[11px] font-medium uppercase leading-4 tracking-wider ${TONES[tone]}`}
     >
       {children}
     </span>

@@ -65,7 +65,7 @@ describe("X-Ray layout", () => {
     expect(within(facts).getByText("0x03")).toBeInTheDocument();
     expect(within(facts).getByText("dBASE III, no memo")).toBeInTheDocument();
     expect(within(facts).getByTestId("time-of-death")).toHaveTextContent(
-      /^Last touched 2 Aug 2019 · dormant \d+ years?$/
+      /^2 Aug 2019 · dormant \d+ years?$/
     );
     expect(within(facts).getByTestId("time-of-death")).toHaveAttribute("title", "Header date 2019-08-02");
     expect(within(facts).getByText("97 bytes")).toBeInTheDocument();

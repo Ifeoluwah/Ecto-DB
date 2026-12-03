@@ -10,7 +10,6 @@ import { base64ToBytes } from "../../lib/hex";
 import { progress, RITUAL, spansIgnited, stampOutcome } from "../../lib/ritual";
 import { CertificatePanel } from "./CertificatePanel";
 import { Connectors } from "./Connectors";
-import { EncodingCallout } from "./EncodingCallout";
 import { HeaderFacts } from "./HeaderFacts";
 import { HexDump, HexLegend, type ByteRange } from "./HexDump";
 import { SchemaTable } from "./SchemaTable";
@@ -342,16 +341,14 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
             key={`facts-${runKey}`}
             animate={animating}
             facts={facts}
+            spans={model.spans}
             encoding={detail.encoding}
             encodingSource={detail.encoding_source}
-            activeGroup={active}
-            onActivate={fromSide}
-          />
-          <EncodingCallout
-            source={detail.encoding_source}
-            encoding={detail.encoding}
-            languageDriver={facts.languageDriver}
             evidence={detail.encoding_evidence ?? null}
+            activeGroup={active}
+            selectedGroup={pinned}
+            onActivate={fromSide}
+            onSelect={selectField}
           />
           <SchemaTable
             key={`schema-${runKey}`}

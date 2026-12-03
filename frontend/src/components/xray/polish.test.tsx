@@ -113,8 +113,10 @@ describe("2. strong linked hover and focus", () => {
     expect(scrolled).toEqual([]);
   });});
 
-describe("3. encoding callout", () => {
-  it("explains a Detected encoding with server-side evidence", async () => {
+describe("3. encoding footer (docked in the Header facts card)", () => {
+  const footer = () => screen.getByRole("note", { name: "Encoding evidence" });
+
+  it("explains a Detected encoding from the data, with count and sample", async () => {
     await open(
       makeDetail({
         langDriver: 0x00,
@@ -123,16 +125,13 @@ describe("3. encoding callout", () => {
         evidence: { non_ascii_bytes: 68, example: "Mayagüez" },
       })
     );
-    const callout = screen.getByRole("note", { name: "Encoding evidence" });
-    const lines = Array.from(callout.querySelectorAll("p")).map((p) => p.textContent);
-    expect(lines).toEqual([
-      "Header encoding byte: 0x00 (none declared).",
-      "Detected UTF-8: 68 non-ASCII bytes.",
-      "Example: Mayagüez",
-    ]);
+    expect(footer().textContent).toBe(
+      "language byte 0x00: none declared · detected UTF-8: record bytes decode as strict UTF-8 · 68 non-ASCII bytes · sample “Mayagüez”"
+    );
+    expect(footer().closest("section")).toHaveAttribute("aria-labelledby", "facts-heading");
   });
 
-  it("explains an Assumed encoding, including the all-ASCII case", async () => {
+  it("explains an Assumed encoding, including the all-ASCII case, and omits a missing sample", async () => {
     await open(
       makeDetail({
         langDriver: 0x00,
@@ -141,17 +140,15 @@ describe("3. encoding callout", () => {
         evidence: { non_ascii_bytes: 0, example: null },
       })
     );
-    expect(screen.getByRole("note", { name: "Encoding evidence" })).toHaveTextContent(
-      "Assumed cp1252: all record text is ASCII, so the code page changes no value."
-    );
+    expect(footer().textContent).toBe("language byte 0x00: none declared · assumed cp1252: all record text is ASCII · 0 non-ASCII bytes");
+    expect(footer()).not.toHaveTextContent("sample");
   });
 
-  it("is absent when the header declared the encoding", async () => {
+  it("for a declared code page shows what the header said and how it was decided", async () => {
     await open();
-    expect(screen.queryByRole("note", { name: "Encoding evidence" })).not.toBeInTheDocument();
+    expect(footer().textContent).toBe("language byte 0x57 → cp1252 · read from the header");
   });
 });
-
 describe("4. time of death", () => {
   it("formats the header date and dormancy", () => {
     expect(formatHeaderDate("2019-08-02")).toBe("2 Aug 2019");

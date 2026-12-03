@@ -393,3 +393,11 @@
 **What Kiro did:** useProof() hook (GET /proof with a 30 s timeout and Retry); PendingDots, VerifyingLine, VerifyError. The backend runs all three checks in one request and reports no per-check progress, so the line is a single "verifying N records × M fields…" with no invented stages, and all dots resolve together when the result arrives. The stamp lands after the dots with a cert-thump (none with reduced motion). Ghost Diff loads the proof on its own, with a same-structure skeleton card. Ritual and X-Ray tests now mock /proof and wait for the stamp, which lands only after verification. Frontend 144 passed; build OK; live Census card height unchanged from loading to done (194.5 px); ritual e2e passes.
 **Correction:** none
 **Kiro feature used:** chat
+
+## Header facts: bento grid
+
+**Date:** 2026-12-03
+**User prompt:** Redesign Header Facts as a compact forensic metadata card: 2-column bento grid with hairlines, offset tags from the data, hover tint vs selected emerald bar, click highlights bytes, encoding box docked as a one-line footer built from data, soft badges (summary).
+**What Kiro did:** HeaderFacts rebuilt: offsetTag() derives each tag from the byte-map spans (terminator computed per file, e.g. 0x60, 0x1A0, 0x240 on Census); hover = bg-white/[0.03], selected = emerald tint + 2px bar; cells select like schema rows; EncodingCallout removed and replaced by encodingFooter() inside the card (count and sample only when the backend computed evidence); Badge tones softened. Section title uses zinc-400, not zinc-500: zinc-500 is 3.8:1 on the panel, below the 4.5:1 contrast rule. The three encoding-callout tests and the "Last touched" assertion were rewritten for the new card. Frontend 150 passed; build OK; ritual e2e passes.
+**Correction:** none
+**Kiro feature used:** chat
