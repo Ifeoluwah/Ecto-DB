@@ -35,6 +35,28 @@ limiter = RateLimiter(settings.demo_rate_limit, settings.demo_rate_window_s)
 _locks: dict[str, asyncio.Lock] = {name: asyncio.Lock() for name in DEMO_FILES}
 
 
+GRAVEYARD_PREFIX = "graveyard:"
+
+
+def demo_path(name: str):
+    """The allowlisted file for a demo name, or None.
+
+    Allowed: the fixed DEMO_FILES names, and "graveyard:<file>" for a .dbf that
+    is listed directly in sample-data/graveyard/ (exact name, no paths).
+    """
+    if name in DEMO_FILES:
+        return settings.sample_data_dir / DEMO_FILES[name]
+    if name.startswith(GRAVEYARD_PREFIX):
+        wanted = name[len(GRAVEYARD_PREFIX):]
+        graveyard = settings.sample_data_dir / "graveyard"
+        if not wanted or graveyard.is_dir() is False:
+            return None
+        for p in graveyard.iterdir():
+            if p.name == wanted and p.is_file() and p.suffix.lower() == ".dbf":
+                return p
+    return None
+
+
 def client_key(request: Request) -> str:
     if settings.trust_forwarded_for:
         forwarded = request.headers.get("x-forwarded-for", "")
@@ -145,10 +167,10 @@ async def demo_resurrect(request: Request, name: str = Query(...)) -> JSONRespon
             detail="Too many demo requests; try again shortly.",
             headers={"Retry-After": str(max(1, math.ceil(retry)))},
         )
-    filename = DEMO_FILES.get(name)
-    if filename is None:
+    path = demo_path(name)
+    if path is None:
         raise HTTPException(status_code=404, detail=f"Unknown demo file {name!r}")
-    path = settings.sample_data_dir / filename
+    filename = path.name
     try:
         data = path.read_bytes()
     except OSError:
@@ -156,7 +178,7 @@ async def demo_resurrect(request: Request, name: str = Query(...)) -> JSONRespon
 
     from ..db import pools
     sha = hashlib.sha256(data).hexdigest()
-    async with _locks[name]:  # two first visits must not both create a table
+    async with _locks.setdefault(name, asyncio.Lock()):  # two first visits must not both create a table
         found = await find_verified(pools.readonly_pool, sha)
         if found is not None:
             return JSONResponse({**found, "reused": True})

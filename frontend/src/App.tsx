@@ -3,6 +3,7 @@ import { Altar } from "./components/Altar";
 import { Header } from "./components/Header";
 import { Nav } from "./components/Nav";
 import { GhostDiffPage } from "./components/GhostDiff/GhostDiffPage";
+import { GraveyardPage } from "./components/Graveyard/GraveyardPage";
 import { ResurrectionList } from "./components/ResurrectionList";
 import { SeanceConsole } from "./components/Seance/SeanceConsole";
 import { XRay } from "./components/xray/XRay";
@@ -63,6 +64,7 @@ export default function App() {
         <main className="min-w-0 flex-1">
           {route.view === "ghost-diff" && <GhostDiffPage key={route.id ?? "latest"} id={route.id} />}
           {route.view === "seance" && <SeanceConsole />}
+          {route.view === "graveyard" && <GraveyardPage />}
           {route.view === "altar" && <Altar onResurrected={onResurrected} />}
           {route.view === "xray" && <XRay key={route.id} id={route.id} />}
         </main>

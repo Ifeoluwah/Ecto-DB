@@ -78,6 +78,8 @@ from .seance.router import router as seance_router  # noqa: E402
 app.include_router(seance_router)
 from .verifier.router import router as verifier_router  # noqa: E402
 app.include_router(verifier_router)
+from .graveyard.router import router as graveyard_router  # noqa: E402
+app.include_router(graveyard_router)
 
 
 # ---------------------------------------------------------------------------

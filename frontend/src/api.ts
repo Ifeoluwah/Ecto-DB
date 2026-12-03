@@ -186,7 +186,7 @@ export async function resurrect(
 }
 
 /** One-click demo: an allowlisted sample file, reused when already verified. */
-export async function demoResurrect(name: "census" | "injection"): Promise<ResurrectResult> {
+export async function demoResurrect(name: "census" | "injection" | `graveyard:${string}`): Promise<ResurrectResult> {
   const res = await fetch(`/api/demo/resurrect?name=${encodeURIComponent(name)}`, { method: "POST" });
   if (!res.ok) {
     const err = await errorFrom(res);
@@ -486,3 +486,32 @@ export type RewriteHistoryResult = {
 
 export const reverify = (id: string) => postJson<ReverifyResult>(`/api/resurrections/${rid(id)}/reverify`);
 export const rewriteHistory = () => postJson<RewriteHistoryResult>("/api/demo/rewrite-history");
+
+export type GraveyardArchive = {
+  filename: string;
+  demo_name: `graveyard:${string}`;
+  bytes: number;
+  sha256?: string;
+  error: string | null;
+  era?: string | null;
+  encoding?: string;
+  encoding_source?: EncodingSource;
+  record_count?: number;
+  fields?: number;
+  naive_altered_total?: number;
+  naive_rules?: Record<string, number>;
+  resurrection_id?: string | null;
+  certificate_verified?: boolean;
+};
+
+export type Graveyard = {
+  label: string;
+  directory: string;
+  archives: GraveyardArchive[];
+  parsed_count: number;
+  naive_altered_total: number;
+  verified_count: number;
+  headline: string;
+};
+
+export const getGraveyard = () => getJson<Graveyard>("/api/graveyard");

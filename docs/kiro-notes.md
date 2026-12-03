@@ -331,3 +331,9 @@
 **What Kiro did:** POST /reverify (stored source vs current table cell by cell, missing/extra rows, max 20 PII-redacted mismatches, tamper_detected event, rate-limited); certificate cracks red naming row and column; scripts/demo_tamper.py (DEMO_TAMPER=1 only, dedicated _tampered copy, original untouched); POST /api/demo/rewrite-history (ingestor UPDATE, always rolled back, logged) returns 'permission denied for table resurrection_certificates'. Slider reworked into two resizable panes. Live: census re-verify passes 3,233 rows; tampered copy names row 1, column name. Backend 372 passed, 1 skipped (one Hypothesis deadline flake under parallel load passed on rerun); frontend 113. (Task D entry said 111 frontend tests; it was 110.)
 **Correction:** none
 **Kiro feature used:** spec
+
+**Date:** 2026-12-03
+**User prompt:** Spec 06 on Autopilot (continued): Task F, the Graveyard; push at the end.
+**What Kiro did:** GET /api/graveyard (era from header date, encoding and source, records, certificate status, naive total; unreadable files listed with their error; aggregate headline, honest when empty or not all resurrected); demo allowlist accepts graveyard:<file> for files listed directly in the folder; Graveyard page and nav item; sample-data/graveyard/README.md. Backend 382 passed, 1 skipped; frontend 116 passed; build OK; spec 05 ritual e2e passes. Graveyard is empty until real files are added.
+**Correction:** none
+**Kiro feature used:** spec

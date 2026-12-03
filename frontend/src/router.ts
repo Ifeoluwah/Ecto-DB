@@ -4,7 +4,8 @@ export type Route =
   | { view: "altar" }
   | { view: "xray"; id: string }
   | { view: "ghost-diff"; id?: string }
-  | { view: "seance" };
+  | { view: "seance" }
+  | { view: "graveyard" };
 
 export function parseHash(hash: string): Route {
   const path = hash.replace(/^#\/?/, "");
@@ -12,6 +13,7 @@ export function parseHash(hash: string): Route {
   if (head === "xray" && rest[0]) return { view: "xray", id: decodeURIComponent(rest[0]) };
   if (head === "ghost-diff") return rest[0] ? { view: "ghost-diff", id: decodeURIComponent(rest[0]) } : { view: "ghost-diff" };
   if (head === "seance") return { view: "seance" };
+  if (head === "graveyard") return { view: "graveyard" };
   return { view: "altar" };
 }
 

@@ -34,6 +34,6 @@ Priority order. Each task ends with its check passing, a kiro-notes entry, a com
 
 ## Task F: The Graveyard (R6)
 
-- [ ] `GET /api/graveyard`; demo allowlist `graveyard:<file>`; Graveyard page and nav item.
-- [ ] Tests: 0 and 2 files, allowlist; frontend list and headline.
-- [ ] Whole suites and build pass; live check; tick all boxes; push.
+- [x] `GET /api/graveyard`; demo allowlist `graveyard:<file>`; Graveyard page and nav item.
+- [x] Tests: 0 and 2 files, allowlist; frontend list and headline.
+- [x] Whole suites and build pass; live check; tick all boxes; push.

@@ -4,6 +4,7 @@ const ITEMS: { href: string; label: string; views: Route["view"][] }[] = [
   { href: "#/altar", label: "Altar & Hex X-Ray", views: ["altar", "xray"] },
   { href: "#/ghost-diff", label: "Ghost Diff & Certificate", views: ["ghost-diff"] },
   { href: "#/seance", label: "Séance Console", views: ["seance"] },
+  { href: "#/graveyard", label: "Graveyard", views: ["graveyard"] },
 ];
 
 export function Nav({ route }: { route: Route }) {
