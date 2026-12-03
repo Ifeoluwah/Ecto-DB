@@ -67,3 +67,4 @@ Tier 1 (core) and Tier 2 (Kiro-native resurrection, spec 04) must ship. The Séa
 - Translating legacy business logic (FoxPro/Clipper `.prg`, COBOL) into typed Python/TypeScript services, verified by differential parity tests
 - Relational graph inference across multiple archives (shared keys such as GEOID/FIPS)
 - Kiro Crew sub-agents (forensic analyst, schema architect, parity verifier, security reviewer)
+- Lazarus for code: document and port legacy numerical engines (Fortran/C/C++) to memory-safe languages, with differential testing against the original binary.
