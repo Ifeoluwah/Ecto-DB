@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
 import { ApiError, demoResurrect, resurrect } from "../api";
+import { RefusalCard } from "./RefusalCard";
 import { Sigil } from "./Sigil";
 
 export const ENCODING_OPTIONS = ["cp437", "cp850", "cp1252", "cp852", "cp866", "cp1250", "utf-8"];
@@ -9,9 +10,12 @@ type Status =
   | { kind: "idle" }
   | { kind: "uploading"; message: string }
   | { kind: "already"; id: string; createdAt: string | null; verified: boolean }
-  | { kind: "error"; message: string; hint?: string };
+  | { kind: "error"; message: string; hint?: string; reasons?: string[] };
 
-function describe(err: unknown): { message: string; hint?: string } {
+function describe(err: unknown): { message: string; hint?: string; reasons?: string[] } {
+  if (err instanceof ApiError && err.reasons && err.reasons.length > 0) {
+    return { message: err.detail, reasons: err.reasons };
+  }
   if (err instanceof ApiError) {
     if (err.status === 413) return { message: "The file is larger than the 50 MB upload limit." };
     if (err.status === 422) {
@@ -228,7 +232,10 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
           </div>
         )}
 
-        {status.kind === "error" && (
+        {status.kind === "error" && status.reasons && status.reasons.length > 0 && (
+          <RefusalCard reasons={status.reasons} filename={file?.name} />
+        )}
+        {status.kind === "error" && !(status.reasons && status.reasons.length > 0) && (
           <div role="alert" className="w-full max-w-xl rounded-md border border-blood/50 bg-crypt p-4 text-sm">
             <p className="font-medium text-blood">Resurrection failed</p>
             <p className="mt-1 break-words font-mono text-bone">{status.message}</p>

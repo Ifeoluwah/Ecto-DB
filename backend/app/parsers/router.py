@@ -59,6 +59,12 @@ async def resurrect(
             data, file.filename or "upload.dbf", encoding, ingestor_pool, readonly_pool
         )
     except PipelineError as exc:
+        if exc.reasons:
+            # Same status and detail as before, plus the list of reasons for the refusal card.
+            return JSONResponse(
+                status_code=exc.status,
+                content={"detail": exc.detail, "refused": True, "reasons": exc.reasons},
+            )
         raise HTTPException(status_code=exc.status, detail=exc.detail) from None
     return JSONResponse(content={**body, "already_resurrected": False}, status_code=200)
 

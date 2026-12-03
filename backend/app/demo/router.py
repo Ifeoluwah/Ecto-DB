@@ -185,6 +185,9 @@ async def demo_resurrect(request: Request, name: str = Query(...)) -> JSONRespon
         try:
             body = await resurrect_bytes(data, filename, None, pools.ingestor_pool, pools.readonly_pool)
         except PipelineError as exc:
+            if exc.reasons:
+                return JSONResponse(status_code=exc.status,
+                                    content={"detail": exc.detail, "refused": True, "reasons": exc.reasons})
             raise HTTPException(status_code=exc.status, detail=exc.detail) from None
     body["resurrection_id"] = str(body["resurrection_id"])
     body["certificate_id"] = str(body["certificate_id"]) if body["certificate_id"] else None

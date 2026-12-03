@@ -145,3 +145,12 @@ Work through these in order. Do not start the next task until the current one's 
 ## Spec 02 done when
 
 `pytest backend/tests/ -q` exits 0; `GET /api/health` returns `"status":"ok"`; `POST /api/resurrect` on `injection_fixture.dbf` returns `round_trip_verified: true`; `POST /api/resurrect` on `tl_2019_us_county.dbf` returns `round_trip_verified: true`, `encoding="utf-8"`, `encoding_source="Detected"`, 3233 rows.
+
+
+---
+
+## Follow-up: fail loudly on unsupported dialects
+
+- [x] Field types other than C, N, F, D, L raise `UnsupportedFieldTypeError` naming the field, its type letter and the dialect; memo fields raise `MemoFieldError` explaining the .dbt/.fpt sidecar. Binary fields are never decoded as text.
+- [x] The UI shows a "Lazarus refused this file" card listing each reason; README "Known limits".
+- [x] Tests: hand-built DBFs with 'Y', 'I' and 'M' fields produce the right refusal; all existing tests pass.

@@ -337,3 +337,11 @@
 **What Kiro did:** GET /api/graveyard (era from header date, encoding and source, records, certificate status, naive total; unreadable files listed with their error; aggregate headline, honest when empty or not all resurrected); demo allowlist accepts graveyard:<file> for files listed directly in the folder; Graveyard page and nav item; sample-data/graveyard/README.md. Backend 382 passed, 1 skipped; frontend 116 passed; build OK; spec 05 ritual e2e passes. Graveyard is empty until real files are added.
 **Correction:** none
 **Kiro feature used:** spec
+
+## Spec 02 follow-up: unsupported dialects
+
+**Date:** 2026-12-03
+**User prompt:** Fail loudly on unsupported dialects: UnsupportedFieldTypeError for types other than C/N/F/D/L with dialect hints, a clearer MemoFieldError (.dbt/.fpt sidecar), a "Lazarus refused this file" card, README "Known limits"; tests with 'Y', 'I' and 'M' fields (summary).
+**What Kiro did:** parse_dbf collects every unsupported field and refuses the file before decoding any record (MemoFieldError if any memo, else UnsupportedFieldTypeError, both with per-field reasons); upload and demo endpoints return 422 with refused + reasons; RefusalCard on the Altar and Graveyard; README Known limits; follow-up task added to spec 02 tasks.md and ticked. Backend 389 passed, 1 skipped; frontend 118 passed; build OK; live API refuses a 'Y' file.
+**Correction:** none
+**Kiro feature used:** spec

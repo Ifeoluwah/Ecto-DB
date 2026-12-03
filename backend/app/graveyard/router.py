@@ -18,7 +18,7 @@ from fastapi.responses import JSONResponse
 
 from ..config import settings
 from ..demo.router import find_verified
-from ..parsers.dbf import MemoFieldError, ParseError, parse_dbf
+from ..parsers.dbf import ParseError, UnsupportedDialectError, parse_dbf
 from ..parsers.normalise import normalise
 from ..verifier.naive import LABEL, simulate_cached
 
@@ -65,7 +65,9 @@ async def entry(path: Path, readonly_pool) -> dict[str, Any]:
     try:
         parse = parse_dbf(data)
         normalised = normalise(parse)
-    except (MemoFieldError, ParseError, ValueError) as exc:
+    except UnsupportedDialectError as exc:
+        return {**item, "error": f"{type(exc).__name__}: {exc}", "refusal_reasons": exc.reasons}
+    except (ParseError, ValueError) as exc:
         return {**item, "error": f"{type(exc).__name__}: {exc}"}
     sim = simulate_cached(sha, parse, normalised)
     found = await find_verified(readonly_pool, sha)

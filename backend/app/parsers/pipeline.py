@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from .dbf import MemoFieldError, ParseError, parse_dbf
+from .dbf import ParseError, UnsupportedDialectError, parse_dbf
 from .loader import load
 from .normalise import normalise
 from ..verifier.verify import verify
@@ -22,10 +22,11 @@ MAX_UPLOAD_BYTES = 50 * 1024 * 1024  # 50 MB
 class PipelineError(Exception):
     """A pipeline failure with the HTTP status and detail the API returns."""
 
-    def __init__(self, status: int, detail: str) -> None:
+    def __init__(self, status: int, detail: str, reasons: list[str] | None = None) -> None:
         super().__init__(detail)
         self.status = status
         self.detail = detail
+        self.reasons = reasons  # set when Lazarus refused the file (unsupported dialect)
 
 
 async def resurrect_bytes(
@@ -41,8 +42,9 @@ async def resurrect_bytes(
 
     try:
         parse_result = parse_dbf(data, encoding_override=encoding or None)
-    except MemoFieldError as exc:
-        raise PipelineError(422, f"MemoFieldError: {exc}") from None
+    except UnsupportedDialectError as exc:
+        # MemoFieldError or UnsupportedFieldTypeError: refused, with one reason per field.
+        raise PipelineError(422, f"{type(exc).__name__}: {exc}", reasons=exc.reasons) from None
     except (ParseError, ValueError) as exc:
         raise PipelineError(422, str(exc)) from None
 

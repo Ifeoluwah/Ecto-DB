@@ -72,8 +72,56 @@ class ParseResult:
 # Exceptions
 # ---------------------------------------------------------------------------
 
-class MemoFieldError(ValueError):
-    """Raised when a DBF file contains unsupported memo (M) fields."""
+SUPPORTED_FIELD_TYPES = frozenset("CNFDL")
+
+# Type letters seen in other dBASE / FoxPro dialects, for the refusal message.
+DIALECT_HINTS = {
+    "M": "memo",
+    "G": "general/OLE object, stored in a memo sidecar file",
+    "P": "picture, stored in a memo sidecar file",
+    "B": "binary: Visual FoxPro double, or a dBASE binary memo",
+    "Y": "Visual FoxPro currency",
+    "I": "Visual FoxPro integer, 4-byte binary",
+    "T": "Visual FoxPro datetime, binary",
+    "V": "Visual FoxPro varchar",
+    "Q": "Visual FoxPro varbinary",
+    "W": "Visual FoxPro blob",
+    "0": "Visual FoxPro _NullFlags system field",
+    "@": "dBASE 7 timestamp",
+    "+": "dBASE 7 autoincrement",
+    "O": "dBASE 7 double",
+}
+
+
+class UnsupportedDialectError(ValueError):
+    """The file uses field types Lazarus cannot load without losing data.
+
+    `reasons` has one sentence per offending field. The file is refused as a
+    whole: binary fields are never decoded as text.
+    """
+
+    def __init__(self, reasons: list[str]):
+        self.reasons = list(reasons)
+        super().__init__("; ".join(self.reasons))
+
+
+class MemoFieldError(UnsupportedDialectError):
+    """Raised when a DBF file contains memo (M) fields, whose text lives in a sidecar file."""
+
+
+class UnsupportedFieldTypeError(UnsupportedDialectError):
+    """Raised when a DBF file contains a field type other than C, N, F, D, L (and no memo)."""
+
+
+def field_refusal(name: str, ftype: str) -> str:
+    if ftype == "M":
+        return (
+            f"Field {name} is type 'M' (memo): its text lives in a separate .dbt (dBASE) or .fpt (FoxPro) "
+            "file that Lazarus does not read yet, so Lazarus refuses the file rather than lose that text silently"
+        )
+    hint = DIALECT_HINTS.get(ftype, "unknown dialect")
+    shown = ftype if ftype.isprintable() and ftype.strip() else f"0x{ord(ftype):02X}"
+    return f"Field {name} is type '{shown}' ({hint}), not supported yet"
 
 
 class ParseError(ValueError):
@@ -145,6 +193,7 @@ def parse_dbf(data: bytes, encoding_override: str | None = None) -> ParseResult:
         )
 
     fields: list[FieldDescriptor] = []
+    unsupported: list[tuple[str, str]] = []
     offset = 32
     while offset < header_length - 1:
         if len(data) <= offset:
@@ -166,8 +215,8 @@ def parse_dbf(data: bytes, encoding_override: str | None = None) -> ParseResult:
         field_length = data[offset + 16]
         field_decimal_count = data[offset + 17]
 
-        if field_type == "M":
-            raise MemoFieldError("memo fields not supported yet")
+        if field_type not in SUPPORTED_FIELD_TYPES:
+            unsupported.append((field_name, field_type))
 
         # Byte map entries for this descriptor
         byte_map.extend([
@@ -186,6 +235,14 @@ def parse_dbf(data: bytes, encoding_override: str | None = None) -> ParseResult:
         ))
 
         offset += 32
+
+    # Refuse the whole file, before any record is decoded, if any field type
+    # cannot be loaded faithfully. One reason per field.
+    if unsupported:
+        reasons = [field_refusal(name, ftype) for name, ftype in unsupported]
+        if any(ftype == "M" for _, ftype in unsupported):
+            raise MemoFieldError(reasons)
+        raise UnsupportedFieldTypeError(reasons)
 
     # Terminator byte map entry
     terminator_offset = header_length - 1

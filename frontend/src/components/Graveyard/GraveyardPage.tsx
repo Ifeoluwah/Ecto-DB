@@ -4,6 +4,7 @@ import { formatHeaderDate } from "../../lib/time";
 import { navigate, xrayHref } from "../../router";
 import { forgetReveal } from "../xray/useRitual";
 import { Badge, EncodingSourceBadge } from "../Badge";
+import { RefusalCard } from "../RefusalCard";
 
 function message(err: unknown): string {
   if (err instanceof ApiError) return err.status === 429 ? err.detail : `HTTP ${err.status}: ${err.detail}`;
@@ -11,6 +12,13 @@ function message(err: unknown): string {
 }
 
 function Tomb({ a, onOpen, busy }: { a: GraveyardArchive; onOpen: (a: GraveyardArchive) => void; busy: boolean }) {
+  if (a.refusal_reasons && a.refusal_reasons.length > 0) {
+    return (
+      <li data-testid="tomb" data-state="refused" className="panel p-4">
+        <RefusalCard reasons={a.refusal_reasons} filename={a.filename} />
+      </li>
+    );
+  }
   if (a.error) {
     return (
       <li data-testid="tomb" data-state="error" className="panel p-4">

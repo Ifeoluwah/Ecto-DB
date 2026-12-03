@@ -101,7 +101,9 @@ export type LabelsResponse = {
 export class ApiError extends Error {
   constructor(
     public status: number,
-    public detail: string
+    public detail: string,
+    /** Set when Lazarus refused the file: one reason per unsupported field. */
+    public reasons?: string[]
   ) {
     super(detail);
     this.name = "ApiError";
@@ -124,8 +126,11 @@ export function asArray<T>(value: unknown): T[] {
 
 async function errorFrom(res: Response): Promise<ApiError> {
   let detail = res.statusText || `HTTP ${res.status}`;
+  let reasons: string[] | undefined;
   try {
     const body: unknown = await res.json();
+    const r = (body as { reasons?: unknown })?.reasons;
+    if (Array.isArray(r) && r.every((x) => typeof x === "string")) reasons = r as string[];
     const d = (body as { detail?: unknown })?.detail;
     if (typeof d === "string") detail = d;
     else if (Array.isArray(d))
@@ -136,7 +141,7 @@ async function errorFrom(res: Response): Promise<ApiError> {
   } catch {
     // keep statusText
   }
-  return new ApiError(res.status, detail);
+  return new ApiError(res.status, detail, reasons);
 }
 
 /** Health is read for both 200 (ok) and 503 (degraded); both carry the checks. */
@@ -493,6 +498,7 @@ export type GraveyardArchive = {
   bytes: number;
   sha256?: string;
   error: string | null;
+  refusal_reasons?: string[]; // set when Lazarus refuses the file (unsupported dialect)
   era?: string | null;
   encoding?: string;
   encoding_source?: EncodingSource;

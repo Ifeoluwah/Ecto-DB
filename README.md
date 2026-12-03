@@ -56,6 +56,15 @@ Legacy text in tool output is redacted for PII and wrapped in an `untrusted_lega
 
 To check the server without Kiro, run `py backend/scripts/mcp_roundtrip.py` on the host (needs `pip install "mcp>=1.9,<2"`). It lists the tools, resurrects `sample-data/injection_fixture.dbf`, inspects its header and scans it.
 
+## Known limits
+
+Lazarus refuses a file it cannot load faithfully, rather than load part of it. The Altar shows a "Lazarus refused this file" card listing each reason.
+
+- **Memo sidecars.** Memo (`M`) fields keep their text in a separate `.dbt` (dBASE) or `.fpt` (FoxPro) file, which Lazarus does not read yet. A file with memo fields is refused, so no memo text is lost silently. General (`G`) and picture (`P`) fields also live in the sidecar and are refused too.
+- **Visual FoxPro and dBASE 7 binary types.** Only `C`, `N`, `F`, `D` and `L` fields are supported. Binary types such as currency (`Y`), integer (`I`), datetime (`T`), double (`B`/`O`), varchar/varbinary (`V`/`Q`), blob (`W`), `_NullFlags` (`0`), timestamp (`@`) and autoincrement (`+`) are refused, with the field name and type letter. Binary fields are never decoded as text.
+- **50 MB per file.** Uploads, demo files and stored source files are limited to 50 MB.
+- **Wrong header code pages.** The text encoding comes from the header's language-driver byte. Some legacy tools wrote the wrong byte, which can give a decode error or wrong accented letters. Use the Altar's encoding override to choose the code page by hand; the X-Ray then marks the encoding as User-Specified.
+
 ## Kiro features used
 
 | Feature | What it does here | Files |
