@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { ApiError, demoResurrect, getGraveyard, type Graveyard, type GraveyardArchive } from "../../api";
 import { formatHeaderDate } from "../../lib/time";
 import { navigate, xrayHref } from "../../router";
@@ -47,10 +47,26 @@ function Tomb({ a, onOpen, busy }: { a: GraveyardArchive; onOpen: (a: GraveyardA
         </dd>
         <dt className="text-ash">Records</dt>
         <dd className="text-right font-mono text-bone">{a.record_count?.toLocaleString("en-US")}</dd>
-        <dt className="text-ash">Naive import would alter</dt>
-        <dd className={`text-right font-mono ${a.naive_altered_total ? "text-blood" : "text-ghost"}`} data-testid="tomb-naive">
-          {a.naive_altered_total?.toLocaleString("en-US")}
-        </dd>
+        {(a.real_tools ?? []).map((t) => (
+          <Fragment key={t.tool}>
+            <dt className="text-ash" title={t.version ?? undefined}>
+              {t.name} altered
+            </dt>
+            {t.status === "ok" && t.total_altered !== null ? (
+              <dd
+                className={`text-right font-mono ${t.total_altered ? "text-blood" : "text-ghost"}`}
+                data-testid={`tomb-tool-${t.tool}`}
+                data-worst={t.tool === a.worst_tool ? "true" : "false"}
+              >
+                {t.total_altered.toLocaleString("en-US")}
+              </dd>
+            ) : (
+              <dd className="truncate text-right text-xs text-blood" data-testid={`tomb-tool-${t.tool}`} title={t.error ?? undefined}>
+                tool error
+              </dd>
+            )}
+          </Fragment>
+        ))}
       </dl>
       <button
         type="button"
@@ -104,7 +120,7 @@ export function GraveyardPage() {
       {data && (
         <>
           <section className="panel space-y-3 p-6" aria-labelledby="graveyard-headline">
-            <Badge tone="inferred" title="Naive import rules applied to the same bytes; nothing is loaded">
+            <Badge tone="neutral" title="GDAL and pandas run with default settings on each .dbf alone, compared with Lazarus cell by cell">
               {data.label}
             </Badge>
             <h2 id="graveyard-headline" data-testid="graveyard-headline" className="text-2xl font-bold leading-snug text-bone">

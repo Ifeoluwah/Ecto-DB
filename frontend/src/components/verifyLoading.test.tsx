@@ -6,7 +6,7 @@ import { makeDetail } from "../test/dbfFixture";
 import { mockFetch, type Reply } from "../test/fetchMock";
 import { setReducedMotion } from "../test/setup";
 import { GhostDiffPage } from "./GhostDiff/GhostDiffPage";
-import { GHOST, ID, NAIVE, PROOF } from "./GhostDiff/ghostFixtures";
+import { GHOST, ID, PROOF, REAL_TOOLS } from "./GhostDiff/ghostFixtures";
 import { XRay } from "./xray/XRay";
 
 const PASS: CheckResult[] = [
@@ -126,12 +126,12 @@ describe("certificate loading state (Ghost Diff)", () => {
       "GET /api/resurrections": { status: 200, body: [{ ...detail, id: ID }] },
       [`GET /api/resurrections/${ID}`]: { status: 200, body: detail },
       [`GET /api/resurrections/${ID}/proof`]: () => d.promise,
-      [`GET /api/resurrections/${ID}/naive`]: { status: 200, body: NAIVE },
+      [`GET /api/resurrections/${ID}/real-tools`]: { status: 200, body: REAL_TOOLS },
       [`GET /api/resurrections/${ID}/ghost?row=1&limit=20`]: { status: 200, body: GHOST },
     });
     render(<GhostDiffPage />);
     // The rest of the page does not wait for the certificate
-    expect(await screen.findByTestId("naive-headline")).toBeInTheDocument();
+    expect(await screen.findByTestId("real-headline")).toBeInTheDocument();
     const card = screen.getByTestId("ghost-certificate");
     expect(card).toHaveAttribute("data-state", "pending-loading");
     expect(card).toHaveAttribute("aria-busy", "true");

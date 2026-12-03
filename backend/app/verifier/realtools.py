@@ -14,8 +14,11 @@ parse path. The comparison reuses re-verify's cell_diffs and the naive rules
 (cell_rules) for classification; examples are PII-redacted like the
 simulation's. Each tool runs in a worker thread with a 30 s timeout. A thread
 that times out cannot be killed; it finishes in the background and its result
-is discarded. Results are stored per source SHA-256, Lazarus encoding, tool
-and tool version; timeouts are not stored, so they are retried.
+is discarded. Results are stored per source SHA-256, Lazarus encoding, tool,
+tool version and comparison version; timeouts are not stored, so they are
+retried. The stored result also keeps every altered cell (redacted) so the
+Ghost Diff record view and its "Next affected record" use the same results;
+the API response leaves those out (public()).
 """
 from __future__ import annotations
 
@@ -39,6 +42,10 @@ from .reverify import cell_diffs
 from .source import Source
 
 LABEL = "Real tools, default settings"
+MAX_CELLS = 100_000          # per tool, stored for the Ghost Diff record view
+MAX_AFFECTED_ROWS = 10_000
+# Bump when the stored result shape or the comparison changes; older stored rows are then re-run.
+COMPARISON_VERSION = 2
 SETTINGS_LABEL = "settings: defaults, .dbf only"
 TOOL_TIMEOUT_S = 30.0
 MAX_ERROR_CHARS = 300
@@ -50,9 +57,10 @@ METHOD = (
     "Each tool reads the stored .dbf alone (no .cpg) with default settings. Its output is "
     "compared with the Lazarus values cell by cell at the meaning level: numbers as decimals, "
     "text exactly, dates as dates. Blank text and null count as the same, because a DBF text "
-    "field cannot hold a null. A difference is classified by the naive rule that predicts it; "
-    "garbled non-ASCII text counts as encoding, any other number change as precision drift, "
-    "anything else as other. Deleted records a tool leaves out count as dropped."
+    "field cannot hold a null. A difference is classified by the rule that reproduces it "
+    "(undeclared encoding read as cp1252, digit-only text read as an integer, a number read as "
+    "float64); other garbled non-ASCII text counts as encoding, any other number change as "
+    "precision drift, anything else as other. Deleted records a tool leaves out count as dropped."
 )
 
 
@@ -64,6 +72,7 @@ METHOD = (
 class Tool:
     id: str
     name: str
+    short: str      # the headline subject, mid-sentence form: "<short> (default settings) silently altered ..."
     call: str
     version: Callable[[], str]
     read: Callable[[Path], Any]       # path -> pandas DataFrame
@@ -106,10 +115,10 @@ def _read_csv_round_trip(path: Path):
 
 
 TOOLS: list[Tool] = [
-    Tool("gdal", "GDAL (pyogrio)", "pyogrio.read_dataframe(path)", _gdal_version, _read_gdal),
-    Tool("dbfread_pandas", "pandas + dbfread", "pandas.DataFrame(iter(dbfread.DBF(path)))",
+    Tool("gdal", "GDAL (pyogrio)", "GDAL", "pyogrio.read_dataframe(path)", _gdal_version, _read_gdal),
+    Tool("dbfread_pandas", "pandas + dbfread", "pandas with dbfread", "pandas.DataFrame(iter(dbfread.DBF(path)))",
          _dbfread_version, _read_dbfread),
-    Tool("csv_round_trip", "pandas CSV round trip",
+    Tool("csv_round_trip", "pandas CSV round trip", "a pandas CSV round trip",
          "df = pyogrio.read_dataframe(path); df.to_csv(csv); pandas.read_csv(csv)",
          _gdal_version, _read_csv_round_trip),
 ]
@@ -254,6 +263,10 @@ def compare_output(parse: ParseResult, normalised: NormalisedResult,
     examples: dict[str, list] = {c["id"]: [] for c in CLASSES}
     first: dict[str, Any] | None = None
     altered = 0
+    cell_count = 0
+    cells: list[list[Any]] = []    # [row, column, class, redacted tool value]
+    missing_rows: list[int] = []   # records the tool's output leaves out (deleted or not)
+    affected: set[int] = set()
 
     def note(cls: str, example: dict[str, Any]) -> None:
         nonlocal first
@@ -265,6 +278,8 @@ def compare_output(parse: ParseResult, normalised: NormalisedResult,
     for d in cell_diffs(normalised.records, list(by_column), others):
         if d.kind == "missing":
             altered += len(fields)
+            missing_rows.append(d.row)
+            affected.add(d.row)
             if d.expected["_lazarus_deleted"]:
                 counts["deleted"] += 1
                 note("deleted", {"row": d.row, "column": None, "lazarus": "kept, flagged deleted", "tool": "dropped"})
@@ -280,9 +295,14 @@ def compare_output(parse: ParseResult, normalised: NormalisedResult,
             cls = _classify(f, d.expected, d.actual, parse.raw_records[d.row - 1][f.name], undeclared)
             altered += 1
             counts[cls] += 1
+            affected.add(d.row)
             lazarus = str(d.expected) if isinstance(d.expected, decimal.Decimal) else d.expected
             tool = str(d.actual) if isinstance(d.actual, decimal.Decimal) else d.actual
-            note(cls, _example(d.row, d.column, lazarus, tool, side="tool"))
+            example = _example(d.row, d.column, lazarus, tool, side="tool")
+            note(cls, example)
+            cell_count += 1
+            if len(cells) < MAX_CELLS:
+                cells.append([d.row, d.column, cls, example["tool"]])
 
     return {
         "rows_returned": len(rows),
@@ -295,6 +315,12 @@ def compare_output(parse: ParseResult, normalised: NormalisedResult,
             for c in CLASSES
         ],
         "first_example": first,
+        "affected_rows": sorted(affected)[:MAX_AFFECTED_ROWS],
+        "affected_row_count": len(affected),
+        # Stored for the Ghost Diff record view; left out of the API response (public()).
+        "cells": cells,
+        "cells_truncated": cell_count > len(cells),
+        "missing_rows": missing_rows,
     }
 
 
@@ -318,26 +344,31 @@ async def tool_version(tool: Tool) -> str | None:
         return None
 
 
+def _error_result(base: dict[str, Any], message: str, timed_out: bool = False) -> dict[str, Any]:
+    return {**base, "status": "error", "error": message, "timed_out": timed_out, "total_altered": None,
+            "classes": [], "first_example": None, "affected_rows": [], "affected_row_count": 0,
+            "cells": [], "cells_truncated": False, "missing_rows": []}
+
+
 async def run_tool(tool: Tool, data: bytes, filename: str, parse: ParseResult,
                    normalised: NormalisedResult, version: str | None) -> dict[str, Any]:
     """One tool's result. Errors and timeouts are results (status "error"), never hidden."""
-    base = {"tool": tool.id, "name": tool.name, "version": version, "settings": tool.settings,
-            "settings_label": SETTINGS_LABEL, "run_at": _now(), "timed_out": False}
-    error = {"status": "error", "total_altered": None, "classes": [], "first_example": None}
+    base = {"tool": tool.id, "name": tool.name, "short": tool.short, "version": version,
+            "settings": tool.settings, "settings_label": SETTINGS_LABEL, "run_at": _now(), "timed_out": False}
     if version is None:
-        return {**base, **error, "error": "not installed in this backend image"}
+        return _error_result(base, "not installed in this backend image")
     try:
         columns, rows = await asyncio.wait_for(
             asyncio.to_thread(_execute, tool, data, filename), TOOL_TIMEOUT_S
         )
     except asyncio.TimeoutError:
-        return {**base, **error, "timed_out": True, "error": f"timed out after {TOOL_TIMEOUT_S:g} s"}
+        return _error_result(base, f"timed out after {TOOL_TIMEOUT_S:g} s", timed_out=True)
     except Exception as exc:
-        return {**base, **error, "error": _error_text(exc)}
+        return _error_result(base, _error_text(exc))
     try:
         compared = compare_output(parse, normalised, columns, rows)
     except Exception as exc:  # a tool returned a shape we could not compare: say so
-        return {**base, **error, "error": f"output could not be compared: {_error_text(exc)}"}
+        return _error_result(base, f"output could not be compared: {_error_text(exc)}")
     return {**base, "status": "ok", "error": None, **compared}
 
 
@@ -357,20 +388,21 @@ async def _cached(ctx: ToolContext, key: tuple) -> dict[str, Any] | None:
     async with ctx.readonly_pool.acquire() as conn:
         raw = await conn.fetchval(
             "SELECT result FROM lazarus_meta.real_tool_runs "
-            "WHERE source_sha256 = $1 AND lazarus_encoding = $2 AND tool = $3 AND tool_version = $4",
+            "WHERE source_sha256 = $1 AND lazarus_encoding = $2 AND tool = $3 AND tool_version = $4 "
+            "AND comparison_version = $5",
             *key,
         )
     return None if raw is None else (json.loads(raw) if isinstance(raw, str) else raw)
 
 
-async def real_tools_for(ctx: ToolContext, src: Source) -> dict[str, Any]:
-    """Results for every tool, from the store when this source + encoding + tool version already ran."""
-    sha, encoding = src.row["source_sha256"], src.parse.encoding
-    filename = safe_filename(src.row["source_filename"])
+async def run_cached(ctx: ToolContext, sha: str, filename: str, data: bytes,
+                     parse: ParseResult, normalised: NormalisedResult) -> list[dict[str, Any]]:
+    """Every tool's full result (cells included), from the store when it already ran."""
+    filename = safe_filename(filename)
     results = []
     for tool in TOOLS:
         version = await tool_version(tool)
-        key = (sha, encoding, tool.id, version)
+        key = (sha, parse.encoding, tool.id, version, COMPARISON_VERSION)
         result = await _cached(ctx, key) if version else None
         if result is not None:
             results.append({**result, "cached": True})
@@ -379,25 +411,149 @@ async def real_tools_for(ctx: ToolContext, src: Source) -> dict[str, Any]:
             result = await _cached(ctx, key) if version else None
             cached = result is not None
             if not cached:
-                result = await run_tool(tool, src.data, filename, src.parse, src.normalised, version)
+                result = await run_tool(tool, data, filename, parse, normalised, version)
                 if version and not result["timed_out"]:
                     async with ctx.ingestor_pool.acquire() as conn:
                         await conn.execute(
                             "INSERT INTO lazarus_meta.real_tool_runs "
-                            "(source_sha256, lazarus_encoding, tool, tool_version, settings, result, run_at) "
-                            "VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7::timestamptz) "
-                            "ON CONFLICT (source_sha256, lazarus_encoding, tool, tool_version) DO NOTHING",
+                            "(source_sha256, lazarus_encoding, tool, tool_version, comparison_version, "
+                            " settings, result, run_at) "
+                            "VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8::timestamptz) "
+                            "ON CONFLICT (source_sha256, lazarus_encoding, tool, tool_version, comparison_version) "
+                            "DO NOTHING",
                             *key, json.dumps(tool.settings), json.dumps(result, default=str),
                             _dt.datetime.fromisoformat(result["run_at"]),
                         )
         results.append({**result, "cached": cached})
+    return results
+
+
+# ---------------------------------------------------------------------------
+# Summary: headline, subline, proof bar, affected rows (all from the results)
+# ---------------------------------------------------------------------------
+
+PRIVATE_KEYS = ("cells", "missing_rows")
+
+
+def public(result: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in result.items() if k not in PRIVATE_KEYS}
+
+
+def lazarus_clause(lazarus_altered: int | None) -> str:
+    return "Lazarus: 0." if lazarus_altered == 0 else "Lazarus: no verified certificate yet."
+
+
+def _names(tools: list[dict[str, Any]]) -> str:
+    names = [t["short"] for t in tools]
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def sentence_start(text: str) -> str:
+    """Capitalise a leading article ("a pandas …" → "A pandas …"); tool names such as pandas stay as written."""
+    return text[0].upper() + text[1:] if text.startswith("a ") else text
+
+
+def worst_tool(tools: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The tool that ran and altered the most values; the first in TOOLS order on a tie."""
+    ok = [t for t in tools if t["status"] == "ok"]
+    return max(ok, key=lambda t: t["total_altered"]) if ok else None
+
+
+def headline(tools: list[dict[str, Any]], lazarus_altered: int | None) -> str:
+    worst = worst_tool(tools)
+    failed = [t for t in tools if t["status"] != "ok"]
+    if worst is not None and worst["total_altered"] > 0:
+        n = worst["total_altered"]
+        return (f"{sentence_start(worst['short'])} (default settings) silently altered {n:,} {'value' if n == 1 else 'values'} "
+                f"in this file. {lazarus_clause(lazarus_altered)}")
+    if worst is None:
+        return f"No standard tool could read this file with default settings. {lazarus_clause(lazarus_altered)}"
+    if failed:
+        return (f"No tool that read this file altered a value, but {_names(failed)} failed to read it. "
+                f"{lazarus_clause(lazarus_altered)}")
+    if lazarus_altered == 0:
+        return "Standard tools read this file correctly. Lazarus agrees: 0 altered."
+    return f"Standard tools read this file correctly. {lazarus_clause(lazarus_altered)}"
+
+
+def subline(tools: list[dict[str, Any]]) -> str:
+    if any(t["settings"].get("cpg_present") for t in tools):
+        return "Given the .dbf with its .cpg sidecar."
+    return "Given the .dbf alone, as files often travel without their .cpg sidecar."
+
+
+def proof(tools: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The first real affected value of the headline's tool (the worst), for the proof bar."""
+    worst = worst_tool(tools)
+    if worst is None or not worst["first_example"]:
+        return None
+    return {"tool": worst["tool"], "name": worst["name"], "example": worst["first_example"]}
+
+
+def affected_rows(tools: list[dict[str, Any]]) -> list[int]:
+    rows: set[int] = set()
+    for t in tools:
+        rows.update(t.get("affected_rows") or [])
+    return sorted(rows)[:MAX_AFFECTED_ROWS]
+
+
+async def real_tools_for(ctx: ToolContext, src: Source, lazarus_altered: int | None) -> dict[str, Any]:
+    """The /real-tools response: every tool's result plus the headline built from them."""
+    results = await run_cached(ctx, src.row["source_sha256"], src.row["source_filename"], src.data,
+                               src.parse, src.normalised)
+    rows = affected_rows(results)
     return {
         "resurrection_id": str(src.row["id"]),
-        "source_sha256": sha,
+        "source_sha256": src.row["source_sha256"],
         "label": LABEL,
-        "lazarus_encoding": encoding,
+        "lazarus_encoding": src.parse.encoding,
         "records": len(src.normalised.records),
         "fields": len(src.normalised.fields),
         "method": METHOD,
-        "tools": results,
+        "lazarus_altered": lazarus_altered,
+        "headline": headline(results, lazarus_altered),
+        "subline": subline(results),
+        "worst_tool": (worst_tool(results) or {}).get("tool"),
+        "proof": proof(results),
+        "affected_rows": rows,
+        "affected_row_count": len(rows),
+        "tools": [public(t) for t in results],
     }
+
+
+# ---------------------------------------------------------------------------
+# Per-record view for the Ghost Diff
+# ---------------------------------------------------------------------------
+
+@dataclass
+class CellIndex:
+    cells: dict[tuple[int, str], list[dict[str, Any]]]   # (row, column) -> [{tool, name, class, value}]
+    missing: dict[int, list[str]]                        # row -> names of tools whose output left it out
+
+
+_index_cache: dict[tuple, CellIndex] = {}
+
+
+def build_index(results: list[dict[str, Any]]) -> CellIndex:
+    cells: dict[tuple[int, str], list[dict[str, Any]]] = {}
+    missing: dict[int, list[str]] = {}
+    for t in results:
+        if t["status"] != "ok":
+            continue
+        for row, column, cls, value in t.get("cells") or []:
+            cells.setdefault((row, column), []).append(
+                {"tool": t["tool"], "name": t["name"], "class": cls, "value": value})
+        for row in t.get("missing_rows") or []:
+            missing.setdefault(row, []).append(t["name"])
+    return CellIndex(cells, missing)
+
+
+async def cell_index(ctx: ToolContext, src: Source) -> CellIndex:
+    results = await run_cached(ctx, src.row["source_sha256"], src.row["source_filename"], src.data,
+                               src.parse, src.normalised)
+    key = (src.row["source_sha256"], src.parse.encoding, tuple((t["tool"], t["version"], t["run_at"]) for t in results))
+    if key not in _index_cache:
+        if len(_index_cache) > 16:
+            _index_cache.clear()
+        _index_cache[key] = build_index(results)
+    return _index_cache[key]

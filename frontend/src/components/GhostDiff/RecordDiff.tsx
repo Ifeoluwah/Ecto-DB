@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { getGhost, type GhostField, type GhostPage, type GhostRecord } from "../../api";
-import { RULE_CARD } from "./NaiveHero";
+import { CLASS_LABEL, visible as showValue } from "./RealTools";
 
 export const ROW_CAP = 10;
 
@@ -56,10 +56,13 @@ function RawValue({ f }: { f: GhostField }) {
 
 const typed = (f: GhostField) => (f.typed_is_null ? "NULL" : typeof f.typed === "boolean" ? String(f.typed) : String(f.typed));
 
-/** Fields in this record a naive import would alter (same four rules as the hero). */
+/** Fields in this record a real tool altered: all of them when a tool left the record out. */
 export function brokenFields(rec: GhostRecord): GhostField[] {
-  return rec.naive_dropped ? rec.fields : rec.fields.filter((f) => f.naive);
+  return rec.real_missing.length > 0 ? rec.fields : rec.fields.filter((f) => f.real.length > 0);
 }
+
+const names = (list: string[]) =>
+  list.length === 1 ? list[0] : `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`;
 
 export function RecordDiff({
   id,
@@ -75,7 +78,7 @@ export function RecordDiff({
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState(initial);
   const [row, setRow] = useState(initial.records[0]?.row ?? 1);
-  const [filter, setFilter] = useState<"naive" | "all">("naive");
+  const [filter, setFilter] = useState<"real" | "all">("real");
   const [query, setQuery] = useState("");
   const [showAll, setShowAll] = useState(false);
   const [jump, setJump] = useState("");
@@ -107,7 +110,7 @@ export function RecordDiff({
   };
 
   const broken = rec ? brokenFields(rec) : [];
-  const base = rec ? (filter === "naive" ? broken : rec.fields) : [];
+  const base = rec ? (filter === "real" ? broken : rec.fields) : [];
   const q = query.trim().toLowerCase();
   const matching = q ? base.filter((f) => f.field.toLowerCase().includes(q) || f.column.toLowerCase().includes(q)) : base;
   const visible = showAll ? matching : matching.slice(0, ROW_CAP);
@@ -140,7 +143,7 @@ export function RecordDiff({
                     aria-pressed={r.row === rec.row}
                     onClick={() => void goTo(r.row)}
                     data-affected={affected.has(r.row) ? "true" : "false"}
-                    title={affected.has(r.row) ? "A naive import would alter this record" : undefined}
+                    title={affected.has(r.row) ? "A real tool altered or left out this record" : undefined}
                     className={`relative rounded border px-2 py-0.5 font-mono text-xs ${
                       r.row === rec.row ? "border-ghost bg-ghost/10 text-bone" : "border-edge text-ash hover:text-bone"
                     }`}
@@ -186,11 +189,11 @@ export function RecordDiff({
             <div role="group" aria-label="Show fields" className="flex gap-1">
               <button
                 type="button"
-                aria-pressed={filter === "naive"}
-                onClick={() => { setFilter("naive"); setShowAll(false); }}
-                className={`rounded-full border px-2.5 py-0.5 text-xs ${filter === "naive" ? "border-blood/60 bg-blood/10 text-bone" : "border-edge text-ash"}`}
+                aria-pressed={filter === "real"}
+                onClick={() => { setFilter("real"); setShowAll(false); }}
+                className={`rounded-full border px-2.5 py-0.5 text-xs ${filter === "real" ? "border-blood/60 bg-blood/10 text-bone" : "border-edge text-ash"}`}
               >
-                Naive import would break ({broken.length})
+                Fields a real tool altered ({broken.length})
               </button>
               <button
                 type="button"
@@ -211,9 +214,10 @@ export function RecordDiff({
             />
           </div>
 
-          {rec.naive_dropped && (
+          {rec.real_missing.length > 0 && (
             <p className="text-xs text-blood" data-testid="dropped-note">
-              Row {rec.row} is flagged deleted: a naive import drops the whole record. Lazarus keeps it, flagged.
+              Row {rec.row}{rec.deleted ? " is flagged deleted in the source" : ""}: {names(rec.real_missing)} left it out.
+              {rec.deleted ? " Lazarus keeps it, flagged." : " Lazarus keeps it."}
             </p>
           )}
 
@@ -237,11 +241,16 @@ export function RecordDiff({
                     <span className="block truncate font-mono text-[13px] text-bone" title={f.field}>
                       {f.field} <span className="text-dust">{f.type}</span>
                     </span>
-                    {f.naive && (
-                      <span className="block truncate font-mono text-[11px] text-blood" data-testid="naive-cell" title={f.naive.rules.map((r) => RULE_CARD[r].label).join(", ")}>
-                        naive → {String(f.naive.value)}
+                    {f.real.map((x) => (
+                      <span
+                        key={x.tool}
+                        className="block truncate font-mono text-[11px] text-blood"
+                        data-testid="real-cell"
+                        title={`${x.name}: ${CLASS_LABEL[x.class]}`}
+                      >
+                        {x.name} → {showValue(x.value)}
                       </span>
-                    )}
+                    ))}
                   </td>
                   <td className="crt min-w-0 bg-crypt px-2 py-1.5">
                     <RawValue f={f} />
@@ -262,7 +271,7 @@ export function RecordDiff({
           </table>
           {visible.length === 0 && (
             <p className="text-xs text-zinc-400" data-testid="diff-empty">
-              {filter === "naive" && !q ? "A naive import would not alter any field in this record." : "No fields match."}
+              {filter === "real" && !q ? "No real tool altered any field in this record." : "No fields match."}
             </p>
           )}
           {matching.length > ROW_CAP && (

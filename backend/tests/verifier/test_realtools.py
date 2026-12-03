@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import decimal
 import hashlib
+import json
 
 import httpx
 import pytest
@@ -18,7 +19,19 @@ import pytest
 from app.parsers.dbf import parse_dbf
 from app.parsers.normalise import NormalisedField, normalise
 from app.verifier import realtools
-from app.verifier.realtools import ABSENT, Tool, coerce, run_all
+from app.verifier.realtools import (
+    ABSENT,
+    COMPARISON_VERSION,
+    Tool,
+    build_index,
+    coerce,
+    headline,
+    proof,
+    run_all,
+    sentence_start,
+    subline,
+    worst_tool,
+)
 from tests.helpers.dbf_writer import make_dbf
 from tests.tools.conftest import SAMPLE_DATA, ctx, loaded, pools  # noqa: F401
 
@@ -117,7 +130,7 @@ def test_examples_are_pii_redacted() -> None:
 # ---------------------------------------------------------------------------
 
 def _tool(read, version=lambda: "fake 1.0") -> Tool:
-    return Tool("fake", "Fake tool", "fake.read(path)", version, read)
+    return Tool("fake", "Fake tool", "the fake tool", "fake.read(path)", version, read)
 
 
 def _only(monkeypatch, tool: Tool) -> dict:
@@ -179,6 +192,69 @@ def test_coerce_meaning_level() -> None:
 
 
 # ---------------------------------------------------------------------------
+# Headline, subline, proof bar and per-cell results, built from the results
+# ---------------------------------------------------------------------------
+
+def _fake(tool: str, short: str, status: str = "ok", total: int | None = 0, cpg: bool = False) -> dict:
+    return {"tool": tool, "name": tool.upper(), "short": short, "status": status,
+            "total_altered": total if status == "ok" else None,
+            "first_example": {"row": 1, "column": "c", "lazarus": "01", "tool": "1", "class": "leading_zeros"}
+            if total else None,
+            "settings": {"cpg_present": cpg}}
+
+
+def test_headline_picks_the_worst_tool() -> None:
+    tools = [_fake("gdal", "GDAL", total=34), _fake("csv", "a pandas CSV round trip", total=14798),
+             _fake("dbf", "pandas with dbfread", status="error")]
+    assert worst_tool(tools)["tool"] == "csv"
+    assert headline(tools, 0) == "A pandas CSV round trip (default settings) silently altered 14,798 values in this file. Lazarus: 0."
+    assert headline([_fake("gdal", "GDAL", total=1)], None) == (
+        "GDAL (default settings) silently altered 1 value in this file. Lazarus: no verified certificate yet.")
+    # A tie goes to the first tool in TOOLS order
+    assert worst_tool([_fake("a", "A", total=5), _fake("b", "B", total=5)])["tool"] == "a"
+    assert proof(tools)["tool"] == "csv"
+
+
+def test_headline_when_nothing_was_altered_or_tools_failed() -> None:
+    clean = [_fake("gdal", "GDAL"), _fake("csv", "a pandas CSV round trip")]
+    assert headline(clean, 0) == "Standard tools read this file correctly. Lazarus agrees: 0 altered."
+    assert headline(clean, None) == "Standard tools read this file correctly. Lazarus: no verified certificate yet."
+    assert proof(clean) is None
+    partly = [_fake("gdal", "GDAL"), _fake("dbf", "pandas with dbfread", status="error")]
+    assert headline(partly, 0) == (
+        "No tool that read this file altered a value, but pandas with dbfread failed to read it. Lazarus: 0.")
+    failed = [_fake("gdal", "GDAL", status="error"), _fake("dbf", "pandas with dbfread", status="error")]
+    assert worst_tool(failed) is None and proof(failed) is None
+    assert headline(failed, 0) == "No standard tool could read this file with default settings. Lazarus: 0."
+
+
+def test_subline_reflects_the_cpg() -> None:
+    assert subline([_fake("gdal", "GDAL")]) == "Given the .dbf alone, as files often travel without their .cpg sidecar."
+    assert subline([_fake("gdal", "GDAL", cpg=True)]) == "Given the .dbf with its .cpg sidecar."
+
+
+def test_cells_and_missing_rows_match_the_counts() -> None:
+    _needs_tools()
+    r = _run(cp1252_file(0x57))
+    for t in r.values():
+        fields = len(FIELDS)
+        # Every altered value is either a stored cell or a field of a record the tool left out
+        assert len(t["cells"]) + fields * len(t["missing_rows"]) == t["total_altered"]
+        assert t["cells_truncated"] is False
+        assert t["affected_rows"] == sorted({c[0] for c in t["cells"]} | set(t["missing_rows"]))
+    assert r["gdal"]["cells"] == [[4, "name", "encoding", "O\x92Brien \x805"]]
+    assert r["gdal"]["missing_rows"] == [3]
+    assert r["csv_round_trip"]["cells"] == [
+        [1, "code", "leading_zeros", "1001"], [2, "code", "leading_zeros", "720"],
+        [4, "name", "encoding", "O\x92Brien \x805"],
+    ]
+    index = build_index(list(r.values()))
+    assert [x["tool"] for x in index.cells[(4, "name")]] == ["gdal", "csv_round_trip"]
+    assert index.missing[3] == ["GDAL (pyogrio)", "pandas + dbfread", "pandas CSV round trip"]
+    assert (1, "name") not in index.cells
+
+
+# ---------------------------------------------------------------------------
 # Census end to end through the endpoint, with the store as cache
 # ---------------------------------------------------------------------------
 
@@ -198,6 +274,7 @@ async def test_census_end_to_end(ctx) -> None:  # noqa: F811
         naive = (await c.get(f"/api/resurrections/{rid}/naive")).json()
 
     assert body["label"] == "Real tools, default settings"
+    assert "naive" not in json.dumps(body).lower()  # shown in the UI, tooltips included
     assert body["records"] == 3233
     tools = {t["tool"]: t for t in body["tools"]}
     assert list(tools) == ["gdal", "dbfread_pandas", "csv_round_trip"]
@@ -218,13 +295,28 @@ async def test_census_end_to_end(ctx) -> None:  # noqa: F811
     assert csv["leading_zeros"] > 0
     assert tools["csv_round_trip"]["total_altered"] == sum(csv.values())  # no deleted records in Census
 
+    # The headline names the tool that altered the most values, with its real count
+    worst = max((t for t in body["tools"] if t["status"] == "ok"), key=lambda t: t["total_altered"])
+    assert body["worst_tool"] == worst["tool"]
+    assert body["headline"] == (
+        f"{sentence_start(worst['short'])} (default settings) silently altered "
+        f"{worst['total_altered']:,} values in this file. Lazarus: 0."
+    )
+    assert body["subline"] == "Given the .dbf alone, as files often travel without their .cpg sidecar."
+    assert body["proof"]["tool"] == worst["tool"] and body["proof"]["example"] == worst["first_example"]
+    # Per-cell results stay server-side; the response carries affected rows only
+    assert all("cells" not in t and "missing_rows" not in t for t in body["tools"])
+    union = sorted(set().union(*(set(t["affected_rows"]) for t in body["tools"])))
+    assert body["affected_rows"] == union and body["affected_row_count"] == len(union)
+
     # Second request is served from the store; the stored row carries version and settings.
     assert all(t["cached"] for t in again["tools"])
     assert [t["total_altered"] for t in again["tools"]] == [t["total_altered"] for t in body["tools"]]
     async with ctx.readonly_pool.acquire() as conn:
         rows = await conn.fetch(
-            "SELECT tool, tool_version, settings, run_at FROM lazarus_meta.real_tool_runs WHERE source_sha256 = $1",
-            sha,
+            "SELECT tool, tool_version, settings, run_at FROM lazarus_meta.real_tool_runs "
+            "WHERE source_sha256 = $1 AND comparison_version = $2",
+            sha, COMPARISON_VERSION,
         )
     stored = {r["tool"]: r for r in rows}
     assert set(stored) >= set(tools)

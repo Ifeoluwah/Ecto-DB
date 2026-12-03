@@ -424,3 +424,9 @@
 **What Kiro did:** guarded_query now returns execution_ms (measured Ring 2 wall time) and audit_seq (INSERT … RETURNING seq; the ingestor already had SELECT). Rewrote SeanceConsole, Rings (strip) and AuditStrip (footer); new SqlBlock. Chip dots come from the result (blocked, flagged cells, else ran); no dot before a run. The Séance tests were rewritten for the new controls; the shell test's "Ask the archive" button is now "Ask". Backend 434 passed, 1 skipped; frontend 165 passed; build OK; live check on Census: "10 rows · 7.1 ms · No engine · preset", "Audit #1280 · chain intact ✓".
 **Correction:** none
 **Kiro feature used:** chat
+## Ghost Diff: real tools as hero
+**Date:** 2026-12-03
+**User prompt:** Make the real-tool benchmark the Ghost Diff hero and remove the simulation card; headline names the worst tool and its count; certificate directly below; record-diff filter and next-affected dots from real-tool results; Graveyard headline from real-tool totals; no "naive import" wording in the UI (summary).
+**What Kiro did:** realtools.py now stores every altered cell (redacted) and the records each tool left out, builds the headline/subline/proof bar from the results, and serves the union of affected rows; migration 007 adds comparison_version so older stored runs are re-run once. Ghost rows carry real (per tool) and real_missing instead of the simulation; the Graveyard runs the tools per archive and names the worst tool. NaiveHero removed; naive rules kept in code to classify real-tool differences; the /naive endpoint stays in the API but the UI no longer uses it. Hero, record-diff and Graveyard tests rewritten for the new data. Backend 437 passed, 1 skipped; frontend 167 passed; build OK. Live Census: "A pandas CSV round trip (default settings) silently altered 14,798 values in this file. Lazarus: 0."
+**Correction:** none
+**Kiro feature used:** chat

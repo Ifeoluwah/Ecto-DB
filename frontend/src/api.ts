@@ -428,32 +428,10 @@ export type Proof = {
   audit_chain: { chain_intact: boolean; first_broken_seq: number | null; note: string } | null;
 };
 
-export type NaiveExample = { row: number; column: string | null; lazarus: unknown; naive: unknown };
+/** How a real tool's difference from Lazarus is classified (backend: verifier/realtools.py CLASSES). */
+export type RealToolClassId = "encoding" | "leading_zeros" | "float" | "deleted" | "other";
 
-export type NaiveRule = {
-  id: "encoding" | "leading_zeros" | "float" | "deleted";
-  title: string;
-  explains: string;
-  count: number;
-  unit: "values" | "records";
-  examples: NaiveExample[];
-};
-
-export type NaiveSimulation = {
-  resurrection_id: string;
-  label: string;
-  undeclared_encoding: boolean;
-  lazarus_encoding: string;
-  rules: NaiveRule[];
-  altered_cells: number;
-  dropped_values: number;
-  naive_altered_total: number;
-  lazarus_altered: number | null;
-  headline: string;
-  affected_rows: number[]; // rows a naive import would change (altered cells, or dropped)
-  affected_row_count: number;
-};
-
+export type RealCell = { tool: string; name: string; class: RealToolClassId; value: unknown };
 export type GhostField = {
   field: string;
   column: string;
@@ -465,8 +443,8 @@ export type GhostField = {
   typed_is_null: boolean;
   chips: string[];
   pii_withheld: boolean;
-  /** What the naive import simulation would make of this cell (same rules as the hero), or null. */
-  naive: { rules: NaiveRule["id"][]; value: unknown } | null;
+  /** What each real tool returned for this cell when it differs from Lazarus (PII-redacted); empty if none did. */
+  real: RealCell[];
 };
 
 export type GhostRecord = {
@@ -474,7 +452,7 @@ export type GhostRecord = {
   deleted: boolean;
   deletion_flag: string;
   in_table: boolean;
-  naive_dropped: boolean; // a naive import drops the whole (deleted) record
+  real_missing: string[]; // names of the real tools whose output left this record out
   fields: GhostField[];
 };
 
@@ -496,12 +474,10 @@ async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
 const rid = (id: string) => encodeURIComponent(id);
 
 export const getProof = (id: string, signal?: AbortSignal) => getJson<Proof>(`/api/resurrections/${rid(id)}/proof`, signal);
-export const getNaive = (id: string) => getJson<NaiveSimulation>(`/api/resurrections/${rid(id)}/naive`);
 export const getGhost = (id: string, row = 1) => getJson<GhostPage>(`/api/resurrections/${rid(id)}/ghost?row=${row}&limit=20`);
 export const manifestUrl = (id: string) => `/api/resurrections/${rid(id)}/manifest`;
 
 /** Real-tool comparison: GDAL and pandas with default settings on the stored .dbf. */
-export type RealToolClassId = NaiveRule["id"] | "other";
 export type RealToolExample = { row: number; column: string | null; lazarus: unknown; tool: unknown };
 export type RealToolClass = {
   id: RealToolClassId;
@@ -513,6 +489,7 @@ export type RealToolClass = {
 export type RealToolResult = {
   tool: string;
   name: string;
+  short: string; // mid-sentence headline form, e.g. "a pandas CSV round trip"
   version: string | null;
   settings: { call: string; options: string; files: string[]; cpg_present: boolean };
   settings_label: string;
@@ -526,6 +503,8 @@ export type RealToolResult = {
   records?: number;
   classes: RealToolClass[];
   first_example: (RealToolExample & { class: RealToolClassId }) | null;
+  affected_rows: number[];
+  affected_row_count: number;
 };
 export type RealTools = {
   resurrection_id: string;
@@ -535,6 +514,13 @@ export type RealTools = {
   records: number;
   fields: number;
   method: string;
+  lazarus_altered: number | null;
+  headline: string; // built by the backend from the tool results
+  subline: string;
+  worst_tool: string | null;
+  proof: { tool: string; name: string; example: RealToolExample & { class: RealToolClassId } } | null;
+  affected_rows: number[]; // rows any real tool altered or left out
+  affected_row_count: number;
   tools: RealToolResult[];
 };
 export const getRealTools = (id: string) => getJson<RealTools>(`/api/resurrections/${rid(id)}/real-tools`);
@@ -577,8 +563,9 @@ export type GraveyardArchive = {
   encoding_source?: EncodingSource;
   record_count?: number;
   fields?: number;
-  naive_altered_total?: number;
-  naive_rules?: Record<string, number>;
+  real_tools?: Pick<RealToolResult, "tool" | "name" | "short" | "version" | "status" | "error" | "total_altered">[];
+  worst_tool?: string | null;
+  real_altered_total?: number | null;
   resurrection_id?: string | null;
   certificate_verified?: boolean;
 };
@@ -588,7 +575,9 @@ export type Graveyard = {
   directory: string;
   archives: GraveyardArchive[];
   parsed_count: number;
-  naive_altered_total: number;
+  tool_totals: { tool: string; name: string; short: string; status: "ok" | "error"; total_altered: number | null; archives_read: number; archives_failed: number }[];
+  worst_tool: string | null;
+  real_altered_total: number;
   verified_count: number;
   headline: string;
 };

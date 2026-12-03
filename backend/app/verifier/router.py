@@ -99,7 +99,7 @@ async def real_tools(resurrection_id: str, ctx: ToolContext = Depends(get_contex
         src = await load_source(ctx, resurrection_id)
     except (NotFound, SourceMissing) as exc:
         raise _errors(exc) from None
-    return JSONResponse(await real_tools_for(ctx, src))
+    return JSONResponse(await real_tools_for(ctx, src, await lazarus_altered_count(ctx, src.row)))
 
 
 @router.get("/api/resurrections/{resurrection_id}/manifest")

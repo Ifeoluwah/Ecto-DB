@@ -30,7 +30,7 @@ def client() -> httpx.AsyncClient:
 
 
 def parish() -> bytes:
-    # 1997 header date; digit-only codes and an undeclared UTF-8 name: 2 + 1 naive alterations
+    # 1997 header date; digit-only codes and an undeclared UTF-8 name
     data = bytearray(make_dbf(
         fields=[{"name": "NAME", "type": "C", "length": 12}, {"name": "CODE", "type": "C", "length": 5}],
         records=[{"NAME": "Mayagüez", "CODE": "00601"}, {"NAME": "Ponce", "CODE": "00716"}],
@@ -41,7 +41,7 @@ def parish() -> bytes:
 
 
 def ledger() -> bytes:
-    # Declared cp850 and no digit-only text; one deleted record, so its 2 values would be dropped
+    # Declared cp850 and no digit-only text; one deleted record (2 values)
     return make_dbf(
         fields=[{"name": "ITEM", "type": "C", "length": 8}, {"name": "COST", "type": "N", "length": 6, "decimal_count": 2}],
         records=[{"ITEM": "Candles", "COST": "  1.50"}, {"ITEM": "Shroud", "COST": "  9.00"}],
@@ -56,8 +56,11 @@ async def test_empty_graveyard(pools, sample_dir, make_dir) -> None:  # noqa: F8
         (sample_dir / "graveyard" / "README.md").write_text("not a dbf")
     async with client() as c:
         body = (await c.get("/api/graveyard")).json()
-    assert body["archives"] == [] and body["parsed_count"] == 0 and body["naive_altered_total"] == 0
-    assert body["headline"].startswith("The graveyard is empty")
+    assert body["archives"] == [] and body["parsed_count"] == 0 and body["real_altered_total"] == 0
+    assert body["headline"] == (
+        "The graveyard is empty. Add real legacy .dbf files to sample-data/graveyard/ to see what standard tools do to them."
+    )
+    assert "naive" not in body["headline"].lower()
 
 
 async def test_two_archives_and_one_click_resurrection(pools, sample_dir) -> None:  # noqa: F811
@@ -82,14 +85,25 @@ async def test_two_archives_and_one_click_resurrection(pools, sample_dir) -> Non
     assert parish_entry["era"] == "1997-03-14"
     assert parish_entry["encoding"] == "utf-8" and parish_entry["encoding_source"] == "Detected"
     assert parish_entry["record_count"] == 2
-    assert parish_entry["naive_rules"] == {"encoding": 1, "leading_zeros": 2, "float": 0, "deleted": 0}
-    assert parish_entry["naive_altered_total"] == 3
+    # Measured with the pinned tools (see test_realtools): GDAL garbles the UTF-8 name, the CSV round
+    # trip also drops the codes' leading zeros, and dbfread refuses the undeclared UTF-8 bytes.
+    totals = lambda e: {t["tool"]: t["total_altered"] for t in e["real_tools"]}  # noqa: E731
+    assert totals(parish_entry) == {"gdal": 1, "dbfread_pandas": None, "csv_round_trip": 3}
+    assert parish_entry["real_tools"][1]["error"].startswith("UnicodeDecodeError")
+    assert parish_entry["worst_tool"] == "csv_round_trip" and parish_entry["real_altered_total"] == 3
     assert ledger_entry["encoding"] == "cp850" and ledger_entry["encoding_source"] == "Header-Extracted"
-    assert ledger_entry["naive_altered_total"] == 2  # the deleted record's 2 values
-    assert before["parsed_count"] == 2 and before["naive_altered_total"] == 5
+    # Every tool skips the deleted record: its 2 values
+    assert totals(ledger_entry) == {"gdal": 2, "dbfread_pandas": 2, "csv_round_trip": 2}
+    assert before["parsed_count"] == 2
+    by_tool = {t["tool"]: t for t in before["tool_totals"]}
+    assert by_tool["gdal"]["total_altered"] == 3 and by_tool["gdal"]["archives_failed"] == 0
+    assert by_tool["dbfread_pandas"]["total_altered"] == 2 and by_tool["dbfread_pandas"]["archives_failed"] == 1
+    assert by_tool["csv_round_trip"]["total_altered"] == 5
+    assert before["worst_tool"] == "csv_round_trip" and before["real_altered_total"] == 5
     assert before["verified_count"] == 0
+    assert "naive" not in repr(before).lower()
     assert before["headline"] == (
-        "Across 2 real archives, naive imports would have altered 5 values. "
+        "Across 2 real archives, a pandas CSV round trip (default settings) silently altered 5 values. "
         "Lazarus: 0 in the 0 resurrected and verified so far."
     )
 

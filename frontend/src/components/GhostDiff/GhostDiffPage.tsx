@@ -2,11 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import {
   ApiError,
   getGhost,
-  getNaive,
+  getRealTools,
   getResurrection,
   listResurrections,
   type GhostPage,
-  type NaiveSimulation,
+  type RealTools,
   type ResurrectionDetail,
   type ResurrectionSummary,
 } from "../../api";
@@ -14,13 +14,12 @@ import { headerFacts } from "../../lib/byteMap";
 import { useProof } from "../../lib/useProof";
 import { ghostHref, navigate, xrayHref } from "../../router";
 import { CertificateCard, CertificatePending } from "./CertificateCard";
-import { NaiveHero } from "./NaiveHero";
-import { RealTools } from "./RealTools";
+import { RealToolsHero } from "./RealTools";
 import { RecordDiff } from "./RecordDiff";
 import { Reverify } from "./Reverify";
 
 // The certificate's proof loads on its own (useProof), so the rest of the page does not wait for it.
-type Loaded = { detail: ResurrectionDetail; naive: NaiveSimulation; ghost: GhostPage };
+type Loaded = { detail: ResurrectionDetail; tools: RealTools; ghost: GhostPage };
 type State = { kind: "loading" } | { kind: "empty" } | { kind: "error"; message: string } | { kind: "ready"; data: Loaded };
 
 function message(err: unknown): string {
@@ -62,9 +61,10 @@ export function GhostDiffPage({ id }: { id?: string }) {
     let cancelled = false;
     setState({ kind: "loading" });
     setCracked(false);
-    Promise.all([getResurrection(current), getNaive(current), getGhost(current, 1)])
-      .then(([detail, naive, ghost]) => {
-        if (!cancelled) setState({ kind: "ready", data: { detail, naive, ghost } });
+    // The ghost rows carry the same stored real-tool results, so both wait for the first tool run.
+    Promise.all([getResurrection(current), getRealTools(current), getGhost(current, 1)])
+      .then(([detail, tools, ghost]) => {
+        if (!cancelled) setState({ kind: "ready", data: { detail, tools, ghost } });
       })
       .catch((err) => {
         if (!cancelled) setState({ kind: "error", message: message(err) });
@@ -100,12 +100,16 @@ export function GhostDiffPage({ id }: { id?: string }) {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-bone">Ghost Diff &amp; Certificate</h1>
-          <p className="mt-1 text-sm text-ash">What a naive import would have broken, and what Lazarus kept, field by field.</p>
+          <p className="mt-1 text-sm text-ash">What standard tools did to this file with default settings, and what Lazarus kept, field by field.</p>
         </div>
         {choices && choices.length > 0 && picker}
       </div>
 
-      {state.kind === "loading" && <p className="panel p-6 text-ash">Summoning the ghost…</p>}
+      {state.kind === "loading" && (
+        <p className="panel p-6 text-ash" role="status">
+          Summoning the ghost: running GDAL and pandas on the stored .dbf…
+        </p>
+      )}
       {state.kind === "empty" && (
         <p className="panel p-6 text-ash">
           No resurrections yet. <a href="#/altar" className="text-ghost hover:underline">Raise one at the Altar.</a>
@@ -120,19 +124,7 @@ export function GhostDiffPage({ id }: { id?: string }) {
 
       {state.kind === "ready" && facts && current && (
         <>
-          <NaiveHero sim={state.data.naive} />
-          <RealTools key={current} id={current} />
-
-          <RecordDiff
-            key={current}
-            id={current}
-            initial={state.data.ghost}
-            affectedRows={state.data.naive.affected_rows}
-            totalRecords={state.data.ghost.total_records}
-          />
-          <p className="text-xs text-ash">
-            <a href={xrayHref(current)} className="text-ghost hover:underline">Open the X-Ray</a>
-          </p>
+          <RealToolsHero data={state.data.tools} />
 
           {verification.state.kind === "ready" ? (
             <CertificateCard id={current} proof={verification.state.proof} facts={facts} cracked={cracked}>
@@ -148,6 +140,17 @@ export function GhostDiffPage({ id }: { id?: string }) {
               fields={state.data.detail.field_list.length}
             />
           )}
+
+          <RecordDiff
+            key={current}
+            id={current}
+            initial={state.data.ghost}
+            affectedRows={state.data.tools.affected_rows}
+            totalRecords={state.data.ghost.total_records}
+          />
+          <p className="text-xs text-ash">
+            <a href={xrayHref(current)} className="text-ghost hover:underline">Open the X-Ray</a>
+          </p>
         </>
       )}
     </div>

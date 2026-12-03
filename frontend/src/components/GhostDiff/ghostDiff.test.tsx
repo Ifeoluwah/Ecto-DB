@@ -3,45 +3,31 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { GhostPage, Proof } from "../../api";
 import { GhostDiffPage } from "./GhostDiffPage";
-import { GHOST, ID, NAIVE, PROOF, serveGhost } from "./ghostFixtures";
-import { paddingSegments } from "./RecordDiff";
+import { GHOST, ID, PROOF, REAL_TOOLS, serveGhost } from "./ghostFixtures";
+import { brokenFields, paddingSegments } from "./RecordDiff";
+
 describe("Ghost Diff page", () => {
-  it("shows the short hero, four data-built metric cards and the sample bar", async () => {
+  it("leads with the real-tool hero and no simulation card", async () => {
     serveGhost();
     render(<GhostDiffPage />);
-    expect(await screen.findByTestId("naive-headline")).toHaveTextContent("Naive import: 3 values silently altered. Lazarus: 0.");
-    expect(screen.getByText("Naive import simulation (model)")).toBeInTheDocument();
-    const card = (id: string) => screen.getByTestId(`rule-${id}`);
-    expect(within(card("encoding")).getByTestId("rule-count")).toHaveTextContent("1");
-    expect(within(card("encoding")).getByText("Encoding garbled")).toBeInTheDocument();
-    expect(within(card("encoding")).getByTestId("rule-tag")).toHaveTextContent("undeclared → cp1252");
-    expect(within(card("leading_zeros")).getByTestId("rule-count")).toHaveTextContent("2");
-    expect(within(card("leading_zeros")).getByTestId("rule-tag")).toHaveTextContent("text → int");
-    expect(within(card("float")).getByText("Precision drift")).toBeInTheDocument();
-    expect(within(card("deleted")).getByTestId("rule-tag")).toHaveTextContent("Lazarus: kept + flagged");
-    // No paragraphs on the cards: the explanation is a tooltip
-    expect(card("deleted")).toHaveAttribute("title", "Records flagged deleted in the source are silently discarded.");
-    expect(card("deleted").querySelectorAll("p")).toHaveLength(3);
-    // Sample bar from the first real affected value
-    expect(screen.getByTestId("naive-side")).toHaveTextContent("Naive (cp1252)");
-    expect(screen.getByTestId("naive-value")).toHaveTextContent("MayagÃ¼ez");
-    expect(screen.getByTestId("lazarus-side")).toHaveTextContent("Lazarus (UTF-8 · row 1 · NAME)");
-    expect(screen.getByTestId("lazarus-value")).toHaveTextContent("Mayagüez");
+    expect(await screen.findByTestId("real-headline")).toHaveTextContent(REAL_TOOLS.headline);
+    expect(screen.getByTestId("real-subline")).toHaveTextContent(REAL_TOOLS.subline);
+    expect(screen.getByText("Real tools, default settings")).toBeInTheDocument();
+    expect(screen.queryByText(/naive/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/simulation/i)).not.toBeInTheDocument();
+    expect(document.body.textContent?.toLowerCase()).not.toContain("naive");
   });
 
-  it("says so when a naive import would alter nothing", async () => {
-    const none = {
-      ...NAIVE,
-      headline: "Naive import: no values would be altered. Lazarus: 0.",
-      rules: NAIVE.rules.map((r) => ({ ...r, count: 0, examples: [] })),
-      naive_altered_total: 0,
-      affected_rows: [],
-      affected_row_count: 0,
-    };
-    serveGhost(PROOF, { [`GET /api/resurrections/${ID}/naive`]: { status: 200, body: none } });
+  it("places the Resurrection Certificate directly under the hero", async () => {
+    serveGhost();
     render(<GhostDiffPage />);
-    expect(await screen.findByTestId("naive-headline")).toHaveTextContent("Naive import: no values would be altered.");
-    expect(screen.queryByTestId("naive-vs-lazarus")).not.toBeInTheDocument();
+    const hero = await screen.findByTestId("real-tools");
+    const cert = await screen.findByTestId("ghost-certificate");
+    expect(hero.nextElementSibling).toBe(cert);
+    expect(within(cert).getByRole("heading", { name: "Resurrection Certificate" })).toBeInTheDocument();
+    expect(cert.textContent?.toLowerCase()).not.toContain("cryptographic");
+    // The record diff comes after the certificate
+    expect(cert.nextElementSibling).toBe(screen.getByTestId("record-diff"));
   });
 
   it("collapses the record diff to one bar and expands to one unified 3-column table", async () => {
@@ -54,14 +40,15 @@ describe("Ghost Diff page", () => {
     await userEvent.click(bar);
     const table = screen.getByTestId("diff-table");
     expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Field", "Raw DBF", "→ Postgres"]);
-    // Default filter: what a naive import would break in this row (NAME only)
-    expect(screen.getByRole("button", { name: "Naive import would break (1)" })).toHaveAttribute("aria-pressed", "true");
+    // Default filter: fields a real tool altered in this row (NAME only)
+    expect(screen.getByRole("button", { name: "Fields a real tool altered (1)" })).toHaveAttribute("aria-pressed", "true");
     const rows = within(table).getAllByRole("row").slice(1);
     expect(rows).toHaveLength(1);
     // One row holds field, raw and typed together: they cannot misalign
     expect(rows[0].children).toHaveLength(3);
     expect(rows[0]).toHaveTextContent("NAME");
-    expect(within(rows[0]).getByTestId("naive-cell")).toHaveTextContent("naive → MayagÃ¼ez");
+    const cell = GHOST.records[0].fields[0].real[0];
+    expect(within(rows[0]).getByTestId("real-cell")).toHaveTextContent(`${cell.name} → ${String(cell.value)}`);
     expect(within(rows[0]).getByTestId("raw-value")).toHaveTextContent("Mayagüez3× space");
     expect(within(rows[0]).getByTestId("typed-value")).toHaveTextContent(/^Mayagüez$/);
     await userEvent.click(screen.getByRole("button", { name: "All fields (2)" }));
@@ -71,24 +58,42 @@ describe("Ghost Diff page", () => {
     ]);
   });
 
-  it("marks affected rows, jumps to the next affected record and to a row number", async () => {
+  it("filter counts match the real-tool results", () => {
+    // Per record: the fields a tool altered, or every field when a tool left the record out
+    expect(GHOST.records.map((r) => brokenFields(r).length)).toEqual([1, 2]);
+    // Per tool: its cells in the rows plus the fields of the records it left out = its total
+    for (const t of REAL_TOOLS.tools.filter((x) => x.status === "ok")) {
+      const cells = GHOST.records.flatMap((r) => r.fields).filter((f) => f.real.some((x) => x.tool === t.tool)).length;
+      const dropped = GHOST.records.filter((r) => r.real_missing.includes(t.name)).reduce((n, r) => n + r.fields.length, 0);
+      expect(cells + dropped).toBe(t.total_altered);
+    }
+  });
+
+  it("marks affected rows from the real tools, jumps to the next affected record and to a row number", async () => {
     const page2: GhostPage = { ...GHOST, start_row: 2, records: [GHOST.records[1]] };
-    const { calls } = serveGhost(PROOF, { [`GET /api/resurrections/${ID}/ghost?row=2&limit=20`]: { status: 200, body: page2 } });
+    const { calls } = serveGhost(PROOF, {
+      [`GET /api/resurrections/${ID}/ghost?row=2&limit=20`]: { status: 200, body: page2 },
+      [`GET /api/resurrections/${ID}/real-tools`]: { status: 200, body: { ...REAL_TOOLS, affected_rows: [2] } },
+    });
     render(<GhostDiffPage />);
     await userEvent.click(await screen.findByRole("button", { name: /Inspect record-by-record diff/ }));
     const nav = screen.getByRole("list", { name: "Records" });
-    expect(within(nav).getAllByRole("button").map((b) => b.dataset.affected)).toEqual(["true", "true"]);
-    expect(within(nav).getAllByTestId("affected-dot")).toHaveLength(2);
+    // Dots follow the real-tool affected rows, not anything computed in the page
+    expect(within(nav).getAllByRole("button").map((b) => b.dataset.affected)).toEqual(["false", "true"]);
+    expect(within(nav).getAllByTestId("affected-dot")).toHaveLength(1);
     await userEvent.click(screen.getByRole("button", { name: "Next affected record →" }));
     expect(screen.getByRole("button", { name: "2*" })).toHaveAttribute("aria-pressed", "true");
-    // Row 2 is flagged deleted: a naive import drops it, so every field breaks
-    expect(screen.getByTestId("dropped-note")).toHaveTextContent("Row 2 is flagged deleted");
-    expect(screen.getByRole("button", { name: "Naive import would break (2)" })).toBeInTheDocument();
+    // Row 2 is flagged deleted and the tools that ran left it out, so every field counts
+    expect(screen.getByTestId("dropped-note")).toHaveTextContent(
+      "Row 2 is flagged deleted in the source: GDAL (pyogrio) and pandas CSV round trip left it out. Lazarus keeps it, flagged.",
+    );
+    expect(screen.getByRole("button", { name: "Fields a real tool altered (2)" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Next affected record →" })).toBeDisabled();
     await userEvent.type(screen.getByLabelText("Row"), "2");
     await userEvent.click(screen.getByRole("button", { name: "Go" }));
     expect(calls.map((c) => c.key)).not.toContain(`GET /api/resurrections/${ID}/ghost?row=2&limit=20`); // already loaded
   });
+
   it("shows the certificate with checks, proof grid, chain and manifest download", async () => {
     serveGhost();
     render(<GhostDiffPage />);

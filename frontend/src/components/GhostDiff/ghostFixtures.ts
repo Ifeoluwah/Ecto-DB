@@ -1,4 +1,4 @@
-import type { GhostPage, NaiveSimulation, Proof, RealTools } from "../../api";
+import type { GhostPage, Proof, RealTools } from "../../api";
 import { makeDetail } from "../../test/dbfFixture";
 import { mockFetch, type Reply } from "../../test/fetchMock";
 export const ID = "res-1";
@@ -43,29 +43,6 @@ export const PROOF: Proof = {
   audit_chain: { chain_intact: true, first_broken_seq: null, note: "Hash-based verification" },
 };
 
-export const NAIVE: NaiveSimulation = {
-  resurrection_id: ID,
-  label: "Naive import simulation",
-  undeclared_encoding: true,
-  lazarus_encoding: "utf-8",
-  rules: [
-    { id: "encoding", title: "Undeclared encoding read as cp1252", explains: "", count: 1, unit: "values",
-      examples: [{ row: 1, column: "name", lazarus: "Mayagüez", naive: "MayagÃ¼ez" }] },
-    { id: "leading_zeros", title: "Digit-only text converted to integers", explains: "", count: 2, unit: "values",
-      examples: [{ row: 1, column: "code", lazarus: "01001", naive: "1001" }] },
-    { id: "float", title: "Numbers converted to float64", explains: "", count: 0, unit: "values", examples: [] },
-    { id: "deleted", title: "Deleted records dropped", explains: "Records flagged deleted in the source are silently discarded.", count: 1, unit: "records",
-      examples: [{ row: 2, column: null, lazarus: "kept, flagged deleted", naive: "dropped" }] },
-  ],
-  altered_cells: 3,
-  dropped_values: 0,
-  naive_altered_total: 3,
-  lazarus_altered: 0,
-  headline: "Naive import: 3 values silently altered. Lazarus: 0.",
-  affected_rows: [1, 2],
-  affected_row_count: 2,
-};
-
 export const GHOST: GhostPage = {
   resurrection_id: ID,
   encoding: "utf-8",
@@ -74,29 +51,30 @@ export const GHOST: GhostPage = {
   start_row: 1,
   records: [
     {
-      row: 1, deleted: false, deletion_flag: " ", in_table: true, naive_dropped: false,
+      row: 1, deleted: false, deletion_flag: " ", in_table: true, real_missing: [],
       fields: [
         { field: "NAME", column: "name", type: "C", pg_type: "TEXT", raw_hex: "4D 61", raw_text: "Mayagüez   ",
           typed: "Mayagüez", typed_is_null: false, chips: ["padding removed", "detected UTF-8"], pii_withheld: false,
-          naive: { rules: ["encoding"], value: "MayagÃ¼ez" } },
+          real: [{ tool: "csv_round_trip", name: "pandas CSV round trip", class: "encoding", value: "MayagÃ¼ez" }] },
         { field: "AMOUNT", column: "amount", type: "N", pg_type: "NUMERIC", raw_hex: "20 20", raw_text: "   12.50",
-          typed: "12.50", typed_is_null: false, chips: ["Decimal", "padding removed"], pii_withheld: false, naive: null },
+          typed: "12.50", typed_is_null: false, chips: ["Decimal", "padding removed"], pii_withheld: false, real: [] },
       ],
     },
     {
-      row: 2, deleted: true, deletion_flag: "*", in_table: true, naive_dropped: true,
+      row: 2, deleted: true, deletion_flag: "*", in_table: true, real_missing: ["GDAL (pyogrio)", "pandas CSV round trip"],
       fields: [
         { field: "NAME", column: "name", type: "C", pg_type: "TEXT", raw_hex: "42", raw_text: "Baldwin    ",
-          typed: "Baldwin", typed_is_null: false, chips: ["padding removed"], pii_withheld: false, naive: null },
+          typed: "Baldwin", typed_is_null: false, chips: ["padding removed"], pii_withheld: false, real: [] },
         { field: "AMOUNT", column: "amount", type: "N", pg_type: "NUMERIC", raw_hex: "20", raw_text: "        ",
-          typed: null, typed_is_null: true, chips: ["blank → NULL"], pii_withheld: false, naive: null },
+          typed: null, typed_is_null: true, chips: ["blank → NULL"], pii_withheld: false, real: [] },
       ],
     },
   ],
 };
 
-const SETTINGS = (call: string) => ({ call, options: "defaults", files: [".dbf"], cpg_present: false });
-const classes = (counts: Partial<Record<"encoding" | "leading_zeros" | "float" | "deleted" | "other", number>>) =>
+const SETTINGS = (call: string, cpg = false) => ({ call, options: "defaults", files: [".dbf"], cpg_present: cpg });
+type Counts = Partial<Record<"encoding" | "leading_zeros" | "float" | "deleted" | "other", number>>;
+const classes = (counts: Counts) =>
   (["encoding", "leading_zeros", "float", "deleted", "other"] as const).map((id) => ({
     id,
     title: id,
@@ -104,6 +82,15 @@ const classes = (counts: Partial<Record<"encoding" | "leading_zeros" | "float" |
     unit: id === "deleted" ? ("records" as const) : ("values" as const),
     examples: [],
   }));
+
+/**
+ * Two records. Row 1: the CSV round trip garbles NAME (GDAL does not). Row 2 is
+ * flagged deleted and every tool that ran left it out (2 fields each).
+ * GDAL: 2 altered. CSV round trip: 1 + 2 = 3. dbfread: error. These totals match
+ * GHOST cell by cell (see "filter counts match real-tool results").
+ */
+const ENC_EXAMPLE = { class: "encoding" as const, row: 1, column: "name", lazarus: "Mayagüez", tool: "MayagÃ¼ez" };
+const DROP_EXAMPLE = { class: "deleted" as const, row: 2, column: null, lazarus: "kept, flagged deleted", tool: "dropped" };
 
 export const REAL_TOOLS: RealTools = {
   resurrection_id: ID,
@@ -113,38 +100,61 @@ export const REAL_TOOLS: RealTools = {
   records: 2,
   fields: 2,
   method: "compared cell by cell",
+  lazarus_altered: 0,
+  headline: "A pandas CSV round trip (default settings) silently altered 3 values in this file. Lazarus: 0.",
+  subline: "Given the .dbf alone, as files often travel without their .cpg sidecar.",
+  worst_tool: "csv_round_trip",
+  proof: { tool: "csv_round_trip", name: "pandas CSV round trip", example: ENC_EXAMPLE },
+  affected_rows: [1, 2],
+  affected_row_count: 2,
   tools: [
     {
-      tool: "gdal", name: "GDAL (pyogrio)", version: "GDAL 3.12.4 · pyogrio 0.13.0",
+      tool: "gdal", name: "GDAL (pyogrio)", short: "GDAL", version: "GDAL 3.12.4 · pyogrio 0.13.0",
       settings: SETTINGS("pyogrio.read_dataframe(path)"), settings_label: "settings: defaults, .dbf only",
       run_at: "2026-12-03T10:00:00Z", cached: true, timed_out: false, status: "ok", error: null,
-      total_altered: 3, rows_returned: 1, records: 2, classes: classes({ encoding: 1, deleted: 1 }),
-      first_example: { class: "encoding", row: 1, column: "name", lazarus: "O’Brien", tool: "O\u0092Brien" },
+      total_altered: 2, rows_returned: 1, records: 2, classes: classes({ deleted: 1 }),
+      first_example: DROP_EXAMPLE, affected_rows: [2], affected_row_count: 1,
     },
     {
-      tool: "dbfread_pandas", name: "pandas + dbfread", version: "dbfread 2.0.7 · pandas 3.1.2",
+      tool: "dbfread_pandas", name: "pandas + dbfread", short: "pandas with dbfread", version: "dbfread 2.0.7 · pandas 3.1.2",
       settings: SETTINGS("pandas.DataFrame(iter(dbfread.DBF(path)))"), settings_label: "settings: defaults, .dbf only",
       run_at: "2026-12-03T10:00:00Z", cached: true, timed_out: false, status: "error",
-      error: "UnicodeDecodeError: 'ascii' codec can't decode byte 0xc3", total_altered: null, classes: [], first_example: null,
+      error: "UnicodeDecodeError: 'ascii' codec can't decode byte 0xc3", total_altered: null, classes: [],
+      first_example: null, affected_rows: [], affected_row_count: 0,
     },
     {
-      tool: "csv_round_trip", name: "pandas CSV round trip", version: "GDAL 3.12.4 · pandas 3.1.2",
+      tool: "csv_round_trip", name: "pandas CSV round trip", short: "a pandas CSV round trip", version: "GDAL 3.12.4 · pandas 3.1.2",
       settings: SETTINGS("df.to_csv(csv); pandas.read_csv(csv)"), settings_label: "settings: defaults, .dbf only",
       run_at: "2026-12-03T10:00:00Z", cached: false, timed_out: false, status: "ok", error: null,
-      total_altered: 0, rows_returned: 2, records: 2, classes: classes({}), first_example: null,
+      total_altered: 3, rows_returned: 1, records: 2, classes: classes({ encoding: 1, deleted: 1 }),
+      first_example: ENC_EXAMPLE, affected_rows: [1, 2], affected_row_count: 2,
     },
   ],
 };
+
+/** A file no tool altered: every number comes from here, not the component. */
+export const REAL_TOOLS_CLEAN: RealTools = {
+  ...REAL_TOOLS,
+  lazarus_altered: 0,
+  headline: "Standard tools read this file correctly. Lazarus agrees: 0 altered.",
+  subline: "Given the .dbf with its .cpg sidecar.",
+  worst_tool: "gdal",
+  proof: null,
+  affected_rows: [],
+  affected_row_count: 0,
+  tools: REAL_TOOLS.tools
+    .filter((t) => t.status === "ok")
+    .map((t) => ({ ...t, settings: SETTINGS(t.settings.call, true), total_altered: 0, classes: classes({}), first_example: null, affected_rows: [], affected_row_count: 0 })),
+};
+
 export function serveGhost(proof: Proof = PROOF, extra: Record<string, Reply> = {}) {
   const detail = makeDetail();
   return mockFetch({
     "GET /api/resurrections": { status: 200, body: [{ ...detail, id: ID }] },
     [`GET /api/resurrections/${ID}`]: { status: 200, body: detail },
     [`GET /api/resurrections/${ID}/proof`]: { status: 200, body: proof },
-    [`GET /api/resurrections/${ID}/naive`]: { status: 200, body: NAIVE },
     [`GET /api/resurrections/${ID}/ghost?row=1&limit=20`]: { status: 200, body: GHOST },
     [`GET /api/resurrections/${ID}/real-tools`]: { status: 200, body: REAL_TOOLS },
     ...extra,
   });
 }
-

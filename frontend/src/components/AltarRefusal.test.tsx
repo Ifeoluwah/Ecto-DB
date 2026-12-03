@@ -34,8 +34,8 @@ describe("Lazarus refused this file", () => {
       "GET /api/graveyard": {
         status: 200,
         body: {
-          label: "Naive import simulation", directory: "sample-data/graveyard", parsed_count: 0,
-          naive_altered_total: 0, verified_count: 0, headline: "The graveyard is empty.",
+          label: "Real tools, default settings", directory: "sample-data/graveyard", parsed_count: 0,
+          tool_totals: [], worst_tool: null, real_altered_total: 0, verified_count: 0, headline: "The graveyard is empty.",
           archives: [{ filename: "vfp.dbf", demo_name: "graveyard:vfp.dbf", bytes: 99, error: "UnsupportedFieldTypeError: x",
                        refusal_reasons: [REASONS[0]] }],
         },
