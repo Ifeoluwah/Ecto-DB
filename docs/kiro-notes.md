@@ -622,3 +622,10 @@
 - **What Kiro did:** Text edits in `RealTools.tsx` (headline composed from the tool totals, falling back to the backend text when no tool ran), `CertificateCard.tsx`, `Reverify.tsx`, `RecordDiff.tsx` and the shared stamp text in `lib/ritual.ts` (the X-Ray stamp changes too, so the two stay identical). The full title "Resurrection Certificate" and the last-touched date moved into tooltips. Tests updated for the changed text only (plus "fuzz" in the hero's forbidden-word check). Frontend 264 passed, tsc and build OK; browser check of every string on a real resurrection.
 - **Correction:** none
 - **Kiro feature used:** chat
+## Ghost Diff: segmented bars and cleaner labels
+
+- **Date/time:** 2026-12-03
+- **User prompt:** Benchmark polish: per-tool bars split by damage class (encoding rose, leading zeros amber, number format amber-300, other zinc) with counts on hover and a legend in the VALUES header; eyebrow "BENCHMARK · DEFAULT SETTINGS · NO .CPG"; "<n> cells compared" as a top-right badge; sample labels "<tool> · <encoding>" and "Lazarus · <encoding> · row · COLUMN"; control characters as boxed hex chips; picker shows only the source filename.
+- **What Kiro did:** `RealTools.tsx`: `segmentsOf` (a dropped deleted record counts one value per field, so the segments sum to the tool's total), `SEGMENT_TONE` (float with number format, deleted with other), the legend, the eyebrow, the badge, `Printable`/`valueParts` (hex chips; tooltips use [86]). Chips in the record diff too; the picker shows the filename with the table in a tooltip. Found and fixed: `tailwind.config.js` defined `amber` as a single colour, which removed Tailwind's amber shades, so every `amber-<n>` class (status pill "partial", project totals, unlisted note) produced no CSS; `amber` is now the default scale plus `DEFAULT: #F2B84B`. Frontend 267 passed, tsc and build OK; browser check on Census and Historic England.
+- **Correction:** none (the amber classes were Kiro's own earlier bug, found here).
+- **Kiro feature used:** chat

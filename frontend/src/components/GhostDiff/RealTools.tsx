@@ -23,10 +23,50 @@ const PILL_LABEL: Record<RealToolClassId, [string, string]> = {
 
 export const encodingLabel = (e: string) => (e.toLowerCase().replace(/[-_]/g, "") === "utf8" ? "UTF-8" : e);
 
-/** Control characters made visible (GDAL's latin-1 reading turns ’ into U+0092). */
+const CONTROL = /[\u0000-\u001f\u007f-\u009f]/g;
+const hex = (c: string) => c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0");
+
+/** Plain text for tooltips: control characters as "[86]" (GDAL's latin-1 reading turns ’ into U+0092). */
 export function visible(v: unknown): string {
   if (v === null || v === undefined) return "NULL";
-  return String(v).replace(/[\u0000-\u001f\u007f-\u009f]/g, (c) => `\\x${c.charCodeAt(0).toString(16).padStart(2, "0")}`);
+  return String(v).replace(CONTROL, (c) => `[${hex(c)}]`);
+}
+
+/** A value split into printable text and control characters (by hex code). */
+export function valueParts(v: unknown): { text?: string; hex?: string }[] {
+  if (v === null || v === undefined) return [{ text: "NULL" }];
+  const s = String(v);
+  const parts: { text?: string; hex?: string }[] = [];
+  let last = 0;
+  for (const m of s.matchAll(CONTROL)) {
+    if (m.index! > last) parts.push({ text: s.slice(last, m.index) });
+    parts.push({ hex: hex(m[0]) });
+    last = m.index! + 1;
+  }
+  if (last < s.length) parts.push({ text: s.slice(last) });
+  return parts;
+}
+
+/** A value as shown on the page: non-printable characters become small boxed hex chips, e.g. [86]. */
+export function Printable({ value }: { value: unknown }) {
+  return (
+    <>
+      {valueParts(value).map((p, i) =>
+        p.hex ? (
+          <span
+            key={i}
+            data-testid="hex-chip"
+            title={`control character U+00${p.hex}`}
+            className="mx-px inline-flex h-[1.1em] items-center rounded-sm border border-current px-0.5 align-middle font-mono text-[0.6em] leading-none opacity-80"
+          >
+            {p.hex}
+          </span>
+        ) : (
+          <span key={i}>{p.text}</span>
+        ),
+      )}
+    </>
+  );
 }
 
 const n = (x: number) => x.toLocaleString("en-US");
@@ -81,7 +121,31 @@ function Info({ text, label }: { text: string; label: string }) {
   );
 }
 
-function ToolRow({ t, worst, max }: { t: RealToolResult; worst: boolean; max: number }) {
+/** Bar colours by damage class (palette only). Float64 conversions sit with number format, dropped rows with other. */
+export const SEGMENT_TONE: Record<RealToolClassId, string> = {
+  encoding: "bg-rose-400",
+  leading_zeros: "bg-amber",
+  number_format: "bg-amber-300",
+  float: "bg-amber-300",
+  deleted: "bg-zinc-500",
+  other: "bg-zinc-500",
+};
+
+const LEGEND: { tone: string; label: string; title: string }[] = [
+  { tone: "bg-rose-400", label: "encoding", title: "Text decoded with the wrong code page" },
+  { tone: "bg-amber", label: "leading zeros", title: "Digit-only text read as integers" },
+  { tone: "bg-amber-300", label: "number format", title: "Numbers reformatted or read as float64" },
+  { tone: "bg-zinc-500", label: "other", title: "Other differences, and deleted rows dropped (each costs one value per field)" },
+];
+
+/** Values altered per class: a dropped deleted record costs one value per field, as in the tool's total. */
+export function segmentsOf(t: RealToolResult, fields: number): { id: RealToolClassId; count: number; values: number }[] {
+  return t.classes
+    .filter((c) => c.count > 0)
+    .map((c) => ({ id: c.id, count: c.count, values: c.id === "deleted" ? c.count * fields : c.count }));
+}
+
+function ToolRow({ t, worst, max, fields }: { t: RealToolResult; worst: boolean; max: number; fields: number }) {
   const ok = t.status === "ok" && t.total_altered !== null;
   const share = ok && max > 0 ? (t.total_altered! / max) * 100 : 0;
   const err = ok ? null : splitError(t);
@@ -120,12 +184,29 @@ function ToolRow({ t, worst, max }: { t: RealToolResult; worst: boolean; max: nu
       <td className="w-40 py-2.5 pr-3 align-middle">
         {ok ? (
           <div className="h-1.5 w-full rounded-full bg-white/[0.04]">
+            {/* One bar per tool, as long as its share of the worst tool, split by damage class. */}
             <div
               data-testid="tool-bar"
               data-share={share.toFixed(2)}
-              className={`chart-grow h-1.5 rounded-full ${worst ? "bg-rose-400/90" : "bg-amber/80"}`}
+              data-worst={worst ? "true" : "false"}
+              className="chart-grow flex h-1.5 overflow-hidden rounded-full"
               style={{ width: `${share}%` }}
-            />
+            >
+              {segmentsOf(t, fields).map((s) => (
+                <div
+                  key={s.id}
+                  data-testid={`segment-${s.id}`}
+                  data-values={s.values}
+                  title={
+                    s.id === "deleted"
+                      ? `${n(s.count)} deleted ${s.count === 1 ? "row" : "rows"} dropped (${n(s.values)} values)`
+                      : `${n(s.count)} ${PILL_LABEL[s.id][s.count === 1 ? 0 : 1]}`
+                  }
+                  className={`h-full ${SEGMENT_TONE[s.id]}`}
+                  style={{ width: `${(s.values / t.total_altered!) * 100}%` }}
+                />
+              ))}
+            </div>
           </div>
         ) : (
           <div
@@ -171,11 +252,11 @@ function SampleDiff({ data }: { data: RealToolsData }) {
       <div className="min-w-0 bg-rose-500/[0.06] px-4 py-3">
         <p className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-zinc-400" data-testid="tool-side">
           <span className="h-1.5 w-1.5 rounded-full bg-rose-400" aria-hidden="true" />
-          {data.proof.name} default
+          {data.proof.name}
           {tool?.encoding_used ? ` · ${tool.encoding_used}` : ""}
         </p>
         <p className="mt-1 truncate font-mono text-base text-rose-300" data-testid="tool-value" title={visible(ex.tool)}>
-          {visible(ex.tool)}
+          <Printable value={ex.tool} />
         </p>
       </div>
       <div className="min-w-0 border-t border-white/[0.06] bg-emerald-500/[0.06] px-4 py-3 sm:border-l sm:border-t-0">
@@ -185,7 +266,7 @@ function SampleDiff({ data }: { data: RealToolsData }) {
           {ex.column ? ` · ${ex.column.toUpperCase()}` : ""}
         </p>
         <p className="mt-1 truncate font-mono text-base text-ghost" data-testid="lazarus-value" title={visible(ex.lazarus)}>
-          {visible(ex.lazarus)}
+          <Printable value={ex.lazarus} />
         </p>
       </div>
       <span
@@ -203,11 +284,11 @@ function SampleDiff({ data }: { data: RealToolsData }) {
  * settings, against Lazarus. Every number, version, error and sample comes
  * from the backend's real-tool results and the re-checked verification.
  */
-/** The card eyebrow: "Real tools · defaults · .dbf without .cpg", from the settings the tools actually ran with. */
+/** The card eyebrow: "Benchmark · default settings · no .cpg", from the settings the tools actually ran with. */
 export function eyebrow(data: RealToolsData): string {
   const ran = data.tools.filter((t) => t.settings);
   const withCpg = ran.length > 0 && ran.every((t) => t.settings.cpg_present);
-  return `Real tools · defaults · .dbf ${withCpg ? "with" : "without"} .cpg`;
+  return `Benchmark · default settings · ${withCpg ? "with .cpg" : "no .cpg"}`;
 }
 
 /** "Standard tools altered N values." from the worst tool that ran (N is the most any one tool altered). */
@@ -229,9 +310,18 @@ export function RealToolsHero({ data, verification = null }: { data: RealToolsDa
   const status = lazarusStatus(verification, data.lazarus_altered);
   return (
     <section aria-labelledby="real-tools-heading" className="panel space-y-4 p-5" data-testid="real-tools">
-      <p className="label-caps" title={data.method} data-testid="real-eyebrow">
-        {eyebrow(data)}
-      </p>
+      <div className="flex items-start justify-between gap-3">
+        <p className="label-caps" title={data.method} data-testid="real-eyebrow">
+          {eyebrow(data)}
+        </p>
+        <span
+          className="shrink-0 rounded border border-white/10 bg-white/[0.03] px-1.5 py-px font-mono text-[11px] tabular-nums text-zinc-400"
+          data-testid="cells-compared"
+          title={`${n(cells)} cells: ${n(data.records)} records × ${n(data.fields)} fields, compared with Lazarus cell by cell`}
+        >
+          {compact(cells)} cells compared
+        </span>
+      </div>
       <div>
         <h2
           id="real-tools-heading"
@@ -253,25 +343,28 @@ export function RealToolsHero({ data, verification = null }: { data: RealToolsDa
               <th scope="col" className="py-2 pr-3 font-medium">
                 <span className="sr-only">Share of the worst tool</span>
               </th>
-              <th scope="col" className="py-2 pr-4 text-right font-medium">Values</th>
+              <th scope="col" className="py-2 pr-4 text-right font-medium">
+                Values
+                <span className="ml-2 inline-flex items-center gap-2 align-middle normal-case tracking-normal" data-testid="bar-legend">
+                  {LEGEND.map((l) => (
+                    <span key={l.label} title={l.title} className="inline-flex items-center gap-1 text-[10px] text-zinc-400">
+                      <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-sm ${l.tone}`} />
+                      {l.label}
+                    </span>
+                  ))}
+                </span>
+              </th>
             </tr>
           </thead>
           <tbody>
             {data.tools.map((t) => (
-              <ToolRow key={t.tool} t={t} worst={t.tool === data.worst_tool && (t.total_altered ?? 0) > 0} max={max} />
+              <ToolRow key={t.tool} t={t} worst={t.tool === data.worst_tool && (t.total_altered ?? 0) > 0} max={max} fields={data.fields} />
             ))}
             <LazarusRow status={status} />
           </tbody>
         </table>
       </div>
       <SampleDiff data={data} />
-      <p
-        className="font-mono text-[11px] tabular-nums text-zinc-400"
-        data-testid="cells-compared"
-        title={`${n(cells)} cells: ${n(data.records)} records × ${n(data.fields)} fields, compared with Lazarus cell by cell`}
-      >
-        {compact(cells)} cells compared
-      </p>
     </section>
   );
 }

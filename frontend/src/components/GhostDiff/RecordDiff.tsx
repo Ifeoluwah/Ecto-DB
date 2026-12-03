@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { getGhost, type GhostField, type GhostPage, type GhostRecord } from "../../api";
 import { Segmented } from "../Segmented";
-import { CLASS_LABEL, visible as showValue } from "./RealTools";
+import { CLASS_LABEL, Printable } from "./RealTools";
 
 export const ROW_CAP = 10;
 
@@ -243,7 +243,7 @@ export function RecordDiff({
                         data-testid="real-cell"
                         title={`${x.name}: ${CLASS_LABEL[x.class]}`}
                       >
-                        {x.name} → {showValue(x.value)}
+                        {x.name} → <Printable value={x.value} />
                       </span>
                     ))}
                   </td>

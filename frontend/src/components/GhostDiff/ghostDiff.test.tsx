@@ -12,7 +12,7 @@ describe("Ghost Diff page", () => {
     render(<GhostDiffPage id={ID} />);
     const worst = Math.max(...REAL_TOOLS.tools.filter((t) => t.status === "ok").map((t) => t.total_altered ?? 0));
     expect(await screen.findByTestId("real-headline")).toHaveTextContent(`Standard tools altered ${worst.toLocaleString("en-US")} values. Lazarus: 0.`);
-    expect(screen.getByTestId("real-eyebrow")).toHaveTextContent("Real tools · defaults · .dbf without .cpg");
+    expect(screen.getByTestId("real-eyebrow")).toHaveTextContent("Benchmark · default settings · no .cpg");
     expect(screen.queryByText(/Given the \.dbf alone/)).not.toBeInTheDocument();
     expect(screen.getByTestId("cells-compared")).toHaveTextContent(/cells compared$/);
     // No page subtitle

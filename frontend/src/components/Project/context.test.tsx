@@ -94,7 +94,10 @@ describe("project context everywhere", () => {
     await go("#/ghost-diff");
     await screen.findByTestId("project-bar");
     const picker = (await screen.findByRole("combobox", { name: "Resurrection" })) as HTMLSelectElement;
-    expect(options(picker)).toEqual(["parish.dbf → parish", "ledger.dbf → ledger"]);
+    // The source filename only; the table is in each option's tooltip
+    expect(options(picker)).toEqual(["parish.dbf", "ledger.dbf"]);
+    expect([...picker.options].filter((o) => !o.disabled).map((o) => o.title)).toEqual(["table resurrected.parish", "table resurrected.ledger"]);
+    expect(picker.className).not.toContain("max-w-");
     expect(options(switcher())).toEqual(["parish.dbf", "ledger.dbf"]);
     fireEvent.change(switcher(), { target: { value: "f-2" } });
     await go(window.location.hash);

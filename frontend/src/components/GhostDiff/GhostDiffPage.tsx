@@ -173,7 +173,11 @@ export function GhostDiffPage({ id }: { id?: string }) {
       <select
         value={current ?? ""}
         onChange={(e) => e.target.value && navigate(ghostHref(e.target.value))}
-        className="max-w-[28rem] rounded-md border border-edge bg-crypt px-3 py-1.5 font-mono text-bone"
+        title={(() => {
+          const c = (choices ?? []).find((x) => x.id === current);
+          return c ? `table resurrected.${c.target_table}` : undefined;
+        })()}
+        className="w-auto rounded-md border border-edge bg-crypt px-3 py-1.5 font-mono text-bone"
         aria-label="Resurrection"
       >
         {!current && (
@@ -182,8 +186,8 @@ export function GhostDiffPage({ id }: { id?: string }) {
           </option>
         )}
         {(choices ?? []).map((c) => (
-          <option key={c.id} value={c.id}>
-            {c.source_filename} → {c.target_table}
+          <option key={c.id} value={c.id} title={`table resurrected.${c.target_table}`}>
+            {c.source_filename}
           </option>
         ))}
       </select>
@@ -225,7 +229,7 @@ export function GhostDiffPage({ id }: { id?: string }) {
                         <a
                           href={ghostHref(c.id)}
                           data-testid="recent-chip"
-                          title={`${c.source_filename} → ${c.target_table}`}
+                          title={`table resurrected.${c.target_table}`}
                           className="inline-block rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 font-mono text-xs text-zinc-300 hover:border-ghost/50 hover:text-bone"
                         >
                           {c.source_filename}
