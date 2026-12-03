@@ -148,16 +148,28 @@ def validate(sql: str, tables: list[str]) -> exp.Expression:
     return tree
 
 
-async def run_readonly(ctx: ToolContext, sql: str, timeout_ms: int) -> tuple[list[str], list[asyncpg.Record]]:
-    """Ring 2. Run `sql` on the read-only pool in a read-only transaction."""
+async def run_readonly_typed(
+    ctx: ToolContext, sql: str, timeout_ms: int
+) -> tuple[list[str], list[asyncpg.Record], list[str]]:
+    """Ring 2. Run `sql` on the read-only pool in a read-only transaction.
+
+    Returns the column names, the rows and each column's Postgres type name
+    (e.g. "int8", "numeric", "text", "date"), read from the prepared statement.
+    """
     timeout_ms = max(1, min(int(timeout_ms), MAX_TIMEOUT_MS))
     async with ctx.readonly_pool.acquire() as conn:
         async with conn.transaction(readonly=True):
             await conn.execute(f"SET LOCAL statement_timeout = {timeout_ms}")
             await conn.execute("SET LOCAL search_path = resurrected, pg_catalog")
             stmt = await conn.prepare(sql)
-            columns = [a.name for a in stmt.get_attributes()]
+            attributes = stmt.get_attributes()
             rows = await stmt.fetch()
+    return [a.name for a in attributes], rows, [a.type.name for a in attributes]
+
+
+async def run_readonly(ctx: ToolContext, sql: str, timeout_ms: int) -> tuple[list[str], list[asyncpg.Record]]:
+    """Ring 2 without column types."""
+    columns, rows, _ = await run_readonly_typed(ctx, sql, timeout_ms)
     return columns, rows
 
 
@@ -197,7 +209,7 @@ async def guarded_query(
     timeout_ms = max(1, min(int(timeout_ms), MAX_TIMEOUT_MS))
     executed = time.monotonic()
     try:
-        columns, records = await run_readonly(ctx, wrapped, timeout_ms)
+        columns, records, column_types = await run_readonly_typed(ctx, wrapped, timeout_ms)
     except (asyncpg.QueryCanceledError, asyncpg.PostgresError) as exc:
         if isinstance(exc, asyncpg.QueryCanceledError):
             reason = f"query timed out after {timeout_ms} ms"
@@ -231,6 +243,7 @@ async def guarded_query(
         "rings": rings,
         "execution_ms": execution_ms,
         "audit_seq": audit_seq,
+        "column_types": column_types,
         "validated_sql": validated_sql,
         "row_count": len(records),
         "truncated": truncated,

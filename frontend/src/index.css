@@ -276,6 +276,44 @@
   animation: seance-pulse 1.2s ease-in-out infinite;
 }
 
+/* Séance charts: marks animate in once (the reduced-motion rule below turns this off). */
+@keyframes chart-grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@keyframes chart-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes chart-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.chart-grow {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: chart-grow 450ms ease-out 1 both;
+}
+.chart-draw {
+  stroke-dasharray: 1;
+  animation: chart-draw 600ms ease-out 1 both;
+}
+.chart-fade {
+  animation: chart-fade 400ms ease-out 1 both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -16,11 +16,14 @@ export function ResultTable({
   rows,
   flagged,
   truncated,
+  excluded,
 }: {
   columns: string[];
   rows: unknown[][];
   flagged: FlaggedCell[];
   truncated: boolean;
+  /** "row:column" keys of cells left out of the chart (redacted, flagged, empty or not a number). */
+  excluded?: Set<string>;
 }) {
   const flags = new Map(flagged.map((f) => [`${f.row_index}:${f.column}`, f]));
   return (
@@ -45,12 +48,20 @@ export function ResultTable({
               <tr key={r} className="border-b border-edge/60 last:border-b-0">
                 {row.map((v, c) => {
                   const flag = flags.get(`${r}:${columns[c]}`);
+                  const out = excluded?.has(`${r}:${columns[c]}`) ?? false;
                   const text = display(v);
                   return (
                     <td
                       key={c}
                       data-flagged={flag ? "true" : undefined}
-                      title={flag ? `Flagged: ${flag.reasons.join("; ")}. Quarantined: not followed.` : undefined}
+                      data-excluded={out ? "true" : undefined}
+                      title={
+                        flag
+                          ? `Flagged: ${flag.reasons.join("; ")}. Quarantined: not followed.`
+                          : out
+                            ? "Left out of the chart (redacted, empty or not a number). The value is shown as returned."
+                            : undefined
+                      }
                       className={`max-w-[28rem] px-3 py-1.5 align-top ${
                         flag
                           ? "glitch border border-blood/70 bg-blood/10 text-blood"
@@ -62,6 +73,11 @@ export function ResultTable({
                       <span className="break-words" data-text={flag ? text : undefined}>
                         {text}
                       </span>
+                      {out && !flag && (
+                        <span className="ml-1 text-[10px] text-dust" aria-label="left out of the chart">
+                          ∅ chart
+                        </span>
+                      )}
                     </td>
                   );
                 })}

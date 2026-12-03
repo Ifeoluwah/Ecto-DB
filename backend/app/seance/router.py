@@ -31,6 +31,7 @@ from ..tools.injection import resurrected_tables
 from ..tools.router import api_context
 from . import presets
 from .engine import ask_engine
+from .intent import chart_intent, planner_hint
 from .schema import scope_tables
 from .service import run_guarded, schema_only_result
 
@@ -92,8 +93,9 @@ async def ask(
 
     async with ctx.readonly_pool.acquire() as conn:
         tables = await resurrected_tables(conn)
+    intent = chart_intent(question)
     try:
-        answer = await ask_engine(chain, schema, question, tables)
+        answer = await ask_engine(chain, schema, question, tables, planner_hint(intent))
     except AllEnginesUnavailable as exc:
         logger.warning("Séance ask: no engine available: %s", exc)
         raise HTTPException(
@@ -109,6 +111,8 @@ async def ask(
         "attempts": answer.attempts,
         "retry_reason": answer.retry_reason,
         "tables_in_scope": [t["table"] for t in schema],
+        # The chart the question asked for; the frontend decides from the rows what it can draw.
+        "chart_intent": intent,
     }
     if answer.schema_answer is not None:
         # No SQL ran, so nothing goes to query_audit_log and no ring was reached.
@@ -127,6 +131,8 @@ async def ask(
         "attempts": answer.attempts,
         "retry_reason": answer.retry_reason,
         "tables_in_scope": [t["table"] for t in schema],
+        # The chart the question asked for; the frontend decides from the rows what it can draw.
+        "chart_intent": intent,
     })
 
 
@@ -151,6 +157,7 @@ async def run_preset(preset_id: str, ctx: ToolContext = Depends(get_context)) ->
         **result,
         "mode": "preset",
         "preset": {"id": preset.id, "title": preset.title, "expect": preset.expect, "explains": preset.explains},
+        "chart_intent": chart_intent(preset.title),
         "engine": None,
         "model": None,
         "fallback_reason": None,
@@ -208,4 +215,5 @@ async def audit(limit: int = Query(default=5, ge=1, le=50), ctx: ToolContext = D
 @router.post("/api/seance/sql", dependencies=[Depends(rate_limit)])
 async def run_sql(body: SqlBody, ctx: ToolContext = Depends(get_context)) -> JSONResponse:
     result = await run_guarded(ctx, body.sql, audit_prompt("sql"))
-    return JSONResponse({**result, "mode": "sql", "engine": None, "model": None, "fallback_reason": None})
+    return JSONResponse({**result, "mode": "sql", "engine": None, "model": None, "fallback_reason": None,
+                         "chart_intent": None})

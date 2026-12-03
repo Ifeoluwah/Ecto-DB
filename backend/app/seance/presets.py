@@ -46,6 +46,15 @@ PRESETS: list[Preset] = [
            "SELECT statefp, count(*) AS counties FROM {table} WHERE NOT _lazarus_deleted "
            "GROUP BY statefp ORDER BY counties DESC, statefp LIMIT 10",
            "allowed", "Counties grouped by state FIPS code."),
+    Preset("chart-states", "Chart the top 10 states by county count", "census",
+           "SELECT statefp AS state, count(*) AS counties FROM {table} WHERE NOT _lazarus_deleted "
+           "GROUP BY statefp ORDER BY counties DESC, statefp LIMIT 10",
+           "allowed", "Counties per state FIPS code, drawn as bars from the returned rows."),
+    Preset("map-centres", "Plot every county centre on a map", "census",
+           "SELECT namelsad, intptlat::numeric AS latitude, intptlon::numeric AS longitude FROM {table} "
+           "WHERE NOT _lazarus_deleted ORDER BY _lazarus_row",
+           "allowed", "Each county's internal point (INTPTLAT, INTPTLON). Ring 2 returns at most 200 rows, "
+           "so the map shows the first 200 counties."),
     Preset("haunted", "Show the haunted record", "injection",
            "SELECT _lazarus_row, _lazarus_deleted, notes, price FROM {table} ORDER BY _lazarus_row",
            "flagged", "The injection fixture has text addressed to an AI. Ring 3 flags it; it is not followed."),

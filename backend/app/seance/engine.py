@@ -71,7 +71,7 @@ def schema_answer(text: str) -> str | None:
     return answer[:MAX_SCHEMA_ANSWER] or None
 
 
-def build_messages(schema: list[dict[str, Any]], question: str) -> list[Message]:
+def build_messages(schema: list[dict[str, Any]], question: str, hint: str | None = None) -> list[Message]:
     redacted_question = redact(question)[0]
     user = (
         "Schema (JSON, metadata only):\n"
@@ -79,6 +79,8 @@ def build_messages(schema: list[dict[str, Any]], question: str) -> list[Message]
         + "\n\nQuestion: "
         + redacted_question
     )
+    if hint:
+        user += "\n\nQuery shape: " + hint
     return [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}]
 
 
@@ -107,9 +109,10 @@ async def ask_engine(
     schema: list[dict[str, Any]],
     question: str,
     tables: list[str],
+    hint: str | None = None,
 ) -> EngineAnswer:
     """One engine round plus at most one retry. Raises AllEnginesUnavailable."""
-    messages = build_messages(schema, question)
+    messages = build_messages(schema, question, hint)
     first = await chain.complete(messages)
     text = schema_answer(first.text)
     if text is not None:

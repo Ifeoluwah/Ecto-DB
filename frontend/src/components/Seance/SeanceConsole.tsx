@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   ApiError,
   demoResurrect,
@@ -11,7 +11,9 @@ import {
   type SeancePreset,
   type SeanceResult,
 } from "../../api";
+import { planChart } from "../../lib/chart";
 import { Badge } from "../Badge";
+import { Chart } from "./Chart";
 import { AuditStrip } from "./AuditStrip";
 import { ResultTable } from "./ResultTable";
 import { Rings } from "./Rings";
@@ -87,12 +89,17 @@ const Sep = () => (
 
 function ResultPanel({ result }: { result: SeanceResult }) {
   const schema = result.answer_kind === "schema";
+  const plan = useMemo(() => planChart(result), [result]);
+  // A drawn chart comes first and the table folds behind "View table"; without one, the table shows.
+  const charted = plan.kind !== "none" && plan.kind !== "note";
   const [showSql, setShowSql] = useState(result.mode === "sql");
+  const [showTable, setShowTable] = useState(!charted);
   const heading = schema
     ? "Answer from schema"
     : result.blocked
       ? `Blocked by Ring ${result.blocked_ring}`
       : `${result.row_count.toLocaleString("en-US")} ${result.row_count === 1 ? "row" : "rows"}`;
+  const excluded = charted ? plan.excluded : undefined;
   return (
     <section aria-labelledby="result-heading" className="panel space-y-2 p-3" data-testid="seance-result">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs" data-testid="result-header">
@@ -110,19 +117,31 @@ function ResultPanel({ result }: { result: SeanceResult }) {
         <Sep />
         <EngineBadge result={result} />
         {result.preset?.explains && <span className="text-ash">{result.preset.explains}</span>}
-        {result.sql && !result.blocked && (
-          <button
-            type="button"
-            aria-expanded={showSql}
-            aria-controls="result-sql"
-            onClick={() => setShowSql((s) => !s)}
-            className="ml-auto text-ash hover:text-bone"
-          >
-            View SQL {showSql ? "▴" : "▾"}
-          </button>
-        )}
+        <span className="ml-auto flex items-center gap-3">
+          {charted && (
+            <button
+              type="button"
+              aria-expanded={showTable}
+              aria-controls="result-table"
+              onClick={() => setShowTable((s) => !s)}
+              className="text-ash hover:text-bone"
+            >
+              View table {showTable ? "▴" : "▾"}
+            </button>
+          )}
+          {result.sql && !result.blocked && (
+            <button
+              type="button"
+              aria-expanded={showSql}
+              aria-controls="result-sql"
+              onClick={() => setShowSql((s) => !s)}
+              className="text-ash hover:text-bone"
+            >
+              View SQL {showSql ? "▴" : "▾"}
+            </button>
+          )}
+        </span>
       </div>
-
       {result.sql && !result.blocked && showSql && (
         <div id="result-sql">
           <SqlBlock sql={result.sql} />
@@ -140,7 +159,23 @@ function ResultPanel({ result }: { result: SeanceResult }) {
         </div>
       ) : (
         !result.blocked && (
-          <ResultTable columns={result.columns} rows={result.rows} flagged={result.flagged_cells} truncated={result.truncated} />
+          <>
+            <Chart plan={plan} />
+            {showTable && (
+              <div id="result-table">
+                <ResultTable
+                  columns={result.columns}
+                  rows={result.rows}
+                  flagged={result.flagged_cells}
+                  truncated={result.truncated}
+                  excluded={excluded}
+                />
+              </div>
+            )}
+            {!showTable && result.truncated && (
+              <p className="text-xs text-ash">Showing the first 200 rows (Ring 2 limit).</p>
+            )}
+          </>
         )
       )}
     </section>

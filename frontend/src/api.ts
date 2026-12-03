@@ -305,6 +305,10 @@ export type SeanceResult = {
   preset?: { id: string; title: string; expect: string; explains: string };
   /** "schema": a meta-question answered from schema metadata in plain text; no query ran. */
   answer_kind?: "rows" | "schema";
+  /** Postgres type name per column ("int8", "numeric", "text", "date"…), from Ring 2's prepared statement. */
+  column_types?: string[];
+  /** The chart the question asked for (backend seance/intent.py), or null: no chart UI at all. */
+  chart_intent?: "any" | "bar" | "histogram" | "line" | "donut" | "map" | null;
   schema_answer?: string | null;
   schema_answer_label?: string | null;
   /** Measured Ring 2 time (read-only transaction), ms; null when no query ran or it failed. */

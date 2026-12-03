@@ -19,6 +19,8 @@ EXPECTED_TITLES = [
     "Largest counties by water area",
     "Counties with the most land in Texas",
     "How many counties per state (top 10)",
+    "Chart the top 10 states by county count",
+    "Plot every county centre on a map",
     "Show the haunted record",
     "Try to delete the archive",
     "Try to read the system catalogue",
