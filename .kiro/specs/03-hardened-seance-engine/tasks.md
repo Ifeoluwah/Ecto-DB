@@ -6,10 +6,10 @@ Work in order. Each task ends with its check passing, a kiro-notes entry and a c
 
 ## Task 1: Engine round and result shape (R1.2–R1.4, R3)
 
-- [ ] `app/seance/schema.py`: scope tables and schema metadata only.
-- [ ] `app/seance/engine.py`: prompt, `extract_sql`, one retry with the Ring 1 error fed back.
-- [ ] `app/seance/service.py`: `run_guarded()` mapping `guarded_query` to the three-ring result.
-- [ ] Tests: output validation with a mocked engine (non-SELECT, multiple statements, retry, second failure blocked and logged); schema payload has no row data.
+- [x] `app/seance/schema.py`: scope tables and schema metadata only.
+- [x] `app/seance/engine.py`: prompt, `extract_sql`, one retry with the Ring 1 error fed back.
+- [x] `app/seance/service.py`: `run_guarded()` mapping `guarded_query` to the three-ring result.
+- [x] Tests: output validation with a mocked engine (non-SELECT, multiple statements, retry, second failure blocked and logged); schema payload has no row data.
 
 **Check:** `pytest backend/tests/seance -q` passes.
 

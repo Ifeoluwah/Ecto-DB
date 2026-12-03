@@ -259,3 +259,11 @@
 **What Kiro did:** `POST /api/demo/resurrect` (allowlist, reuses a verified resurrection with the same SHA-256, per-IP limit) and a read-only `certificate` block on `GET /api/resurrections/{id}` for the stamp. Frontend: `Sigil`, `useRitual`, `CertificatePanel`, `Connectors`, CRT scanlines, stable label slots. Backend 313 passed, 1 skipped; frontend 93 passed; build OK; `npm run e2e:ritual` (playwright-core + Edge) passed: ritual done in 7.7 s, stamp matches the API.
 **Correction:** none
 **Kiro feature used:** spec
+
+## Spec 03: hardened-seance-engine
+
+**Date:** 2026-12-03
+**User prompt:** Create and implement spec 03-hardened-seance-engine on Autopilot, reusing spec 04's tool layer and spec 05's engine chain (summary). Task 1.
+**What Kiro did:** app/seance/schema.py (metadata-only scope), engine.py (prompt, extract_sql, one retry with Ring 1's error), service.py (guarded_query -> three-ring shape). 16 tests pass with a scripted engine: rejections, single retry, second failure blocked by Ring 1 and logged.
+**Correction:** none
+**Kiro feature used:** spec
