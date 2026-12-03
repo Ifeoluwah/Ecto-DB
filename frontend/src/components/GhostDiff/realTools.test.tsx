@@ -13,14 +13,15 @@ const failedProof = (): Proof => ({
 });
 
 describe("Real tools hero", () => {
-  it("shows the two-tone headline from the backend's parts, and the subline", () => {
+  it("shows the two-tone headline from the tool totals, and the eyebrow", () => {
     render(<RealToolsHero data={REAL_TOOLS} verification={READY} />);
-    const [tools, lazarus] = REAL_TOOLS.headline_parts!;
-    expect(screen.getByTestId("real-headline")).toHaveTextContent(`${tools} ${lazarus}`);
-    expect(screen.getByTestId("real-headline-lazarus")).toHaveTextContent(lazarus);
+    // N is the most any one tool altered, from the data
+    const worst = Math.max(...REAL_TOOLS.tools.filter((t) => t.status === "ok").map((t) => t.total_altered ?? 0));
+    expect(screen.getByTestId("real-headline")).toHaveTextContent(`Standard tools altered ${worst.toLocaleString("en-US")} values. Lazarus: 0.`);
+    expect(screen.getByTestId("real-headline-lazarus")).toHaveTextContent("Lazarus: 0.");
     expect(screen.getByTestId("real-headline-lazarus").className).toContain("text-ghost");
-    // The .cpg line is the card's eyebrow now, from the settings the tools ran with; no separate subline
-    expect(screen.getByTestId("real-eyebrow")).toHaveTextContent("Default settings · .dbf without .cpg");
+    // The .cpg line is the card's eyebrow, from the settings the tools ran with; no separate subline
+    expect(screen.getByTestId("real-eyebrow")).toHaveTextContent("Real tools · defaults · .dbf without .cpg");
     expect(screen.queryByTestId("real-subline")).not.toBeInTheDocument();
   });
 
@@ -56,8 +57,8 @@ describe("Real tools hero", () => {
     const t = REAL_TOOLS.tools.find((x) => x.status === "error")!;
     const row = screen.getByTestId(`real-tool-${t.tool}`);
     const pill = within(row).getByTestId("tool-error");
-    expect(pill).toHaveTextContent(`${t.error_type}: 'ascii' codec can't decode byte 0xc3`);
-    expect(pill).toHaveAttribute("title", t.error);
+    expect(pill.textContent).toBe(t.error_type); // the error type only
+    expect(pill).toHaveAttribute("title", t.error); // the full message on hover
     expect(within(row).getByTestId("tool-bar")).toHaveAttribute("data-share", "failed");
     expect(within(row).getByTestId("tool-bar").className).toContain("border-dashed");
     expect(within(row).getByTestId("tool-total")).toHaveTextContent("Failed");
@@ -70,7 +71,8 @@ describe("Real tools hero", () => {
     expect(rows[rows.length - 1]).toBe(screen.getByTestId("lazarus-row"));
     expect(screen.getByTestId("lazarus-row")).toHaveAttribute("data-state", "pass");
     expect(screen.getByTestId("lazarus-count")).toHaveTextContent("0 altered");
-    expect(screen.getByTestId("lazarus-detail")).toHaveTextContent("checksum + round trip verified ✓");
+    expect(screen.getByTestId("lazarus-detail")).toHaveTextContent("verified ✓");
+    expect(screen.getByTestId("lazarus-detail")).toHaveAttribute("title", "checksum + round trip");
 
     rerender(<RealToolsHero data={REAL_TOOLS} verification={{ kind: "ready", proof: failedProof() }} />);
     expect(screen.getByTestId("lazarus-row")).toHaveAttribute("data-state", "fail");
@@ -99,8 +101,8 @@ describe("Real tools hero", () => {
 
   it("says so when no tool altered anything (0), with no sample diff", () => {
     render(<RealToolsHero data={REAL_TOOLS_CLEAN} verification={READY} />);
-    expect(screen.getByTestId("real-headline")).toHaveTextContent("Standard tools read this file correctly. Lazarus agrees: 0 altered.");
-    expect(screen.getByTestId("real-eyebrow")).toHaveTextContent("Default settings · .dbf with .cpg"); // these tools had the .cpg
+    expect(screen.getByTestId("real-headline")).toHaveTextContent("Standard tools read this file correctly. Lazarus: 0.");
+    expect(screen.getByTestId("real-eyebrow")).toHaveTextContent("Real tools · defaults · .dbf with .cpg"); // these tools had the .cpg
     expect(screen.queryByTestId("proof-bar")).not.toBeInTheDocument();
     for (const t of REAL_TOOLS_CLEAN.tools) {
       const row = screen.getByTestId(`real-tool-${t.tool}`);
@@ -127,7 +129,7 @@ describe("Real tools hero", () => {
       ),
     };
     render(<RealToolsHero data={changed} verification={READY} />);
-    expect(screen.getByTestId("real-headline")).toHaveTextContent("up to 12,345 values");
+    expect(screen.getByTestId("real-headline")).toHaveTextContent("Standard tools altered 12,345 values. Lazarus: 0.");
     const gdal = screen.getByTestId("real-tool-gdal");
     expect(within(gdal).getByTestId("tool-info").getAttribute("title")).toContain("GDAL 9.9.9 · pyogrio 9.9");
     expect(within(gdal).getByTestId("pill-number_format")).toHaveTextContent("12,345 numbers reformatted");
@@ -135,16 +137,18 @@ describe("Real tools hero", () => {
     expect(within(gdal).getByTestId("tool-bar")).toHaveAttribute("data-share", "100.00");
     expect(screen.getByTestId("tool-side")).toHaveTextContent("GDAL (pyogrio) default · CP437");
     expect(screen.getByTestId("lazarus-side")).toHaveTextContent("Lazarus · cp850 · row 41 · FIPS");
-    expect(within(screen.getByTestId("real-tool-dbfread_pandas")).getByTestId("tool-error")).toHaveTextContent("ValueError: bad header");
-    // records × fields is the headline's tooltip, not a line of its own
-    expect(screen.getByTestId("real-headline")).toHaveAttribute("title", "777 records × 9 fields compared with Lazarus cell by cell");
-    expect(screen.queryByText(/777 records × 9 fields/)).not.toBeInTheDocument();
+    const err = within(screen.getByTestId("real-tool-dbfread_pandas")).getByTestId("tool-error");
+    expect(err).toHaveTextContent("ValueError");
+    expect(err).toHaveAttribute("title", "ValueError: bad header");
+    // Footer: 777 × 9 = 6,993 cells, compact, with the exact count on hover
+    expect(screen.getByTestId("cells-compared")).toHaveTextContent("7K cells compared");
+    expect(screen.getByTestId("cells-compared")).toHaveAttribute("title", "6,993 cells: 777 records × 9 fields, compared with Lazarus cell by cell");
   });
 
   it("carries no naive-import or forbidden wording, tooltips included", () => {
     const { container } = render(<RealToolsHero data={REAL_TOOLS} verification={READY} />);
     const html = container.innerHTML.toLowerCase();
-    for (const word of [/naive/, /cryptograph/, /attestation/, /\bsigned\b/]) expect(html).not.toMatch(word);
+    for (const word of [/naive/, /cryptograph/, /attestation/, /\bsigned\b/, /fuzz/]) expect(html).not.toMatch(word);
   });
 
   it("makes control characters visible", () => {

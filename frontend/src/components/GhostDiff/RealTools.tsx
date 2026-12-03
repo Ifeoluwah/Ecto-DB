@@ -63,7 +63,7 @@ export function lazarusStatus(state: ProofState | null, lazarusAltered: number |
     return { tone: "fail" as const, count: "Failed", detail: `verification failed: ${names}` };
   }
   if (lazarusAltered !== 0) return { tone: "pending" as const, count: "Not certified", detail: "no verified certificate yet" };
-  return { tone: "pass" as const, count: "0 altered", detail: "checksum + round trip verified ✓" };
+  return { tone: "pass" as const, count: "0 altered", detail: "verified ✓", title: "checksum + round trip" };
 }
 
 function Info({ text, label }: { text: string; label: string }) {
@@ -112,7 +112,7 @@ function ToolRow({ t, worst, max }: { t: RealToolResult; worst: boolean; max: nu
                   title={t.error ?? undefined}
                   className="max-w-[28rem] truncate rounded-full border border-blood/40 bg-blood/10 px-2 py-0.5 font-mono text-[11px] text-blood"
                 >
-                  {err.type}: {err.message}
+                  {err.type}
                 </span>
               )}
         </div>
@@ -149,7 +149,7 @@ function LazarusRow({ status }: { status: ReturnType<typeof lazarusStatus> }) {
   return (
     <tr className="border-t border-white/5 bg-emerald-500/[0.06]" data-testid="lazarus-row" data-state={status.tone}>
       <td className="whitespace-nowrap py-2.5 pl-4 pr-3 text-sm font-medium text-bone">Lazarus DB</td>
-      <td className={`py-2.5 pr-3 text-xs ${tone}`} data-testid="lazarus-detail">
+      <td className={`py-2.5 pr-3 text-xs ${tone}`} data-testid="lazarus-detail" title={"title" in status ? status.title : undefined}>
         {status.detail}
       </td>
       <td className="w-40 py-2.5 pr-3">
@@ -203,15 +203,28 @@ function SampleDiff({ data }: { data: RealToolsData }) {
  * settings, against Lazarus. Every number, version, error and sample comes
  * from the backend's real-tool results and the re-checked verification.
  */
-/** The card eyebrow: "Default settings · .dbf without .cpg", from the settings the tools actually ran with. */
+/** The card eyebrow: "Real tools · defaults · .dbf without .cpg", from the settings the tools actually ran with. */
 export function eyebrow(data: RealToolsData): string {
   const ran = data.tools.filter((t) => t.settings);
   const withCpg = ran.length > 0 && ran.every((t) => t.settings.cpg_present);
-  return `Default settings · .dbf ${withCpg ? "with" : "without"} .cpg`;
+  return `Real tools · defaults · .dbf ${withCpg ? "with" : "without"} .cpg`;
 }
 
+/** "Standard tools altered N values." from the worst tool that ran (N is the most any one tool altered). */
+export function toolsHeadline(data: RealToolsData, fallback: string): string {
+  const ran = data.tools.filter((t) => t.status === "ok" && t.total_altered !== null);
+  if (ran.length === 0) return fallback; // no tool could read the file: the backend says so
+  const worst = Math.max(...ran.map((t) => t.total_altered!));
+  return worst === 0 ? "Standard tools read this file correctly." : `Standard tools altered ${n(worst)} ${worst === 1 ? "value" : "values"}.`;
+}
+
+const compact = (x: number) => new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(x);
+
 export function RealToolsHero({ data, verification = null }: { data: RealToolsData; verification?: ProofState | null }) {
-  const [tools, lazarus] = data.headline_parts ?? [data.headline, ""];
+  const [backendTools, backendLazarus] = data.headline_parts ?? [data.headline, ""];
+  const tools = toolsHeadline(data, backendTools);
+  const lazarus = data.lazarus_altered === 0 ? "Lazarus: 0." : backendLazarus;
+  const cells = data.records * data.fields;
   const max = Math.max(0, ...data.tools.filter((t) => t.status === "ok").map((t) => t.total_altered ?? 0));
   const status = lazarusStatus(verification, data.lazarus_altered);
   return (
@@ -224,7 +237,6 @@ export function RealToolsHero({ data, verification = null }: { data: RealToolsDa
           id="real-tools-heading"
           className="text-2xl font-medium leading-snug tracking-tight"
           data-testid="real-headline"
-          title={`${n(data.records)} records × ${n(data.fields)} fields compared with Lazarus cell by cell`}
         >
           <span className="text-bone">{tools}</span>{" "}
           <span className={data.lazarus_altered === 0 ? "text-ghost" : "text-zinc-400"} data-testid="real-headline-lazarus">
@@ -253,6 +265,13 @@ export function RealToolsHero({ data, verification = null }: { data: RealToolsDa
         </table>
       </div>
       <SampleDiff data={data} />
+      <p
+        className="font-mono text-[11px] tabular-nums text-zinc-400"
+        data-testid="cells-compared"
+        title={`${n(cells)} cells: ${n(data.records)} records × ${n(data.fields)} fields, compared with Lazarus cell by cell`}
+      >
+        {compact(cells)} cells compared
+      </p>
     </section>
   );
 }

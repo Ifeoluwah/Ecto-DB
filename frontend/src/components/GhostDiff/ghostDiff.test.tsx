@@ -10,10 +10,11 @@ describe("Ghost Diff page", () => {
   it("leads with the real-tool hero and no simulation card", async () => {
     serveGhost();
     render(<GhostDiffPage id={ID} />);
-    expect(await screen.findByTestId("real-headline")).toHaveTextContent(REAL_TOOLS.headline);
-    expect(screen.getByTestId("real-eyebrow")).toHaveTextContent("Default settings · .dbf without .cpg");
-    expect(screen.getByTestId("real-headline")).toHaveAttribute(
-      "title", `${REAL_TOOLS.records.toLocaleString("en-US")} records × ${REAL_TOOLS.fields} fields compared with Lazarus cell by cell`);
+    const worst = Math.max(...REAL_TOOLS.tools.filter((t) => t.status === "ok").map((t) => t.total_altered ?? 0));
+    expect(await screen.findByTestId("real-headline")).toHaveTextContent(`Standard tools altered ${worst.toLocaleString("en-US")} values. Lazarus: 0.`);
+    expect(screen.getByTestId("real-eyebrow")).toHaveTextContent("Real tools · defaults · .dbf without .cpg");
+    expect(screen.queryByText(/Given the \.dbf alone/)).not.toBeInTheDocument();
+    expect(screen.getByTestId("cells-compared")).toHaveTextContent(/cells compared$/);
     // No page subtitle
     expect(screen.queryByText(/What standard tools did to this file/)).not.toBeInTheDocument();
     expect(screen.queryByText(/naive/i)).not.toBeInTheDocument();
@@ -27,7 +28,7 @@ describe("Ghost Diff page", () => {
     const hero = await screen.findByTestId("real-tools");
     const cert = await screen.findByTestId("ghost-certificate");
     expect(hero.nextElementSibling).toBe(cert);
-    expect(within(cert).getByRole("heading", { name: "Resurrection Certificate" })).toBeInTheDocument();
+    expect(within(cert).getByRole("heading", { name: "Certificate" })).toBeInTheDocument();
     expect(cert.textContent?.toLowerCase()).not.toContain("cryptographic");
     // The record diff comes after the certificate
     expect(cert.nextElementSibling).toBe(screen.getByTestId("record-diff"));
@@ -36,8 +37,8 @@ describe("Ghost Diff page", () => {
   it("collapses the record diff to one bar and expands to one unified 3-column table", async () => {
     serveGhost();
     render(<GhostDiffPage id={ID} />);
-    const bar = await screen.findByRole("button", { name: /Inspect record-by-record diff/ });
-    expect(bar).toHaveTextContent("Inspect record-by-record diff · Row 1 of 2");
+    const bar = await screen.findByRole("button", { name: /Record diff/ });
+    expect(bar).toHaveTextContent("Record diff · row 1 of 2");
     expect(bar).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByTestId("diff-table")).not.toBeInTheDocument();
     await userEvent.click(bar);
@@ -79,7 +80,7 @@ describe("Ghost Diff page", () => {
       [`GET /api/resurrections/${ID}/real-tools`]: { status: 200, body: { ...REAL_TOOLS, affected_rows: [2] } },
     });
     render(<GhostDiffPage id={ID} />);
-    await userEvent.click(await screen.findByRole("button", { name: /Inspect record-by-record diff/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /Record diff/ }));
     const nav = screen.getByRole("list", { name: "Records" });
     // Dots follow the real-tool affected rows, not anything computed in the page
     expect(within(nav).getAllByRole("button").map((b) => b.dataset.affected)).toEqual(["false", "true"]);
@@ -105,7 +106,7 @@ describe("Ghost Diff page", () => {
     // 1. Header on one line: title · pill · n/n checks + dots, and one Export menu on the right
     const header = within(cert).getByTestId("cert-header");
     expect(header.className).toContain("lg:flex-nowrap");
-    expect(within(header).getByRole("heading", { name: "Resurrection Certificate" })).toBeInTheDocument();
+    expect(within(header).getByRole("heading", { name: "Certificate" })).toBeInTheDocument();
     expect(within(header).getByTestId("cert-status")).toHaveTextContent("✓ Verified");
     expect(within(header).getByTestId("cert-checks")).toHaveTextContent("3/3 checks");
     expect(["record_count", "checksum", "round_trip"].map((id) => within(header).getByTestId(`dot-${id}`).dataset.state)).toEqual(["pass", "pass", "pass"]);
@@ -115,7 +116,7 @@ describe("Ghost Diff page", () => {
     }
     // Only these in the header: no results text, badge or loose action buttons
     expect(within(header).queryByTestId("cert-results")).not.toBeInTheDocument();
-    expect(within(header).queryByText("Hash-based verification")).not.toBeInTheDocument();
+    expect(within(header).getByText("hash-based")).toBeInTheDocument();
     expect(within(header).queryByRole("button", { name: "Copy proof" })).not.toBeInTheDocument();
     const exportButton = within(header).getByRole("button", { name: "Export" });
     expect(exportButton).toHaveAttribute("aria-haspopup", "menu");
@@ -139,10 +140,14 @@ describe("Ghost Diff page", () => {
     expect(document.activeElement).toBe(exportButton);
     // 2. Body: a 4-cell stat strip and the stamp beside it; no separate stamp band or 2×2 grid
     const strip = within(cert).getByTestId("stat-strip");
-    expect([...strip.querySelectorAll("dt")].map((d) => d.textContent)).toEqual(["Header rows", "Table rows", "Property-test cases", "Last touched"]);
+    expect([...strip.querySelectorAll("dt")].map((d) => d.textContent)).toEqual(["Rows", "Columns", "Property tests", "Dormant"]);
+    expect(within(cert).getByTestId("table-records")).toHaveTextContent(
+      `${PROOF.header_record_count.toLocaleString("en-US")} / ${PROOF.table_record_count.toLocaleString("en-US")}`);
+    expect(within(strip).getByText(String(PROOF.columns.length))).toBeInTheDocument();
     expect(strip.className).toContain("sm:grid-cols-4");
     expect(within(strip).getByText("1,600")).toBeInTheDocument();
-    expect(within(cert).getByTestId("ghost-dormant")).toHaveTextContent(/^2 Aug 2019 \(\d+y dormant\)$/);
+    expect(within(cert).getByTestId("ghost-dormant")).toHaveTextContent(/^\d+ yrs?$/);
+    expect(within(cert).getByTestId("ghost-dormant").closest("[title]")).toHaveAttribute("title", "Last touched 2 Aug 2019 (Header-Extracted)");
     // 3. The checksum on one slim line, with Copy
     const line = within(cert).getByTestId("checksum-line");
     const sha = within(line).getByTestId("ghost-table-checksum");
@@ -152,8 +157,8 @@ describe("Ghost Diff page", () => {
     // 4. Column-level proof: collapsed when every column matches
     const proofRow = within(cert).getByTestId("column-proof");
     expect(proofRow).toHaveAttribute("data-state", "pass");
-    const toggle = within(proofRow).getByRole("button", { name: /Column-level proof/ });
-    expect(toggle).toHaveTextContent(`Column-level proof · ${PROOF.columns.length} / ${PROOF.columns.length} columns verified ✓`);
+    const toggle = within(proofRow).getByRole("button", { name: /Column proof/ });
+    expect(toggle).toHaveTextContent(`Column proof · ${PROOF.columns.length}/${PROOF.columns.length} ✓`);
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(within(cert).queryByTestId("proof-grid")).not.toBeInTheDocument();
     await userEvent.click(toggle);
@@ -165,10 +170,10 @@ describe("Ghost Diff page", () => {
     const footers = within(cert).getAllByTestId("cert-footer");
     expect(footers).toHaveLength(1);
     const footer = footers[0];
-    expect(within(footer).getByRole("button", { name: "Re-verify against source" })).toBeInTheDocument();
+    expect(within(footer).getByRole("button", { name: "Re-verify" })).toBeInTheDocument();
     const rewrite = within(footer).getByRole("button", { name: "Try to rewrite history" });
     expect(rewrite.className).toContain("text-zinc-400"); // muted, link-style
-    expect(within(footer).getByTestId("ghost-chain")).toHaveTextContent("Audit chain intact ✓ · certificate #42");
+    expect(within(footer).getByTestId("ghost-chain")).toHaveTextContent("Audit #42 · chain intact ✓");
     // The separate manifest note line is gone
     expect(cert).not.toHaveTextContent("The manifest is unsigned W3C PROV-style JSON-LD.");
   });
@@ -241,9 +246,9 @@ describe("Ghost Diff page", () => {
     const cert = await screen.findByTestId("ghost-certificate");
     const proofRow = within(cert).getByTestId("column-proof");
     expect(proofRow).toHaveAttribute("data-state", "fail");
-    const toggle = within(proofRow).getByRole("button", { name: /Column-level proof/ });
+    const toggle = within(proofRow).getByRole("button", { name: /Column proof/ });
     expect(toggle).toHaveAttribute("aria-expanded", "true");
-    expect(toggle).toHaveTextContent(`Column-level proof · 1 / ${broken.columns.length} columns verified ✕`);
+    expect(toggle).toHaveTextContent(`Column proof · 1/${broken.columns.length} ✕`);
     expect(toggle.className).toContain("border-rose-500/30");
     expect(within(cert).getByTestId("proof-grid")).toBeInTheDocument();
   });

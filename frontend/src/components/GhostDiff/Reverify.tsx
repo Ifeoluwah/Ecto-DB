@@ -49,9 +49,10 @@ export function Reverify({ id, onResult, aside }: { id: string; onResult: (ok: b
           type="button"
           onClick={run}
           disabled={busy}
+          title="Re-parse the stored source file and compare it with the table as it is now"
           className="rounded-md bg-ghost px-3 py-1 text-sm font-medium text-crypt disabled:opacity-40"
         >
-          {busy ? "Re-verifying…" : "Re-verify against source"}
+          {busy ? "Re-verifying…" : "Re-verify"}
         </button>
         <button
           type="button"

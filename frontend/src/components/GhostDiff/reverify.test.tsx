@@ -16,7 +16,7 @@ describe("Re-verify against source", () => {
       },
     });
     render(<GhostDiffPage id={ID} />);
-    await userEvent.click(await screen.findByRole("button", { name: "Re-verify against source" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Re-verify" }));
     expect(await screen.findByTestId("reverify-ok")).toHaveTextContent("2 rows and 6 values match the stored source file");
     expect(screen.getByTestId("ghost-certificate")).toHaveAttribute("data-state", "verified");
     expect(screen.queryByTestId("certificate-crack")).not.toBeInTheDocument();
@@ -34,7 +34,7 @@ describe("Re-verify against source", () => {
       },
     });
     render(<GhostDiffPage id={ID} />);
-    await userEvent.click(await screen.findByRole("button", { name: "Re-verify against source" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Re-verify" }));
     const failed = await screen.findByTestId("reverify-failed");
     expect(failed).toHaveTextContent("VERIFICATION FAILED · 1 value no longer match the source");
     expect(within(failed).getByTestId("mismatch")).toHaveTextContent(

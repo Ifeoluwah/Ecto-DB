@@ -615,3 +615,10 @@
 - **What Kiro did:** `ExportMenu` (menu button: Enter/Space/ArrowDown open, arrows move, Esc closes and returns focus, click outside closes; Verified SQL disabled unless verified) in a `lg:flex-nowrap` header; `shortSha`; `eyebrow()` from the tools' `cpg_present`; headline `title` with records × fields; page subtitle removed. Results text and the hash-based badge left the header, as the requested header list omits them. Tests updated. Frontend 264 passed, tsc and build OK; browser check: one 28 px header line at 1366 and 1440.
 - **Correction:** none. The manifest tooltip stays "W3C PROV-style JSON-LD, unsigned" (no bare "signed").
 - **Kiro feature used:** chat
+## Ghost Diff: copy edit
+
+- **Date/time:** 2026-12-03
+- **User prompt:** Ghost Diff copy edit, text only: eyebrow "REAL TOOLS · DEFAULTS · .DBF WITHOUT .CPG"; headline "Standard tools altered N values. Lazarus: 0." (or "read this file correctly"); "<n> cells compared" footer; failed-tool pill shows the error type only; Lazarus "verified ✓"; "Certificate" header with a small "hash-based" badge; stat strip Rows / Columns / Property tests / Dormant; stamp "0 LOST · 0 ALTERED" / "FAILED · <CHECK>"; "Column proof · n/n ✓"; "Re-verify"; "Audit #n · chain intact ✓"; "Record diff · row 1 of N".
+- **What Kiro did:** Text edits in `RealTools.tsx` (headline composed from the tool totals, falling back to the backend text when no tool ran), `CertificateCard.tsx`, `Reverify.tsx`, `RecordDiff.tsx` and the shared stamp text in `lib/ritual.ts` (the X-Ray stamp changes too, so the two stay identical). The full title "Resurrection Certificate" and the last-touched date moved into tooltips. Tests updated for the changed text only (plus "fuzz" in the hero's forbidden-word check). Frontend 264 passed, tsc and build OK; browser check of every string on a real resurrection.
+- **Correction:** none
+- **Kiro feature used:** chat

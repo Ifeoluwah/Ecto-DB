@@ -6,8 +6,7 @@ import { CheckDotsButton } from "./CheckDots";
 
 /**
  * The certificate stamp, shared by the X-Ray and the Ghost Diff: tilted,
- * "0 RECORDS LOST · 0 VALUES ALTERED" in emerald or "VERIFICATION FAILED ·
- * <CHECK>" in red, from the real verification result. It lands with the
+ * "0 LOST · 0 ALTERED" in emerald or "FAILED · <CHECK>" in red, from the real verification result. It lands with the
  * ritual (X-Ray, first visit) or a short thump when results arrive; the
  * reduced-motion rule in index.css makes both instant.
  */

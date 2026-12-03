@@ -55,21 +55,21 @@ function serveXRay(checks: CheckResult[]) {
 describe("stamp outcome from the real checks", () => {
   it("passes only when every check passed, and names the failed ones", () => {
     expect(stampFromChecks(PASS)).toEqual({ kind: "pass", text: PASS_TEXT });
-    expect(stampFromChecks(FAIL)).toEqual({ kind: "fail", failed: ["checksum"], text: "VERIFICATION FAILED · checksum check" });
-    expect(stampFromChecks(PASS, ["re-verify"]).text).toBe("VERIFICATION FAILED · re-verify check");
+    expect(stampFromChecks(FAIL)).toEqual({ kind: "fail", failed: ["checksum"], text: "FAILED · checksum" });
+    expect(stampFromChecks(PASS, ["re-verify"]).text).toBe("FAILED · re-verify");
   });
 });
 
 describe("certificate stamp on the Ghost Diff", () => {
   beforeEach(() => setReducedMotion(false));
 
-  it("stamps 0 RECORDS LOST · 0 VALUES ALTERED in emerald, thumping in, above the stats", async () => {
+  it("stamps 0 LOST · 0 ALTERED in emerald, thumping in, above the stats", async () => {
     serveGhost(PROOF);
     render(<GhostDiffPage id={ID} />);
     const cert = await screen.findByTestId("ghost-certificate");
     const stamp = expectBesideStats(cert);
     expect(stamp).toHaveAttribute("data-outcome", "pass");
-    expect(stamp).toHaveTextContent("0 RECORDS LOST · 0 VALUES ALTERED");
+    expect(stamp).toHaveTextContent("0 LOST · 0 ALTERED");
     expect(stamp.className).toContain("text-ghost");
     expect(stamp).toHaveAttribute("data-motion", "thump");
     expect(stamp.className).toContain("cert-thump");
@@ -80,13 +80,13 @@ describe("certificate stamp on the Ghost Diff", () => {
     expect(within(cert).getByRole("button", { name: /Verification checks: 3 of 3 passed/ })).toBeInTheDocument();
   });
 
-  it("stamps VERIFICATION FAILED · <check> in red from the re-checked result", async () => {
+  it("stamps FAILED · <check> in red from the re-checked result", async () => {
     serveGhost(failedProof);
     render(<GhostDiffPage id={ID} />);
     const cert = await screen.findByTestId("ghost-certificate");
     const stamp = expectBesideStats(cert);
     expect(stamp).toHaveAttribute("data-outcome", "fail");
-    expect(stamp).toHaveTextContent("VERIFICATION FAILED · checksum, column proof check");
+    expect(stamp).toHaveTextContent("FAILED · checksum, column proof");
     expect(stamp.className).toContain("text-blood");
     expect(within(cert).getByTestId("cert-status")).toHaveTextContent("✕ Failed");
     expect(within(cert).getByTestId("cert-checks")).toHaveTextContent("2/3 checks");
@@ -112,7 +112,7 @@ describe("certificate stamp on the X-Ray", () => {
     const cert = await screen.findByTestId("certificate-panel");
     await waitFor(() => expect(within(cert).getByTestId("ritual-stamp")).toHaveAttribute("data-outcome", "pass"));
     const stamp = expectAboveStats(cert);
-    expect(stamp).toHaveTextContent("0 RECORDS LOST · 0 VALUES ALTERED");
+    expect(stamp).toHaveTextContent("0 LOST · 0 ALTERED");
     expect(within(cert).getByTestId("cert-status")).toHaveTextContent("✓ Verified · 3/3 checks");
   });
 
@@ -123,7 +123,7 @@ describe("certificate stamp on the X-Ray", () => {
     const cert = await screen.findByTestId("certificate-panel");
     await waitFor(() => expect(within(cert).getByTestId("ritual-stamp")).toHaveAttribute("data-outcome", "fail"));
     const stamp = expectAboveStats(cert);
-    expect(stamp).toHaveTextContent("VERIFICATION FAILED · checksum check");
+    expect(stamp).toHaveTextContent("FAILED · checksum");
     expect(stamp.className).toContain("text-blood");
     expect(within(cert).getByTestId("cert-status")).toHaveTextContent("Failed · 2/3 checks");
   });

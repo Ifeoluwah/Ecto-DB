@@ -72,7 +72,7 @@ describe("certificate loading state (X-Ray)", () => {
     ]);
     // The stamp follows the dots
     const stamp = await screen.findByTestId("ritual-stamp");
-    expect(stamp).toHaveTextContent("0 RECORDS LOST · 0 VALUES ALTERED");
+    expect(stamp).toHaveTextContent("0 LOST · 0 ALTERED");
     expect(stamp.className).toContain("cert-thump");
     expect(screen.queryByTestId("verify-status")).not.toBeInTheDocument();
   });
@@ -135,9 +135,9 @@ describe("certificate loading state (Ghost Diff)", () => {
     const card = screen.getByTestId("ghost-certificate");
     expect(card).toHaveAttribute("data-state", "pending-loading");
     expect(card).toHaveAttribute("aria-busy", "true");
-    expect(within(card).getByText("Header rows")).toBeInTheDocument();
-    expect(within(card).getByText("Table rows")).toBeInTheDocument();
-    expect(within(card).getByText("Property-test cases")).toBeInTheDocument();
+    expect(within(card).getByText("Rows")).toBeInTheDocument();
+    expect(within(card).getByText("Columns")).toBeInTheDocument();
+    expect(within(card).getByText("Property tests")).toBeInTheDocument();
     expect(within(card).getAllByTestId("skeleton").length).toBeGreaterThanOrEqual(4);
     expect(within(card).getByTestId("proof-grid-skeleton")).toBeInTheDocument();
     expect(within(card).getByTestId("verify-status")).toHaveTextContent("verifying 1 record × 2 fields…");

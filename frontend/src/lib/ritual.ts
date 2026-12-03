@@ -64,7 +64,7 @@ export type StampOutcome =
   | { kind: "fail"; text: string; failed: string[] }
   | { kind: "none"; text: string };
 
-export const PASS_TEXT = "0 RECORDS LOST · 0 VALUES ALTERED";
+export const PASS_TEXT = "0 LOST · 0 ALTERED";
 
 /**
  * The stamp for a resurrection. Uses the exact checks from the response that
@@ -99,7 +99,7 @@ export function stampFromChecks(checks: { name: string; passed: boolean }[], ext
 }
 
 function failText(failed: string[]): StampOutcome {
-  return { kind: "fail", failed, text: `VERIFICATION FAILED · ${failed.join(", ")} check` };
+  return { kind: "fail", failed, text: `FAILED · ${failed.join(", ")}` };
 }
 
 // ---------------------------------------------------------------------------

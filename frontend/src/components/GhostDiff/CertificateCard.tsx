@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { exportSqlUrl, manifestUrl, type Proof, type ProofMetric } from "../../api";
 import type { HeaderFacts } from "../../lib/byteMap";
-import { formatHeaderDate, shortDormancy } from "../../lib/time";
+import { formatHeaderDate, monthsBetween } from "../../lib/time";
 import { Badge } from "../Badge";
 import { CopyButton } from "../CopyButton";
 import { CheckDotsButton, CheckPanel } from "../CheckDots";
@@ -76,11 +76,15 @@ function Skeleton({ w = "w-16" }: { w?: string }) {
 
 const n = (v: number) => v.toLocaleString("en-US");
 
-/** "2 Aug 2019 (7y dormant)" from the header's last-update date (Header-Extracted). */
-function lastTouched(facts: HeaderFacts): string {
-  if (!facts.lastUpdate.iso) return `not a valid date (${facts.lastUpdate.raw})`;
-  const d = shortDormancy(facts.lastUpdate.iso);
-  return `${formatHeaderDate(facts.lastUpdate.iso)} (${d ?? "dated after today"})`;
+/** "7 yrs" since the header's last-update date (Header-Extracted), and the date itself for the tooltip. */
+function dormant(facts: HeaderFacts): { text: string; title: string } {
+  if (!facts.lastUpdate.iso) return { text: "—", title: `Last touched: not a valid date (${facts.lastUpdate.raw})` };
+  const title = `Last touched ${formatHeaderDate(facts.lastUpdate.iso)} (Header-Extracted)`;
+  const months = monthsBetween(facts.lastUpdate.iso, new Date());
+  if (months === null) return { text: "—", title: `${title}: dated after today` };
+  if (months < 12) return { text: `${months} mo`, title };
+  const years = Math.floor(months / 12);
+  return { text: `${years} ${years === 1 ? "yr" : "yrs"}`, title };
 }
 
 /** One cell of the stat strip: a small label over a mono value. */
@@ -242,8 +246,8 @@ export function CertificatePending({
   return (
     <section aria-labelledby="ghost-cert-heading" data-testid="ghost-certificate" data-state={`pending-${state.kind}`} aria-busy={state.kind === "loading"} className="panel space-y-3 p-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h2 id="ghost-cert-heading" className="text-base font-medium tracking-tight text-bone">
-          Resurrection Certificate
+        <h2 id="ghost-cert-heading" className="text-base font-medium tracking-tight text-bone" title="Resurrection Certificate">
+          Certificate
         </h2>
         <Skeleton w="w-20" />
         <Skeleton w="w-24" />
@@ -251,10 +255,10 @@ export function CertificatePending({
       </div>
       <div className="flex flex-wrap items-center gap-4">
         <dl className={STRIP}>
-          <Stat label="Header rows"><Skeleton /></Stat>
-          <Stat label="Table rows"><Skeleton /></Stat>
-          <Stat label="Property-test cases"><Skeleton /></Stat>
-          <Stat label="Last touched">{lastTouched(facts)}</Stat>
+          <Stat label="Rows"><Skeleton /></Stat>
+          <Stat label="Columns"><Skeleton /></Stat>
+          <Stat label="Property tests"><Skeleton /></Stat>
+          <Stat label="Dormant" title={dormant(facts).title}>{dormant(facts).text}</Stat>
         </dl>
         <div className="flex h-10 w-[13rem] shrink-0 items-center justify-center" data-testid="stamp-slot">
           {state.kind === "loading" && <PendingDots />}
@@ -274,14 +278,14 @@ export function CertificatePending({
         )}
       </div>
       <div className="flex h-8 items-center gap-3 rounded-md border border-white/[0.08] px-3" data-testid="proof-grid-skeleton">
-        <span className="label-caps">Column-level proof</span>
+        <span className="label-caps">Column proof</span>
         <Skeleton w="w-32" />
       </div>
     </section>
   );
 }
 
-/** "Column-level proof · n / n columns verified ✓ ▾": collapsed when every column matches, open and red otherwise. */
+/** "Column proof · n/n ✓ ▾": collapsed when every column matches, open and red otherwise. */
 function ColumnProof({ proof }: { proof: Proof }) {
   const total = proof.columns.length;
   const matched = proof.columns.filter((c) => c.all_match).length;
@@ -303,10 +307,14 @@ function ColumnProof({ proof }: { proof: Proof }) {
         }`}
       >
         <span>
-          <span className="label-caps">Column-level proof</span>
+          <span className="label-caps">Column proof</span>
           <span className="text-zinc-500"> · </span>
-          <span className={`font-mono tabular-nums ${allOk ? "text-zinc-100" : "text-rose-300"}`} data-testid="column-proof-summary">
-            {n(matched)} / {n(total)} columns verified {allOk ? <span className="text-ghost">✓</span> : <span className="text-blood">✕</span>}
+          <span
+            className={`font-mono tabular-nums ${allOk ? "text-zinc-100" : "text-rose-300"}`}
+            data-testid="column-proof-summary"
+            title={`${n(matched)} of ${n(total)} columns match the source on every metric`}
+          >
+            {n(matched)}/{n(total)} {allOk ? <span className="text-ghost">✓</span> : <span className="text-blood">✕</span>}
           </span>
         </span>
         <span aria-hidden="true" className={`text-zinc-400 transition-transform ${open ? "rotate-180" : ""}`}>
@@ -352,8 +360,9 @@ export function CertificateCard({
   const passed = checks.filter((c) => c.passed).length;
   const chainNode = (
     <span data-testid="ghost-chain" className={`text-xs ${chain?.chain_intact ? "text-ghost" : "text-blood"}`} title={chain?.note}>
-      {chain ? (chain.chain_intact ? "Audit chain intact ✓" : `Audit chain broken at seq ${chain.first_broken_seq}`) : "Audit chain not checked"}
-      {cert ? ` · certificate #${cert.seq}` : " · no certificate for this table"}
+      {cert ? `Audit #${cert.seq}` : "No certificate"}
+      {" · "}
+      {chain ? (chain.chain_intact ? "chain intact ✓" : `chain broken at seq ${chain.first_broken_seq}`) : "chain not checked"}
     </span>
   );
   return (
@@ -382,8 +391,8 @@ export function CertificateCard({
       {/* Header: one line from 1366 px up: title · pill · n/n checks + dots, and one Export menu on the right. */}
       <div className="relative flex flex-wrap items-center justify-between gap-x-3 gap-y-2 lg:flex-nowrap" data-testid="cert-header">
         <div className="flex min-w-0 items-center gap-x-3 lg:flex-nowrap">
-          <h2 id="ghost-cert-heading" className="shrink-0 whitespace-nowrap text-base font-medium tracking-tight text-bone">
-            Resurrection Certificate
+          <h2 id="ghost-cert-heading" className="shrink-0 whitespace-nowrap text-base font-medium tracking-tight text-bone" title="Resurrection Certificate">
+            Certificate
           </h2>
           <Badge tone={verified ? "pass" : "fail"} testId="cert-status" state={verified ? "verified" : "failed"}>
             {verified ? "✓ Verified" : "✕ Failed"}
@@ -395,6 +404,9 @@ export function CertificateCard({
             {/* Labelled for assistive tech; each dot has its own tooltip naming the check and its result. */}
             <CheckDotsButton checks={proof.check_results ?? null} open={open} onToggle={toggle} panelId={panelId} />
           </span>
+          <Badge tone="neutral" title="Hash-based verification: record counts, SHA-256 checksums and a DBF round-trip export">
+            hash-based
+          </Badge>
         </div>
         <ExportMenu id={id} proof={proof} verified={verified} />
       </div>
@@ -403,11 +415,13 @@ export function CertificateCard({
       {/* Body row: the stat strip, and the stamp at ~60% (same component, still thumping in). */}
       <div className="flex flex-wrap items-center gap-4" data-testid="cert-body">
         <dl className={STRIP} data-testid="stat-strip">
-          <Stat label="Header rows">{n(proof.header_record_count)}</Stat>
-          <Stat label="Table rows" testId="table-records">{n(proof.table_record_count)}</Stat>
-          <Stat label="Property-test cases">{cert?.property_test_example_count != null ? n(cert.property_test_example_count) : "not recorded"}</Stat>
-          <Stat label="Last touched" testId="ghost-dormant" title="The header's last-update date (Header-Extracted)">
-            {lastTouched(facts)}
+          <Stat label="Rows" testId="table-records" title="Header record count / rows in the table">
+            {n(proof.header_record_count)} / {n(proof.table_record_count)}
+          </Stat>
+          <Stat label="Columns">{n(proof.columns.length)}</Stat>
+          <Stat label="Property tests">{cert?.property_test_example_count != null ? n(cert.property_test_example_count) : "not recorded"}</Stat>
+          <Stat label="Dormant" testId="ghost-dormant" title={dormant(facts).title}>
+            {dormant(facts).text}
           </Stat>
         </dl>
         <div className="flex h-10 w-[13rem] shrink-0 items-center justify-center" data-testid="stamp-slot">

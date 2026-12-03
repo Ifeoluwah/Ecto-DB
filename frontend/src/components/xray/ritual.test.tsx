@@ -57,7 +57,7 @@ describe("resurrection ritual", () => {
       await vi.advanceTimersByTimeAsync(RITUAL.total);
     });
     expect(screen.getByTestId("xray")).toHaveAttribute("data-ritual", "done");
-    expect(stamp()).toHaveTextContent("0 RECORDS LOST · 0 VALUES ALTERED");
+    expect(stamp()).toHaveTextContent("0 LOST · 0 ALTERED");
     expect(stamp()).toHaveAttribute("data-outcome", "pass");
     expect(screen.getByTestId("records-loaded")).toHaveTextContent("1 of 1 in header");
     expect(screen.getByTestId("sha256")).toHaveAttribute("data-resolved", "true");
@@ -69,7 +69,7 @@ describe("resurrection ritual", () => {
     setReducedMotion(true);
     await open(withCert({ ...CERT, round_trip_verified: false, loaded_record_count: 0 }));
     await screen.findByTestId("ritual-stamp"); // lands once verification has completed
-    expect(stamp()).toHaveTextContent("VERIFICATION FAILED · record count check");
+    expect(stamp()).toHaveTextContent("FAILED · record count");
     expect(stamp()).toHaveAttribute("data-outcome", "fail");
     expect(stamp()!.className).toContain("text-blood");
   });
@@ -82,7 +82,7 @@ describe("resurrection ritual", () => {
     );
     await open(withCert(CERT));
     await screen.findByTestId("ritual-stamp"); // lands once verification has completed
-    expect(stamp()).toHaveTextContent("VERIFICATION FAILED · round-trip export check");
+    expect(stamp()).toHaveTextContent("FAILED · round-trip export");
   });
 
   it("shows the final state at once with prefers-reduced-motion", async () => {
@@ -90,7 +90,7 @@ describe("resurrection ritual", () => {
     await open(withCert(CERT));
     expect(screen.getByTestId("xray")).toHaveAttribute("data-ritual", "done");
     await screen.findByTestId("ritual-stamp"); // lands once verification has completed
-    expect(stamp()).toHaveTextContent("0 RECORDS LOST · 0 VALUES ALTERED");
+    expect(stamp()).toHaveTextContent("0 LOST · 0 ALTERED");
     expect(stamp()!.className).not.toContain("ritual-stamp");
     expect(document.querySelector(".ritual-stream, .ritual-rise, .ritual-type, .ritual-ignite")).toBeNull();
   });
@@ -100,7 +100,7 @@ describe("resurrection ritual", () => {
     await open(withCert(CERT));
     fireEvent.click(screen.getByRole("button", { name: "Skip reveal" }));
     await screen.findByTestId("ritual-stamp"); // lands once verification has completed
-    expect(stamp()).toHaveTextContent("0 RECORDS LOST · 0 VALUES ALTERED");
+    expect(stamp()).toHaveTextContent("0 LOST · 0 ALTERED");
     fireEvent.click(screen.getByRole("button", { name: "Replay reveal" }));
     expect(stamp()).toBeNull();
     expect(screen.getByTestId("xray")).toHaveAttribute("data-ritual", "running");

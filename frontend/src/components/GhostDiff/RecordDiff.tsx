@@ -126,7 +126,7 @@ export function RecordDiff({
         className="flex w-full items-center justify-between px-4 py-2.5 text-left text-sm text-bone hover:bg-white/[0.03]"
       >
         <span>
-          Inspect record-by-record diff <span className="text-zinc-400">· Row {rec?.row ?? 1} of {totalRecords.toLocaleString("en-US")}</span>
+          Record diff <span className="text-zinc-400">· row {rec?.row ?? 1} of {totalRecords.toLocaleString("en-US")}</span>
         </span>
         <span aria-hidden="true" className={`text-zinc-400 transition-transform duration-150 ${open ? "rotate-180" : ""}`}>
           ▾

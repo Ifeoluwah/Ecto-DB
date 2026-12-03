@@ -25,7 +25,7 @@ const cert = (over: Partial<Certificate> = {}): Certificate => ({
 describe("stampOutcome", () => {
   it("passes only when the real verification passed", () => {
     expect(stampOutcome(null, cert())).toEqual({ kind: "pass", text: PASS_TEXT });
-    expect(PASS_TEXT).toBe("0 RECORDS LOST · 0 VALUES ALTERED");
+    expect(PASS_TEXT).toBe("0 LOST · 0 ALTERED");
     expect(
       stampOutcome({ record_count_ok: true, checksum_ok: true, round_trip_ok: true, round_trip_verified: true }, null).kind
     ).toBe("pass");
@@ -39,16 +39,16 @@ describe("stampOutcome", () => {
     expect(out).toEqual({
       kind: "fail",
       failed: ["checksum", "round-trip export"],
-      text: "VERIFICATION FAILED · checksum, round-trip export check",
+      text: "FAILED · checksum, round-trip export",
     });
   });
 
   it("falls back to the certificate, naming what it can tell apart", () => {
     expect(stampOutcome(null, cert({ round_trip_verified: false, loaded_record_count: 3200 })).text).toBe(
-      "VERIFICATION FAILED · record count check"
+      "FAILED · record count"
     );
     expect(stampOutcome(null, cert({ round_trip_verified: false })).text).toBe(
-      "VERIFICATION FAILED · checksum or round-trip export check"
+      "FAILED · checksum or round-trip export"
     );
     expect(stampOutcome(null, null).kind).toBe("none");
   });
