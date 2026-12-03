@@ -273,3 +273,9 @@
 **What Kiro did:** POST /api/seance/ask (schema-only prompt, engine chain, one retry, guarded_query) and /api/seance/sql; per-IP limiter reusing spec 05's RateLimiter; demo lookup renamed find_verified. Tests assert the recorded engine payload has no cell values, the retry, blocked-at-ring-1 with HTTP 200, 503 with no engine, audit rows, 429. 26 seance tests pass.
 **Correction:** none
 **Kiro feature used:** spec
+
+**Date:** 2026-12-03
+**User prompt:** Spec 03 on Autopilot (continued): Task 3, presets and audit trail.
+**What Kiro did:** app/seance/presets.py (six presets on demo tables resolved by sample-file SHA-256, Ring 1 check at startup and per listing), GET /api/seance/presets, POST /api/seance/presets/{id}/run, GET /api/seance/audit (snippets redacted, verify_chain). 38 seance tests pass: all presets validate, delete and catalogue blocked at Ring 1, haunted record flagged, Texas has 254 counties.
+**Correction:** none
+**Kiro feature used:** spec

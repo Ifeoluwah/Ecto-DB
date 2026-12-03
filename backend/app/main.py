@@ -54,6 +54,9 @@ async def _apply_migrations() -> None:
 async def lifespan(app: FastAPI):
     await open_pools(settings.ingestor_database_url, settings.readonly_database_url)
     await _apply_migrations()
+    from .seance.presets import startup_check
+    from .tools.router import api_context
+    await startup_check(api_context())
     yield
     await close_pools()
 

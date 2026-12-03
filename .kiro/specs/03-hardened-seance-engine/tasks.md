@@ -26,9 +26,9 @@ Work in order. Each task ends with its check passing, a kiro-notes entry and a c
 
 ## Task 3: Presets and audit trail (R4, R5)
 
-- [ ] `app/seance/presets.py`, `GET /api/seance/presets`, `POST /api/seance/presets/{id}/run`, startup check.
-- [ ] `GET /api/seance/audit`.
-- [ ] Tests: every preset validates; blocked presets block at Ring 1; haunted record flagged; unavailable when the demo table is missing; audit endpoint and chain state.
+- [x] `app/seance/presets.py`, `GET /api/seance/presets`, `POST /api/seance/presets/{id}/run`, startup check.
+- [x] `GET /api/seance/audit`.
+- [x] Tests: every preset validates; blocked presets block at Ring 1; haunted record flagged; unavailable when the demo table is missing; audit endpoint and chain state.
 
 **Check:** `pytest backend/tests/seance -q` passes.
 
