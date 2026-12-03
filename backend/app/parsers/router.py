@@ -17,6 +17,7 @@ import logging
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 
+from ..meta.testruns import is_test_run
 from .evidence import encoding_evidence
 from .pipeline import MAX_UPLOAD_BYTES, PipelineError, resurrect_bytes  # noqa: F401
 
@@ -97,6 +98,7 @@ async def list_resurrections() -> JSONResponse:
             "byte_map": row["byte_map"],
             "field_list": row["field_list"],
             "created_at": row["created_at"].isoformat(),
+            "is_test_run": is_test_run(row["source_filename"]),
         })
     return JSONResponse(content=result)
 

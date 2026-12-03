@@ -46,48 +46,68 @@ def _example(row: int, column: str, lazarus: Any, naive: Any) -> dict[str, Any]:
     }
 
 
+MAX_AFFECTED_ROWS = 10_000
+
+
+def cell_rules(f, value: Any, raw: bytes, undeclared: bool) -> list[tuple[str, Any]]:
+    """The naive rules (1-3) that would alter one cell, each with the naive value.
+
+    The single definition used by the hero totals and the per-row diff.
+    """
+    hits: list[tuple[str, Any]] = []
+    if f.type == "C":
+        if undeclared:
+            naive = raw.decode("cp1252", errors="replace").rstrip(" \x00")
+            if naive != value:
+                hits.append(("encoding", naive))
+        if isinstance(value, str) and _DIGITS.fullmatch(value.strip()):
+            naive = str(int(value.strip()))
+            if naive != value:
+                hits.append(("leading_zeros", naive))
+    elif f.type in ("N", "F") and not f.fallback and isinstance(value, decimal.Decimal):
+        with decimal.localcontext() as ctx:
+            ctx.prec = 1000
+            if decimal.Decimal(repr(float(value))) != value:
+                hits.append(("float", repr(float(value))))
+    return hits
+
+
+def is_undeclared(parse: ParseResult) -> bool:
+    return parse.header["language_driver_byte"] not in LANGUAGE_DRIVER_MAP
+
+
 def simulate(parse: ParseResult, normalised: NormalisedResult) -> dict[str, Any]:
     fields = normalised.fields
     records = normalised.records
-    undeclared = parse.header["language_driver_byte"] not in LANGUAGE_DRIVER_MAP
+    undeclared = is_undeclared(parse)
     counts = {r["id"]: 0 for r in RULES}
     examples: dict[str, list] = {r["id"]: [] for r in RULES}
     altered_cells: set[tuple[int, str]] = set()
+    affected_rows: list[int] = []
 
-    def hit(rule: str, row: int, column: str, lazarus: Any, naive: Any, deleted: bool) -> None:
-        counts[rule] += 1
-        if len(examples[rule]) < MAX_EXAMPLES:
-            examples[rule].append(_example(row, column, lazarus, naive))
-        if not deleted:
-            altered_cells.add((row, column))
-
-    with decimal.localcontext() as ctx:
-        ctx.prec = 1000
-        for i, rec in enumerate(records):
-            row = rec["_lazarus_row"]
-            deleted = rec["_lazarus_deleted"]
-            raw = parse.raw_records[i]
-            for f in fields:
-                value = rec[f.column_name]
-                if f.type == "C":
-                    if undeclared:
-                        naive = raw[f.name].decode("cp1252", errors="replace").rstrip(" \x00")
-                        if naive != value:
-                            hit("encoding", row, f.column_name, value, naive, deleted)
-                    if isinstance(value, str) and _DIGITS.fullmatch(value.strip()):
-                        naive = str(int(value.strip()))
-                        if naive != value:
-                            hit("leading_zeros", row, f.column_name, value, naive, deleted)
-                elif f.type in ("N", "F") and not f.fallback and isinstance(value, decimal.Decimal):
-                    back = decimal.Decimal(repr(float(value)))
-                    if back != value:
-                        hit("float", row, f.column_name, str(value), repr(float(value)), deleted)
-            if deleted:
-                counts["deleted"] += 1
-                if len(examples["deleted"]) < MAX_EXAMPLES:
-                    examples["deleted"].append(
-                        {"row": row, "column": None, "lazarus": "kept, flagged deleted", "naive": "dropped"}
-                    )
+    for i, rec in enumerate(records):
+        row = rec["_lazarus_row"]
+        deleted = rec["_lazarus_deleted"]
+        raw = parse.raw_records[i]
+        row_affected = deleted  # a dropped record loses every value
+        for f in fields:
+            value = rec[f.column_name]
+            for rule, naive in cell_rules(f, value, raw[f.name], undeclared):
+                counts[rule] += 1
+                if len(examples[rule]) < MAX_EXAMPLES:
+                    lazarus = str(value) if rule == "float" else value
+                    examples[rule].append(_example(row, f.column_name, lazarus, naive))
+                if not deleted:
+                    altered_cells.add((row, f.column_name))
+                row_affected = True
+        if deleted:
+            counts["deleted"] += 1
+            if len(examples["deleted"]) < MAX_EXAMPLES:
+                examples["deleted"].append(
+                    {"row": row, "column": None, "lazarus": "kept, flagged deleted", "naive": "dropped"}
+                )
+        if row_affected:
+            affected_rows.append(row)
 
     dropped_values = counts["deleted"] * len(fields)
     total = len(altered_cells) + dropped_values
@@ -105,19 +125,18 @@ def simulate(parse: ParseResult, normalised: NormalisedResult) -> dict[str, Any]
         "naive_altered_total": total,
         "records": len(records),
         "fields": len(fields),
+        # Rows a naive import would change (any altered cell, or dropped), for "Next affected record".
+        "affected_rows": affected_rows[:MAX_AFFECTED_ROWS],
+        "affected_row_count": len(affected_rows),
     }
 
 
 def headline(total: int, lazarus_altered: int | None) -> str:
-    lazarus = "Lazarus altered 0." if lazarus_altered == 0 else "Lazarus: no verified certificate yet."
+    lazarus = "Lazarus: 0." if lazarus_altered == 0 else "Lazarus: no verified certificate yet."
     if total == 0:
-        return (
-            "A naive import would not have altered any values in this archive: nothing in it trips the "
-            f"four naive-import rules. {lazarus}"
-        )
+        return f"Naive import: no values would be altered. {lazarus}"
     noun = "value" if total == 1 else "values"
-    return f"A naive import would have silently altered {total:,} {noun} in this archive. {lazarus}"
-
+    return f"Naive import: {total:,} {noun} silently altered. {lazarus}"
 
 _cache: dict[tuple[str, str], dict[str, Any]] = {}
 

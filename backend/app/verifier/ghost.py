@@ -14,6 +14,7 @@ from ..parsers.loader import _qi
 from ..privacy.pii import redact_sample
 from ..tools.context import ToolContext
 from ..tools.envelope import NOTICE, redact_cell, to_jsonable
+from .naive import cell_rules, is_undeclared
 from .source import Source
 
 MAX_LIMIT = 20
@@ -66,6 +67,7 @@ async def ghost_rows(ctx: ToolContext, src: Source, start_row: int, limit: int) 
         )
     by_row = {r["_lazarus_row"]: r for r in rows}
     encoding, source = src.row["encoding"], src.row["encoding_source"]
+    undeclared = is_undeclared(src.parse)
 
     records = []
     for i in range(start_row - 1, min(end_row, total)):
@@ -89,12 +91,15 @@ async def ghost_rows(ctx: ToolContext, src: Source, start_row: int, limit: int) 
                 "typed_is_null": typed is None,
                 "chips": chips(f.type, f.fallback, raw_text, typed, encoding, source),
                 "pii_withheld": bool(findings),
+                # The same naive-import rules as the hero (simulation): what a naive import would make of this cell.
+                "naive": _naive_cell(f, rec[f.column_name], raw_bytes, undeclared),
             })
         records.append({
             "row": rec["_lazarus_row"],
             "deleted": rec["_lazarus_deleted"],
             "deletion_flag": "*" if rec["_lazarus_deleted"] else " ",
             "in_table": db is not None,
+            "naive_dropped": rec["_lazarus_deleted"],  # rule 4: a naive import drops the whole record
             "fields": out_fields,
         })
     return {
@@ -106,3 +111,10 @@ async def ghost_rows(ctx: ToolContext, src: Source, start_row: int, limit: int) 
         "records": records,
         "notice": NOTICE,
     }
+
+def _naive_cell(f, value, raw_bytes: bytes, undeclared: bool):
+    hits = cell_rules(f, value, raw_bytes, undeclared)
+    if not hits:
+        return None
+    # When two rules apply (e.g. mojibake and leading zeros), the last one is what the naive import ends with.
+    return {"rules": [r for r, _ in hits], "value": redact_cell(f.column_name, hits[-1][1])}

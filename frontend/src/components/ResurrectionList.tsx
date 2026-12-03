@@ -28,6 +28,9 @@ export function ResurrectionList({
   const [entries, setEntries] = useState<SourceEntry[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [shown, setShown] = useState(PAGE_SIZE);
+  const [showTests, setShowTests] = useState(false);
+
+  const visible = (entries ?? []).filter((e) => showTests || !e.latest.is_test_run);
 
   useEffect(() => {
     let cancelled = false;
@@ -53,13 +56,24 @@ export function ResurrectionList({
       </h2>
       {failed && <p className="text-sm text-blood">Could not load past resurrections.</p>}
       {!failed && entries === null && <p className="text-sm text-dust">Loading…</p>}
+      {entries !== null && entries.some((e) => e.latest.is_test_run) && (
+        <button
+          type="button"
+          aria-pressed={showTests}
+          onClick={() => setShowTests((s) => !s)}
+          className="mb-2 text-xs text-ash hover:text-bone"
+          data-testid="show-test-runs"
+        >
+          {showTests ? "Hide test runs" : "Show test runs"} ({entries.filter((e) => e.latest.is_test_run).length})
+        </button>
+      )}
       {entries !== null && entries.length === 0 && (
         <p className="text-sm text-dust">None yet. Upload a .dbf file to begin.</p>
       )}
-      {entries !== null && entries.length > 0 && (
+      {entries !== null && visible.length > 0 && (
         <>
           <ul className="space-y-1">
-            {entries.slice(0, shown).map(({ latest: r, uploads }) => {
+            {visible.slice(0, shown).map(({ latest: r, uploads }) => {
               const active = r.id === activeId;
               return (
                 <li key={r.source_sha256}>
@@ -84,13 +98,13 @@ export function ResurrectionList({
               );
             })}
           </ul>
-          {entries.length > shown && (
+          {visible.length > shown && (
             <button
               type="button"
               onClick={() => setShown((n) => n + PAGE_SIZE)}
               className="mt-2 text-sm text-ghost hover:underline"
             >
-              Show more ({entries.length - shown} older)
+              Show more ({visible.length - shown} older)
             </button>
           )}
         </>

@@ -54,13 +54,16 @@ export const NAIVE: NaiveSimulation = {
     { id: "leading_zeros", title: "Digit-only text converted to integers", explains: "", count: 2, unit: "values",
       examples: [{ row: 1, column: "code", lazarus: "01001", naive: "1001" }] },
     { id: "float", title: "Numbers converted to float64", explains: "", count: 0, unit: "values", examples: [] },
-    { id: "deleted", title: "Deleted records dropped", explains: "", count: 0, unit: "records", examples: [] },
+    { id: "deleted", title: "Deleted records dropped", explains: "Records flagged deleted in the source are silently discarded.", count: 1, unit: "records",
+      examples: [{ row: 2, column: null, lazarus: "kept, flagged deleted", naive: "dropped" }] },
   ],
   altered_cells: 3,
   dropped_values: 0,
   naive_altered_total: 3,
   lazarus_altered: 0,
-  headline: "A naive import would have silently altered 3 values in this archive. Lazarus altered 0.",
+  headline: "Naive import: 3 values silently altered. Lazarus: 0.",
+  affected_rows: [1, 2],
+  affected_row_count: 2,
 };
 
 export const GHOST: GhostPage = {
@@ -71,21 +74,22 @@ export const GHOST: GhostPage = {
   start_row: 1,
   records: [
     {
-      row: 1, deleted: false, deletion_flag: " ", in_table: true,
+      row: 1, deleted: false, deletion_flag: " ", in_table: true, naive_dropped: false,
       fields: [
         { field: "NAME", column: "name", type: "C", pg_type: "TEXT", raw_hex: "4D 61", raw_text: "Mayagüez   ",
-          typed: "Mayagüez", typed_is_null: false, chips: ["padding removed", "detected UTF-8"], pii_withheld: false },
+          typed: "Mayagüez", typed_is_null: false, chips: ["padding removed", "detected UTF-8"], pii_withheld: false,
+          naive: { rules: ["encoding"], value: "MayagÃ¼ez" } },
         { field: "AMOUNT", column: "amount", type: "N", pg_type: "NUMERIC", raw_hex: "20 20", raw_text: "   12.50",
-          typed: "12.50", typed_is_null: false, chips: ["Decimal", "padding removed"], pii_withheld: false },
+          typed: "12.50", typed_is_null: false, chips: ["Decimal", "padding removed"], pii_withheld: false, naive: null },
       ],
     },
     {
-      row: 2, deleted: true, deletion_flag: "*", in_table: true,
+      row: 2, deleted: true, deletion_flag: "*", in_table: true, naive_dropped: true,
       fields: [
         { field: "NAME", column: "name", type: "C", pg_type: "TEXT", raw_hex: "42", raw_text: "Baldwin    ",
-          typed: "Baldwin", typed_is_null: false, chips: ["padding removed"], pii_withheld: false },
+          typed: "Baldwin", typed_is_null: false, chips: ["padding removed"], pii_withheld: false, naive: null },
         { field: "AMOUNT", column: "amount", type: "N", pg_type: "NUMERIC", raw_hex: "20", raw_text: "        ",
-          typed: null, typed_is_null: true, chips: ["blank → NULL"], pii_withheld: false },
+          typed: null, typed_is_null: true, chips: ["blank → NULL"], pii_withheld: false, naive: null },
       ],
     },
   ],

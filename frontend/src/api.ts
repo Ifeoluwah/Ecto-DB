@@ -40,6 +40,7 @@ export type ResurrectionSummary = {
   encoding: string;
   encoding_source: EncodingSource;
   created_at: string;
+  is_test_run?: boolean; // made by the backend test suite (hidden behind "Show test runs")
 };
 
 /** Present for Detected / Assumed encodings; counted from the resurrected table. */
@@ -175,6 +176,7 @@ export async function listResurrections(): Promise<ResurrectionSummary[]> {
     encoding: r.encoding,
     encoding_source: r.encoding_source,
     created_at: r.created_at,
+    is_test_run: r.is_test_run ?? false,
   }));
 }
 
@@ -440,6 +442,8 @@ export type NaiveSimulation = {
   naive_altered_total: number;
   lazarus_altered: number | null;
   headline: string;
+  affected_rows: number[]; // rows a naive import would change (altered cells, or dropped)
+  affected_row_count: number;
 };
 
 export type GhostField = {
@@ -453,9 +457,18 @@ export type GhostField = {
   typed_is_null: boolean;
   chips: string[];
   pii_withheld: boolean;
+  /** What the naive import simulation would make of this cell (same rules as the hero), or null. */
+  naive: { rules: NaiveRule["id"][]; value: unknown } | null;
 };
 
-export type GhostRecord = { row: number; deleted: boolean; deletion_flag: string; in_table: boolean; fields: GhostField[] };
+export type GhostRecord = {
+  row: number;
+  deleted: boolean;
+  deletion_flag: string;
+  in_table: boolean;
+  naive_dropped: boolean; // a naive import drops the whole (deleted) record
+  fields: GhostField[];
+};
 
 export type GhostPage = {
   resurrection_id: string;

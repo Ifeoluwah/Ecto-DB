@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ApiError,
   getGhost,
@@ -15,7 +15,7 @@ import { useProof } from "../../lib/useProof";
 import { ghostHref, navigate, xrayHref } from "../../router";
 import { CertificateCard, CertificatePending } from "./CertificateCard";
 import { NaiveHero } from "./NaiveHero";
-import { RecordSlider } from "./RecordSlider";
+import { RecordDiff } from "./RecordDiff";
 import { Reverify } from "./Reverify";
 
 // The certificate's proof loads on its own (useProof), so the rest of the page does not wait for it.
@@ -36,8 +36,6 @@ function latestPerSource(rows: ResurrectionSummary[]): ResurrectionSummary[] {
 export function GhostDiffPage({ id }: { id?: string }) {
   const [choices, setChoices] = useState<ResurrectionSummary[] | null>(null);
   const [state, setState] = useState<State>({ kind: "loading" });
-  const [selectedRow, setSelectedRow] = useState<number | null>(null);
-  const [jump, setJump] = useState("");
   const [cracked, setCracked] = useState(false);
 
   useEffect(() => {
@@ -63,7 +61,6 @@ export function GhostDiffPage({ id }: { id?: string }) {
     let cancelled = false;
     setState({ kind: "loading" });
     setCracked(false);
-    setSelectedRow(null);
     Promise.all([getResurrection(current), getNaive(current), getGhost(current, 1)])
       .then(([detail, naive, ghost]) => {
         if (!cancelled) setState({ kind: "ready", data: { detail, naive, ghost } });
@@ -78,20 +75,6 @@ export function GhostDiffPage({ id }: { id?: string }) {
 
   const verification = useProof(choices === null ? null : current);
   const facts = useMemo(() => (state.kind === "ready" ? headerFacts(state.data.detail.byte_map) : null), [state]);
-
-  const goToRow = async (e: FormEvent) => {
-    e.preventDefault();
-    if (state.kind !== "ready" || !current) return;
-    const n = Number.parseInt(jump, 10);
-    if (!Number.isFinite(n) || n < 1) return;
-    try {
-      const ghost = await getGhost(current, n);
-      setState({ kind: "ready", data: { ...state.data, ghost } });
-      setSelectedRow(ghost.records[0]?.row ?? null);
-    } catch (err) {
-      setState({ kind: "error", message: message(err) });
-    }
-  };
 
   const picker = (
     <label className="flex items-center gap-2 text-sm">
@@ -138,59 +121,16 @@ export function GhostDiffPage({ id }: { id?: string }) {
         <>
           <NaiveHero sim={state.data.naive} />
 
-          <section aria-labelledby="slider-heading" className="panel space-y-3 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 id="slider-heading" className="label-caps">
-                Before / after, record by record
-              </h2>
-              <form onSubmit={goToRow} className="flex items-center gap-2 text-sm">
-                <label htmlFor="ghost-row" className="text-ash">
-                  Row number
-                </label>
-                <input
-                  id="ghost-row"
-                  type="number"
-                  min={1}
-                  max={state.data.ghost.total_records}
-                  value={jump}
-                  onChange={(e) => setJump(e.target.value)}
-                  className="w-28 rounded-md border border-edge bg-crypt px-2 py-1 font-mono text-bone"
-                />
-                <button type="submit" className="rounded-md border border-edge px-3 py-1 text-bone hover:border-ghost/60">
-                  Show
-                </button>
-              </form>
-            </div>
-            <ul className="flex flex-wrap gap-1.5" aria-label="Records">
-              {state.data.ghost.records.map((r) => {
-                const active = (selectedRow ?? state.data.ghost.records[0]?.row) === r.row;
-                return (
-                  <li key={r.row}>
-                    <button
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setSelectedRow(r.row)}
-                      className={`rounded border px-2 py-0.5 font-mono text-xs ${
-                        active ? "border-ghost bg-ghost/10 text-bone" : "border-edge text-ash hover:text-bone"
-                      }`}
-                    >
-                      {r.row}
-                      {r.deleted ? "*" : ""}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-            {(() => {
-              const rec =
-                state.data.ghost.records.find((r) => r.row === selectedRow) ?? state.data.ghost.records[0];
-              return rec ? <RecordSlider key={rec.row} record={rec} /> : <p className="text-sm text-ash">No records.</p>;
-            })()}
-            <p className="text-xs text-ash">
-              Values are shown PII-redacted. * marks a record flagged deleted in the source; Lazarus keeps it.{" "}
-              <a href={xrayHref(current)} className="text-ghost hover:underline">Open the X-Ray</a>
-            </p>
-          </section>
+          <RecordDiff
+            key={current}
+            id={current}
+            initial={state.data.ghost}
+            affectedRows={state.data.naive.affected_rows}
+            totalRecords={state.data.ghost.total_records}
+          />
+          <p className="text-xs text-ash">
+            <a href={xrayHref(current)} className="text-ghost hover:underline">Open the X-Ray</a>
+          </p>
 
           {verification.state.kind === "ready" ? (
             <CertificateCard id={current} proof={verification.state.proof} facts={facts} cracked={cracked}>

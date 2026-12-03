@@ -63,6 +63,8 @@ def test_known_answers_per_rule() -> None:
     assert result["altered_cells"] == 3
     assert result["dropped_values"] == 4
     assert result["naive_altered_total"] == 7
+    # Row 1 has altered cells, row 2 none, row 3 is dropped
+    assert result["affected_rows"] == [1, 3] and result["affected_row_count"] == 2
 
 
 def test_declared_encoding_and_nothing_to_break() -> None:
@@ -73,14 +75,14 @@ def test_declared_encoding_and_nothing_to_break() -> None:
     assert result["undeclared_encoding"] is False
     assert result["naive_altered_total"] == 0
     assert all(r["count"] == 0 for r in result["rules"])
-    assert headline(0, 0).startswith("A naive import would not have altered any values in this archive")
-    assert headline(0, 0).endswith("Lazarus altered 0.")
+    assert headline(0, 0) == "Naive import: no values would be altered. Lazarus: 0."
+    assert result["affected_rows"] == [] and result["affected_row_count"] == 0
 
 
 def test_headline_wording() -> None:
-    assert headline(7, 0) == "A naive import would have silently altered 7 values in this archive. Lazarus altered 0."
-    assert headline(1, 0).startswith("A naive import would have silently altered 1 value ")
-    assert headline(12345, None).endswith("12,345 values in this archive. Lazarus: no verified certificate yet.")
+    assert headline(7, 0) == "Naive import: 7 values silently altered. Lazarus: 0."
+    assert headline(1, 0) == "Naive import: 1 value silently altered. Lazarus: 0."
+    assert headline(12345, None) == "Naive import: 12,345 values silently altered. Lazarus: no verified certificate yet."
 
 
 def test_pii_redacted_in_examples() -> None:
@@ -110,8 +112,7 @@ async def test_endpoint_on_census(ctx) -> None:  # noqa: F811
         assert ex["naive"] == str(int(ex["lazarus"])) and ex["naive"] != ex["lazarus"]
     assert body["lazarus_altered"] == 0
     assert body["headline"] == (
-        f"A naive import would have silently altered {body['naive_altered_total']:,} values in this archive. "
-        "Lazarus altered 0."
+        f"Naive import: {body['naive_altered_total']:,} values silently altered. Lazarus: 0."
     )
 
 

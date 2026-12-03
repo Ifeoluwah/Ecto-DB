@@ -184,6 +184,47 @@ describe("past resurrections drawer", () => {
     expect(screen.queryByRole("button", { name: /Show more/ })).not.toBeInTheDocument();
   });
 
+  it("hides test-suite resurrections behind a Show test runs toggle", async () => {
+    mockFetch({
+      "GET /api/health": { status: 200, body: HEALTH_OK },
+      "GET /api/resurrections": {
+        status: 200,
+        body: [
+          { ...row(1), source_filename: "county.dbf", is_test_run: false },
+          { ...row(2), source_filename: "pbt_abc.dbf", is_test_run: true },
+          { ...row(3), source_filename: "pbt_def.dbf", is_test_run: true },
+        ],
+      },
+    });
+    render(<App />);
+    openDrawer();
+    await screen.findByText("county.dbf");
+    expect(screen.queryByText("pbt_abc.dbf")).not.toBeInTheDocument();
+    const toggle = screen.getByTestId("show-test-runs");
+    expect(toggle).toHaveTextContent("Show test runs (2)");
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(toggle);
+    expect(screen.getByText("pbt_abc.dbf")).toBeInTheDocument();
+    expect(screen.getByText("pbt_def.dbf")).toBeInTheDocument();
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    expect(toggle).toHaveTextContent("Hide test runs (2)");
+
+    fireEvent.click(toggle);
+    expect(screen.queryByText("pbt_abc.dbf")).not.toBeInTheDocument();
+  });
+
+  it("has no test-run toggle when there are no test runs", async () => {
+    mockFetch({
+      "GET /api/health": { status: 200, body: HEALTH_OK },
+      "GET /api/resurrections": { status: 200, body: [{ ...row(1), is_test_run: false }] },
+    });
+    render(<App />);
+    openDrawer();
+    await screen.findByText("file_1.dbf");
+    expect(screen.queryByTestId("show-test-runs")).not.toBeInTheDocument();
+  });
+
   it("shows an empty state", async () => {
     mockFetch({
       "GET /api/health": { status: 200, body: HEALTH_OK },

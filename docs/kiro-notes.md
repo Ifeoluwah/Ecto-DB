@@ -401,3 +401,9 @@
 **What Kiro did:** HeaderFacts rebuilt: offsetTag() derives each tag from the byte-map spans (terminator computed per file, e.g. 0x60, 0x1A0, 0x240 on Census); hover = bg-white/[0.03], selected = emerald tint + 2px bar; cells select like schema rows; EncodingCallout removed and replaced by encodingFooter() inside the card (count and sample only when the backend computed evidence); Badge tones softened. Section title uses zinc-400, not zinc-500: zinc-500 is 3.8:1 on the panel, below the 4.5:1 contrast rule. The three encoding-callout tests and the "Last touched" assertion were rewritten for the new card. Frontend 150 passed; build OK; ritual e2e passes.
 **Correction:** none
 **Kiro feature used:** chat
+## Ghost Diff: tighter naive section and unified record diff
+**Date:** 2026-12-03
+**User prompt:** Ghost Diff: one-line naive hero from data, four compact metric cards with tooltips, sample bar, collapsed unified record diff (padding badges, "naive would break" filter, search, row cap, next affected record), History grouped by SHA with test runs hidden; tests, build, commit, push (summary).
+**What Kiro did:** naive.cell_rules() is now the single rule definition used by both the hero (simulate(), which also returns affected_rows) and the per-row ghost diff (field.naive, record.naive_dropped). RecordSlider replaced by RecordDiff (one 3-column table, ROW_CAP 10). Test runs are detected by filename prefix (app/meta/testruns.py); a test fails if the suite adds an uncovered .dbf name. Ghost Diff tests were rewritten for the removed slider and the new headline; fixture row 2 made consistent (deleted, so naive-dropped). Frontend 153 passed; build OK; backend 252 passed, 154 DB tests skipped (credentials not loaded this run). Live Census: "Naive import: 8,910 values silently altered. Lazarus: 0." (encoding 34, leading zeros 8,876).
+**Correction:** none
+**Kiro feature used:** chat
