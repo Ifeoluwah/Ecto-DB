@@ -3,17 +3,20 @@ import {
   ApiError,
   demoResurrect,
   getGhost,
+  getProject,
   getRealTools,
   getResurrection,
   listResurrections,
   type GhostPage,
+  type Project,
   type RealTools,
   type ResurrectionDetail,
   type ResurrectionSummary,
 } from "../../api";
 import { headerFacts } from "../../lib/byteMap";
 import { useProof } from "../../lib/useProof";
-import { setCurrent, useCurrentResurrection } from "../../lib/current";
+import { setCurrent, useCurrentProject, useCurrentResurrection } from "../../lib/current";
+import { ProjectBar } from "../Project/ProjectCrumb";
 import { ghostHref, navigate, xrayHref } from "../../router";
 import { SAMPLES } from "../Altar";
 import { CertificateCard, CertificatePending } from "./CertificateCard";
@@ -35,6 +38,20 @@ function message(err: unknown): string {
   return "Could not reach the Lazarus DB API.";
 }
 
+/** A project's files as picker choices (spec 10 R5.2). */
+function projectChoices(p: Project): ResurrectionSummary[] {
+  return p.files.map((f) => ({
+    id: f.resurrection_id,
+    source_filename: f.filename,
+    source_sha256: f.source_sha256,
+    target_table: f.table,
+    encoding: f.encoding,
+    encoding_source: f.encoding_source,
+    created_at: f.created_at,
+    is_test_run: false,
+  }));
+}
+
 /** Latest resurrection per source file (the list is newest first). */
 function latestPerSource(rows: ResurrectionSummary[]): ResurrectionSummary[] {
   const seen = new Set<string>();
@@ -50,6 +67,9 @@ export function GhostDiffPage({ id }: { id?: string }) {
   // Followed live: "+ New resurrection" clears it and a finished upload sets it, on every page at once.
   const [remembered] = useCurrentResurrection();
   const wanted = id ?? remembered;
+  // Inside a project, the choices are its files only.
+  const [projectId] = useCurrentProject();
+  const [project, setProject] = useState<Project | null>(null);
   const [raising, setRaising] = useState<string | null>(null);
 
   // (Re)load the choices whenever the wanted resurrection changes, so a new one is listed and nothing stale shows.
@@ -57,6 +77,23 @@ export function GhostDiffPage({ id }: { id?: string }) {
     let cancelled = false;
     setChoices(null);
     setState({ kind: "loading" });
+    if (projectId) {
+      getProject(projectId)
+        .then((p) => {
+          if (cancelled) return;
+          setProject(p);
+          const files = projectChoices(p);
+          if (!id && wanted && !files.some((f) => f.id === wanted)) setCurrent(null);
+          setChoices(files);
+        })
+        .catch((err) => {
+          if (!cancelled) setState({ kind: "error", message: message(err) });
+        });
+      return () => {
+        cancelled = true;
+      };
+    }
+    setProject(null);
     listResurrections()
       .then((rows) => {
         if (cancelled) return;
@@ -73,7 +110,7 @@ export function GhostDiffPage({ id }: { id?: string }) {
     return () => {
       cancelled = true;
     };
-  }, [wanted, id]);
+  }, [wanted, id, projectId]);
 
   // The URL's id, else the user's current choice; never a default such as the latest.
   const current = id ?? (wanted && choices?.some((c) => c.id === wanted) ? wanted : null);
@@ -155,6 +192,7 @@ export function GhostDiffPage({ id }: { id?: string }) {
 
   return (
     <div className="space-y-4">
+      {project && <ProjectBar project={project} fileId={current} onPick={(f) => navigate(ghostHref(f))} />}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-medium tracking-tight text-bone">Ghost Diff &amp; Certificate</h1>

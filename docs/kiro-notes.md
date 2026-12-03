@@ -547,3 +547,31 @@
 - **What Kiro did:** `XRay.tsx`: "+ New resurrection" calls `setCurrent(null)`. `GhostDiffPage.tsx` follows the live current id, refetches on every change and drops a cleared id from the URL. `SeanceConsole.tsx` refetches its archive list when the current id changes. Five new navigation tests; the two "+ New resurrection" ones fail without the fix. `test/setup.ts` and the navigation test helpers now wait for jsdom's late `hashchange` events. Frontend 239 passed, tsc and build OK; browser check on the rebuilt dev stack.
 - **Correction:** "+ New resurrection" only changed the URL and kept the previous current id, and Ghost Diff read the id once at mount, so it kept showing the old file. Now the link clears it and every page follows changes at once. The existing test that expected the id to be kept now expects it cleared.
 - **Kiro feature used:** chat
+
+## Spec 10: projects
+
+- **Date/time:** 2026-12-03
+- **User prompt:** Spec 10-projects on branch feature/projects: projects grouping several .dbf files (data model + API, project page, project context everywhere, honesty notes); commit per task, merge only after approval.
+- **What Kiro did:** Task A: spec docs in `.kiro/specs/10-projects/`; migration `008-projects.sql` (projects table, nullable `resurrections.project_id`); `project_id` through loader and pipeline; `app/projects/` API (create, detail with per-file status and totals, summary, demo id, multi-file upload), rate limit, `security_events` audit rows; single-file dedupe and listing limited to project-less files. 14 new tests; backend 512 passed (1 skipped).
+- **Correction:** none. Deviations flagged to the user: demo project named "Demo project: heritage archives" (no file is from Census 2000); projects are unlisted but their tables stay readable via the public GraphQL API, so History lists only projects this browser opened.
+- **Kiro feature used:** spec
+- **Date/time:** 2026-12-03
+- **User prompt:** "yes" (continue with Spec 10 Task B: project page, Altar "Create a project", History projects, demo project seed).
+- **What Kiro did:** Routes `#/project/<id>` and `#/project/<id>/file/<rid>`; `ProjectPage` (totals strip, multi-file drop zone with one request per file, compact file table with verification dots, time of death, tool totals); `ProjectCrumb` above a project file's X-Ray; Altar `ProjectStart` (create, open the demo project); History "Projects" section from `lib/projects.ts` (this browser's projects); seed adds the demo project (`seed_key` demo, idempotent). Browser check found the project form nested inside the Altar upload form (Create reloaded the page); it is now a group, with a test for no nested forms. Frontend 249 passed, backend 512 passed (1 skipped), tsc, build and e2e:altar OK.
+- **Correction:** none
+- **Kiro feature used:** spec
+- **Date/time:** 2026-12-03
+- **User prompt:** "yes" (continue with Spec 10 Task C: current project, breadcrumb and switcher in X-Ray, Ghost Diff and Séance, Séance scoped to the project's tables), then: run the backend suite in two halves and commit if both pass.
+- **What Kiro did:** Current project in `lib/current.ts`; `ProjectBar` (breadcrumb plus switcher limited to the project) in X-Ray, Ghost Diff and Séance. Ring 1 `scope` in `guarded_query`, so tables outside the project are blocked with "'x' is not in this project"; the engine schema covers every project table; `project-counts` preset with quoted filenames. Fixed the engine retry wording and limited `demo_tamper.py` to the single-file Census table. Frontend 254 passed, tsc and build OK; backend in two halves: 418 passed (1 skipped) and 100 passed.
+- **Correction:** The user diagnosed the interrupted full backend runs as the command time limit (not a manual stop) and asked for two halves. One half-1 failure (health 503 after table churn) passed when ordered first; one half-2 failure came from an interrupted run still running in the background, and passed on rerun.
+- **Kiro feature used:** spec
+- **Date/time:** 2026-12-03
+- **User prompt:** "... If both halves pass, tick Task C, log it, commit, push the branch, then do Task D." (Task D: the unlisted note, no accounts, no deletion.)
+- **What Kiro did:** Project page note (amber, `role="note"`): "Projects are unlisted, not private: anyone with this link can view them. Their tables can also be read through the public read-only GraphQL API." A test checks the note and that no delete or remove control exists; the backend test already checks that there are no DELETE, PUT or PATCH routes under `/api/projects`. Frontend 255 passed, tsc and build OK; backend halves 418 passed (1 skipped) and 100 passed; browser check of the note, the project Séance scope, the record-count preset chart, and Ring 1 blocking a table outside the project.
+- **Correction:** none
+- **Kiro feature used:** spec
+- **Date/time:** 2026-12-03
+- **User prompt:** "yes let'd go" (approval to merge `feature/projects` into `main`).
+- **What Kiro did:** Merged `feature/projects` (Spec 10 Tasks A to D) into `main` with a merge commit; `main` had not moved since the branch was created, so the merged tree is exactly the tested branch (frontend 255 passed, backend halves 418 passed (1 skipped) and 100 passed, tsc and build OK).
+- **Correction:** none
+- **Kiro feature used:** spec

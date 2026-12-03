@@ -67,6 +67,8 @@ export type ResurrectionDetail = ResurrectionSummary & {
   certificate?: Certificate | null;
   /** The table's actual Postgres column types; null if the table no longer exists. */
   columns?: { name: string; data_type: string }[] | null;
+  /** The project this file belongs to (spec 10); null or absent for a single file. */
+  project_id?: string | null;
 };
 
 /** One verification check with short evidence; on failure, the first difference (PII-redacted). */
@@ -397,23 +399,23 @@ async function postJson<T>(url: string, body?: unknown): Promise<T> {
   return (await res.json()) as T;
 }
 
-export function seanceAsk(question: string, resurrectionId?: string | null): Promise<SeanceResult> {
+export function seanceAsk(question: string, resurrectionId?: string | null, projectId?: string | null): Promise<SeanceResult> {
   return postJson("/api/seance/ask", {
     question,
     ...(resurrectionId ? { resurrection_id: resurrectionId } : {}),
+    // Spec 10: the engine sees every table in the project; Ring 1 allows only those.
+    ...(projectId ? { project_id: projectId } : {}),
   });
 }
-
-export function seanceSql(sql: string): Promise<SeanceResult> {
-  return postJson("/api/seance/sql", { sql });
+export function seanceSql(sql: string, projectId?: string | null): Promise<SeanceResult> {
+  return postJson("/api/seance/sql", projectId ? { sql, project_id: projectId } : { sql });
 }
-
-export function runPreset(id: string): Promise<SeanceResult> {
-  return postJson(`/api/seance/presets/${encodeURIComponent(id)}/run`);
+const projectQuery = (projectId?: string | null) => (projectId ? `?project_id=${encodeURIComponent(projectId)}` : "");
+export function runPreset(id: string, projectId?: string | null): Promise<SeanceResult> {
+  return postJson(`/api/seance/presets/${encodeURIComponent(id)}/run${projectQuery(projectId)}`);
 }
-
-export async function getPresets(): Promise<SeancePreset[]> {
-  const res = await fetch("/api/seance/presets");
+export async function getPresets(projectId?: string | null): Promise<SeancePreset[]> {
+  const res = await fetch(`/api/seance/presets${projectQuery(projectId)}`);
   if (!res.ok) throw await errorFrom(res);
   return ((await res.json()) as { presets: SeancePreset[] }).presets;
 }
@@ -629,3 +631,84 @@ export type Graveyard = {
 };
 
 export const getGraveyard = () => getJson<Graveyard>("/api/graveyard");
+
+// ---------------------------------------------------------------------------
+// Projects (spec 10): several .dbf files resurrected and verified together.
+// ---------------------------------------------------------------------------
+export type ProjectToolTotal = {
+  tool: string;
+  name: string;
+  short: string;
+  version: string | null;
+  status: "ok" | "error";
+  error: string | null;
+  total_altered: number | null;
+};
+export type ProjectFile = {
+  resurrection_id: string;
+  filename: string;
+  source_sha256: string;
+  table: string;
+  records: number | null;
+  encoding: string;
+  encoding_source: EncodingSource;
+  header_date: string | null; // Header-Extracted last-update date ("time of death")
+  created_at: string;
+  certificate: { present: boolean; seq: number | null; records_match: boolean | null; verified: boolean };
+  real_tools: ProjectToolTotal[] | null;
+  real_tools_status: "pending" | "ready";
+  real_tool_total: number | null;
+  worst_tool: string | null;
+};
+export type ProjectTotals = {
+  files: number;
+  records: number;
+  verified: number;
+  tools_altered: number | null;
+  tools_pending: number;
+  lazarus_altered: number | null;
+};
+export type Project = {
+  id: string;
+  name: string;
+  created_at: string;
+  is_demo: boolean;
+  files: ProjectFile[];
+  totals: ProjectTotals;
+  certificate_chain_intact: boolean;
+  max_files: number;
+};
+export type ProjectSummary = { id: string; name: string; file_count: number };
+export type ProjectUploadResult =
+  | {
+      filename: string;
+      status: "resurrected";
+      resurrection_id: string;
+      table_name: string;
+      row_count: number;
+      verification: Pick<Verification, "record_count_ok" | "checksum_ok" | "round_trip_ok" | "round_trip_verified">;
+    }
+  | { filename: string; status: "already_in_project"; resurrection_id: string; table_name: string; row_count: number }
+  | { filename: string; status: "refused"; http_status: number; detail: string; reasons: string[] | null };
+
+const pid = (id: string) => encodeURIComponent(id);
+export const createProject = (name: string) =>
+  postJson<{ id: string; name: string; created_at: string }>("/api/projects", { name });
+export const getProject = (id: string) => getJson<Project>(`/api/projects/${pid(id)}`);
+export const getProjectSummary = (id: string) => getJson<ProjectSummary>(`/api/projects/${pid(id)}/summary`);
+export const getDemoProject = () => getJson<{ id: string; name: string }>("/api/projects/demo");
+
+/** One file into a project (one request per file, so each stays under the 50 MB limit). */
+export async function uploadProjectFile(id: string, file: File): Promise<ProjectUploadResult> {
+  const form = new FormData();
+  form.append("files", file, file.name);
+  const res = await fetch(`/api/projects/${pid(id)}/files`, { method: "POST", body: form });
+  if (!res.ok) {
+    const err = await errorFrom(res);
+    const retry = res.status === 429 ? res.headers.get("Retry-After") : null;
+    if (retry) err.detail = `${err.detail} (retry in ${retry} s)`;
+    throw err;
+  }
+  const body = (await res.json()) as { results: ProjectUploadResult[] };
+  return body.results[0];
+}

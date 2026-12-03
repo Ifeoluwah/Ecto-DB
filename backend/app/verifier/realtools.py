@@ -449,6 +449,36 @@ async def _cached(ctx: ToolContext, key: tuple) -> dict[str, Any] | None:
     return None if raw is None else (json.loads(raw) if isinstance(raw, str) else raw)
 
 
+async def stored_totals(ctx: ToolContext, sha: str, encoding: str) -> list[dict[str, Any]] | None:
+    """Each tool's status and total for these bytes, read from the store without its cells.
+
+    None when an installed tool has no stored result yet (the comparison has not
+    run). A tool missing from this image is reported as an error, as run_tool does.
+    """
+    out = []
+    async with ctx.readonly_pool.acquire() as conn:
+        for tool in TOOLS:
+            version = await tool_version(tool)
+            if version is None:
+                out.append({"tool": tool.id, "name": tool.name, "short": tool.short, "version": None,
+                            "status": "error", "error": "not installed in this backend image",
+                            "total_altered": None})
+                continue
+            row = await conn.fetchrow(
+                "SELECT result->>'status' AS status, result->>'error' AS error, "
+                "(result->>'total_altered')::bigint AS total_altered "
+                "FROM lazarus_meta.real_tool_runs "
+                "WHERE source_sha256 = $1 AND lazarus_encoding = $2 AND tool = $3 AND tool_version = $4 "
+                "AND comparison_version = $5",
+                sha, encoding, tool.id, version, COMPARISON_VERSION,
+            )
+            if row is None:
+                return None
+            out.append({"tool": tool.id, "name": tool.name, "short": tool.short, "version": version,
+                        "status": row["status"], "error": row["error"], "total_altered": row["total_altered"]})
+    return out
+
+
 async def run_cached(ctx: ToolContext, sha: str, filename: str, data: bytes,
                      parse: ParseResult, normalised: NormalisedResult) -> list[dict[str, Any]]:
     """Every tool's full result (cells included), from the store when it already ran."""

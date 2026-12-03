@@ -1,5 +1,64 @@
-import { useEffect, useRef, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { ApiError, getProjectSummary, type ProjectSummary } from "../api";
+import { useRememberedProjects } from "../lib/projects";
+import { projectHref } from "../router";
 import { ResurrectionList, type SourceEntry } from "./ResurrectionList";
+
+/**
+ * Projects this browser created or opened, with their file counts from the server.
+ * Projects are unlisted, so nothing else can list them (spec 10 R4.5).
+ */
+function ProjectList({ onPick, activeProject }: { onPick: () => void; activeProject: string | null }) {
+  const remembered = useRememberedProjects();
+  const [summaries, setSummaries] = useState<Record<string, ProjectSummary | "gone">>({});
+  useEffect(() => {
+    let cancelled = false;
+    for (const p of remembered) {
+      getProjectSummary(p.id)
+        .then((s) => !cancelled && setSummaries((m) => ({ ...m, [p.id]: s })))
+        .catch((err) => {
+          if (!cancelled && err instanceof ApiError && err.status === 404) setSummaries((m) => ({ ...m, [p.id]: "gone" }));
+        });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [remembered]);
+  const shown = remembered.filter((p) => summaries[p.id] !== "gone");
+  if (shown.length === 0) return null;
+  return (
+    <section aria-labelledby="history-projects" className="pb-2">
+      <h3 id="history-projects" className="label-caps px-4 pb-1 pt-1">
+        Projects
+      </h3>
+      <ul data-testid="history-projects">
+        {shown.map((p) => {
+          const s = summaries[p.id];
+          const count = s && s !== "gone" ? s.file_count : null;
+          const active = p.id === activeProject;
+          return (
+            <li key={p.id}>
+              <a
+                href={projectHref(p.id)}
+                onClick={onPick}
+                aria-current={active ? "page" : undefined}
+                className={`flex h-8 items-center justify-between gap-3 border-l-2 px-4 text-sm hover:bg-white/[0.03] ${
+                  active ? "border-ghost bg-emerald-500/[0.06] text-bone" : "border-transparent text-zinc-300"
+                }`}
+              >
+                <span className="truncate">{s && s !== "gone" ? s.name : p.name}</span>
+                <span className="shrink-0 font-mono text-xs tabular-nums text-zinc-400">
+                  {count === null ? "…" : `${count} ${count === 1 ? "file" : "files"}`}
+                </span>
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+      <h3 className="label-caps px-4 pb-1 pt-3">Single files</h3>
+    </section>
+  );
+}
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -14,6 +73,7 @@ export function HistoryDrawer({
   entries,
   failed,
   activeId,
+  activeProject = null,
   returnFocus,
 }: {
   open: boolean;
@@ -21,6 +81,7 @@ export function HistoryDrawer({
   entries: SourceEntry[] | null;
   failed: boolean;
   activeId: string | null;
+  activeProject?: string | null;
   returnFocus: RefObject<HTMLElement>;
 }) {
   const panel = useRef<HTMLDivElement>(null);
@@ -80,6 +141,7 @@ export function HistoryDrawer({
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto py-2">
+          <ProjectList onPick={onClose} activeProject={activeProject} />
           <ResurrectionList entries={entries} failed={failed} activeId={activeId} onPick={onClose} />
         </div>
       </div>

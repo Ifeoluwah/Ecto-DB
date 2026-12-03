@@ -77,13 +77,15 @@ async def load(
     filename: str,
     raw_bytes: bytes,
     ingestor_pool: asyncpg.Pool,
+    project_id: str | None = None,
 ) -> LoadResult:
     """
     Load normalised records into a new Postgres table in schema `resurrected`.
 
     All operations (CREATE TABLE, COPY rows, INSERT into lazarus_meta.resurrections)
     run inside a single transaction.  On any failure the transaction rolls back,
-    leaving no table and no metadata row.
+    leaving no table and no metadata row.  project_id (spec 10) is written in the
+    same transaction; None for a single file.
     """
     source_sha256 = hashlib.sha256(raw_bytes).hexdigest()
     base_name = _sanitise(filename)
@@ -143,8 +145,8 @@ async def load(
                 """
                 INSERT INTO lazarus_meta.resurrections
                   (source_filename, source_sha256, target_table,
-                   encoding, encoding_source, byte_map, field_list, raw_header_bytes)
-                VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8)
+                   encoding, encoding_source, byte_map, field_list, raw_header_bytes, project_id)
+                VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9)
                 RETURNING id
                 """,
                 filename,
@@ -155,6 +157,7 @@ async def load(
                 byte_map_json,
                 field_list_json,
                 raw_header_bytes,
+                project_id,
             )
             # Keep the source file (spec 06 R1), deduplicated by SHA-256, in
             # the same transaction: no resurrection without its source.

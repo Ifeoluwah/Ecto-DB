@@ -1,7 +1,7 @@
 import { xrayHref, type Route } from "../router";
 
 const ITEMS: { href: string; label: string; views: Route["view"][] }[] = [
-  { href: "#/altar", label: "Altar & Hex X-Ray", views: ["altar", "xray"] },
+  { href: "#/altar", label: "Altar & Hex X-Ray", views: ["altar", "xray", "project", "project-file"] },
   { href: "#/ghost-diff", label: "Ghost Diff & Certificate", views: ["ghost-diff"] },
   { href: "#/seance", label: "Séance Console", views: ["seance"] },
   { href: "#/graveyard", label: "Graveyard", views: ["graveyard"] },

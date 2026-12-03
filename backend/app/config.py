@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     # Resurrect the sample files once on a fresh deployment (app/seed.py). On in
     # docker-compose.prod.yml; off by default so dev and tests never seed.
     seed_samples: bool = False
+    # POST /api/projects and POST /api/projects/{id}/files: requests per client IP per window.
+    project_rate_limit: int = 10
+    project_rate_window_s: float = 60.0
 
 
 settings = Settings()

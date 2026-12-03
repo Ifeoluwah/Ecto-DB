@@ -113,10 +113,12 @@ def schema_only_result(text: str) -> dict[str, Any]:
     }
 
 
-async def run_guarded(ctx: ToolContext, sql: str, prompt: str) -> dict[str, Any]:
+async def run_guarded(ctx: ToolContext, sql: str, prompt: str, scope: list[str] | None = None) -> dict[str, Any]:
     """guarded_query, reshaped. Blocked queries return blocked=True instead of raising."""
     try:
-        result = await guarded_query(ctx, sql, prompt=prompt)
+        # Unscoped calls are exactly as before; a project adds its Ring 1 scope.
+        extra = {"scope": scope} if scope is not None else {}
+        result = await guarded_query(ctx, sql, prompt=prompt, **extra)
     except GuardedQueryError as exc:
         return {
             "sql": sql,

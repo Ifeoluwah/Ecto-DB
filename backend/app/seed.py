@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from .config import settings
@@ -39,6 +39,9 @@ class SeedResult:
     resurrected: list[str]
     already: list[str]
     failed: list[str]
+    # The demo project (spec 10 R4.6): its id, and the graveyard files added to it on this run.
+    demo_project: str | None = None
+    demo_added: list[str] = field(default_factory=list)
 
 
 def seed_files(sample_dir: Path | None = None) -> list[Path]:
@@ -56,7 +59,8 @@ def seed_files(sample_dir: Path | None = None) -> list[Path]:
 async def _other_work_exists(conn, shas: list[str]) -> bool:
     """True if any resurrection exists of a file that is not one of the seed files."""
     return bool(await conn.fetchval(
-        "SELECT EXISTS (SELECT 1 FROM lazarus_meta.resurrections WHERE NOT (source_sha256 = ANY($1::text[])))",
+        "SELECT EXISTS (SELECT 1 FROM lazarus_meta.resurrections "
+        "WHERE project_id IS NULL AND NOT (source_sha256 = ANY($1::text[])))",
         shas,
     ))
 
@@ -75,7 +79,7 @@ async def seed_samples(ingestor_pool, readonly_pool, sample_dir: Path | None = N
                 return result
             for (path, data), sha in zip(files, shas):
                 exists = await lock_conn.fetchval(
-                    "SELECT EXISTS (SELECT 1 FROM lazarus_meta.resurrections WHERE source_sha256 = $1)", sha
+                    "SELECT EXISTS (SELECT 1 FROM lazarus_meta.resurrections WHERE source_sha256 = $1 AND project_id IS NULL)", sha
                 )
                 if exists:
                     result.already.append(path.name)
@@ -95,9 +99,54 @@ async def seed_samples(ingestor_pool, readonly_pool, sample_dir: Path | None = N
                             body.get("table_name"), body.get("row_count"),
                             "verified" if verified else "NOT verified")
                 result.resurrected.append(path.name)
+            await _seed_demo_project(ingestor_pool, readonly_pool, sample_dir, result)
         finally:
             await lock_conn.fetchval("SELECT pg_advisory_unlock($1)", SEED_LOCK)
     return result
+
+
+def graveyard_files(sample_dir: Path | None = None) -> list[Path]:
+    graveyard = Path(sample_dir or settings.sample_data_dir) / "graveyard"
+    if not graveyard.is_dir():
+        return []
+    return sorted((p for p in graveyard.iterdir() if p.is_file() and p.suffix.lower() == ".dbf"),
+                  key=lambda p: p.name.lower())
+
+
+async def _seed_demo_project(ingestor_pool, readonly_pool, sample_dir: Path | None, result: SeedResult) -> None:
+    """The demo project holds every graveyard file once (found again by its seed_key; idempotent)."""
+    from .projects import service as projects
+    from .projects.router import add_file
+    from .tools.context import ToolContext
+    files = graveyard_files(sample_dir)
+    if not files:
+        return
+    ctx = ToolContext(ingestor_pool, readonly_pool, Path(sample_dir or settings.sample_data_dir))
+    async with readonly_pool.acquire() as conn:
+        pid = await conn.fetchval("SELECT id FROM lazarus_meta.projects WHERE seed_key = $1", projects.DEMO_SEED_KEY)
+    if pid is None:
+        pid = (await projects.create_project(ctx, projects.DEMO_PROJECT_NAME, seed_key=projects.DEMO_SEED_KEY))["id"]
+    result.demo_project = pid
+    for path in files:
+        data = path.read_bytes()
+        sha = hashlib.sha256(data).hexdigest()
+        async with readonly_pool.acquire() as conn:
+            present = await conn.fetchval(
+                "SELECT EXISTS (SELECT 1 FROM lazarus_meta.resurrections WHERE project_id = $1 AND source_sha256 = $2)",
+                pid, sha,
+            )
+        if present:  # verified or not: never a second copy
+            continue
+        try:
+            r = await add_file(ctx, pid, path.name, data)
+        except Exception:
+            logger.exception("Seed: demo project file %s failed", path.name)
+            continue
+        if r["status"] == "resurrected":
+            result.demo_added.append(path.name)
+            logger.info("Seed: added %s to the demo project (%s records).", path.name, r["row_count"])
+        else:
+            logger.warning("Seed: demo project file %s: %s", path.name, r.get("detail") or r["status"])
 
 
 async def seed_on_startup() -> None:
@@ -105,13 +154,13 @@ async def seed_on_startup() -> None:
     from .db import pools
     try:
         r = await seed_samples(pools.ingestor_pool, pools.readonly_pool)
-        if r.status == "seeded" and not r.resurrected and not r.failed:
+        if r.status == "seeded" and not r.resurrected and not r.failed and not r.demo_added:
             logger.info("Seed: nothing to do; every sample file is already resurrected (%s).", r.already)
             return
         if r.status == "skipped":
             logger.info("Seed: skipped; the database already holds other resurrections.")
             return
-        logger.info("Seed: %s (resurrected %s, already present %s, failed %s).",
-                    r.status, r.resurrected, r.already, r.failed)
+        logger.info("Seed: %s (resurrected %s, already present %s, failed %s; demo project %s added %s).",
+                    r.status, r.resurrected, r.already, r.failed, r.demo_project, r.demo_added)
     except Exception:
         logger.exception("Seed: failed")

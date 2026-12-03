@@ -32,7 +32,7 @@ from ..tools.router import api_context
 from . import presets
 from .engine import ask_engine
 from .intent import chart_intent, planner_hint
-from .schema import scope_tables
+from .schema import project_tables, scope_tables
 from .service import run_guarded, schema_only_result
 
 logger = logging.getLogger(__name__)
@@ -69,10 +69,22 @@ def audit_prompt(kind: str, text: str = "") -> str:
 class AskBody(BaseModel):
     question: str = Field(min_length=1, max_length=500)
     resurrection_id: str | None = None
+    project_id: str | None = None  # spec 10: the engine sees every table in the project; Ring 1 allows only those
 
 
 class SqlBody(BaseModel):
     sql: str = Field(min_length=1, max_length=5000)
+    project_id: str | None = None
+
+
+async def project_scope(ctx: ToolContext, project_id: str | None) -> list[str] | None:
+    """The project's tables for Ring 1, or None for no project scope. 404 for an unknown project."""
+    if project_id is None:
+        return None
+    try:
+        return await project_tables(ctx, project_id)
+    except NotFound:
+        raise HTTPException(status_code=404, detail="Project not found") from None
 
 
 @router.post("/api/seance/ask", dependencies=[Depends(rate_limit)])
@@ -84,18 +96,19 @@ async def ask(
     question = body.question.strip()
     if not question:
         raise HTTPException(status_code=422, detail="Question is empty")
+    scope = await project_scope(ctx, body.project_id)
     try:
-        schema = await scope_tables(ctx, body.resurrection_id)
+        schema = await scope_tables(ctx, None if scope is not None else body.resurrection_id, body.project_id)
     except NotFound as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from None
     if not schema:
         raise HTTPException(status_code=409, detail="No resurrected tables yet; resurrect a file first")
-
     async with ctx.readonly_pool.acquire() as conn:
         tables = await resurrected_tables(conn)
     intent = chart_intent(question)
     try:
-        answer = await ask_engine(chain, schema, question, tables, planner_hint(intent))
+        # In a project, the engine's reply is pre-checked with the same Ring 1 scope as the query itself.
+        answer = await ask_engine(chain, schema, question, tables, planner_hint(intent), scope)
     except AllEnginesUnavailable as exc:
         logger.warning("Séance ask: no engine available: %s", exc)
         raise HTTPException(
@@ -121,7 +134,7 @@ async def ask(
             **common,
         })
 
-    result = await run_guarded(ctx, answer.sql, audit_prompt("ask", question))
+    result = await run_guarded(ctx, answer.sql, audit_prompt("ask", question), scope)
     return JSONResponse({
         **result,
         "mode": "ask",
@@ -137,27 +150,41 @@ async def ask(
 
 
 @router.get("/api/seance/presets")
-async def get_presets(ctx: ToolContext = Depends(get_context)) -> JSONResponse:
+async def get_presets(project_id: str | None = None, ctx: ToolContext = Depends(get_context)) -> JSONResponse:
+    if project_id is not None:
+        await project_scope(ctx, project_id)
+        return JSONResponse({"presets": await presets.list_project_presets(ctx, project_id)})
     return JSONResponse({"presets": await presets.list_presets(ctx)})
 
 
 @router.post("/api/seance/presets/{preset_id}/run", dependencies=[Depends(rate_limit)])
-async def run_preset(preset_id: str, ctx: ToolContext = Depends(get_context)) -> JSONResponse:
-    preset = presets.BY_ID.get(preset_id)
-    if preset is None:
-        raise HTTPException(status_code=404, detail=f"Unknown preset {preset_id!r}")
-    sql = presets.render(preset, await presets.demo_tables(ctx))
-    if sql is None:
-        raise HTTPException(
-            status_code=409,
-            detail=f"Demo archive sample-data/{DEMO_FILES[preset.demo]} has not been resurrected yet",
-        )
-    result = await run_guarded(ctx, sql, audit_prompt("preset", preset.id))
+async def run_preset(preset_id: str, project_id: str | None = None,
+                     ctx: ToolContext = Depends(get_context)) -> JSONResponse:
+    scope = await project_scope(ctx, project_id)
+    if preset_id == presets.PROJECT_COUNTS.id:
+        if scope is None:
+            raise HTTPException(status_code=409, detail="This preset needs a project")
+        preset = presets.PROJECT_COUNTS
+        sql = await presets.project_counts_sql(ctx, project_id)
+        if sql is None:
+            raise HTTPException(status_code=409, detail="This project has no files yet")
+    else:
+        preset = presets.BY_ID.get(preset_id)
+        if preset is None:
+            raise HTTPException(status_code=404, detail=f"Unknown preset {preset_id!r}")
+        sql = presets.render(preset, await presets.demo_tables(ctx))
+        if sql is None:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Demo archive sample-data/{DEMO_FILES[preset.demo]} has not been resurrected yet",
+            )
+    result = await run_guarded(ctx, sql, audit_prompt("preset", preset.id), scope)
     return JSONResponse({
         **result,
         "mode": "preset",
         "preset": {"id": preset.id, "title": preset.title, "expect": preset.expect, "explains": preset.explains},
-        "chart_intent": chart_intent(preset.title),
+        # The project preset is a comparison across files: always offered as bars.
+        "chart_intent": "bar" if preset is presets.PROJECT_COUNTS else chart_intent(preset.title),
         "engine": None,
         "model": None,
         "fallback_reason": None,
@@ -214,6 +241,7 @@ async def audit(limit: int = Query(default=5, ge=1, le=50), ctx: ToolContext = D
 
 @router.post("/api/seance/sql", dependencies=[Depends(rate_limit)])
 async def run_sql(body: SqlBody, ctx: ToolContext = Depends(get_context)) -> JSONResponse:
-    result = await run_guarded(ctx, body.sql, audit_prompt("sql"))
+    scope = await project_scope(ctx, body.project_id)
+    result = await run_guarded(ctx, body.sql, audit_prompt("sql"), scope)
     return JSONResponse({**result, "mode": "sql", "engine": None, "model": None, "fallback_reason": None,
                          "chart_intent": None})
