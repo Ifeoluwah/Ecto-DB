@@ -178,6 +178,7 @@ async def project_detail(ctx: ToolContext, project_id: str) -> dict[str, Any]:
         files.append({
             "resurrection_id": str(r["id"]),
             "filename": r["source_filename"],
+            "source_sha256": r["source_sha256"],
             "table": r["target_table"],
             "records": r["loaded_record_count"],
             "encoding": r["encoding"],

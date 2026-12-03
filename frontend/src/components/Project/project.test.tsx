@@ -15,6 +15,7 @@ const PID = "AbCdEfGhIjKlMnOpQrStUv";
 function file(over: Partial<ProjectFile> & { resurrection_id: string; filename: string }): ProjectFile {
   return {
     table: over.filename.replace(".dbf", ""),
+    source_sha256: over.filename.padEnd(64, "0").slice(0, 64),
     records: 3,
     encoding: "cp1252",
     encoding_source: "Header-Extracted",

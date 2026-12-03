@@ -399,23 +399,23 @@ async function postJson<T>(url: string, body?: unknown): Promise<T> {
   return (await res.json()) as T;
 }
 
-export function seanceAsk(question: string, resurrectionId?: string | null): Promise<SeanceResult> {
+export function seanceAsk(question: string, resurrectionId?: string | null, projectId?: string | null): Promise<SeanceResult> {
   return postJson("/api/seance/ask", {
     question,
     ...(resurrectionId ? { resurrection_id: resurrectionId } : {}),
+    // Spec 10: the engine sees every table in the project; Ring 1 allows only those.
+    ...(projectId ? { project_id: projectId } : {}),
   });
 }
-
-export function seanceSql(sql: string): Promise<SeanceResult> {
-  return postJson("/api/seance/sql", { sql });
+export function seanceSql(sql: string, projectId?: string | null): Promise<SeanceResult> {
+  return postJson("/api/seance/sql", projectId ? { sql, project_id: projectId } : { sql });
 }
-
-export function runPreset(id: string): Promise<SeanceResult> {
-  return postJson(`/api/seance/presets/${encodeURIComponent(id)}/run`);
+const projectQuery = (projectId?: string | null) => (projectId ? `?project_id=${encodeURIComponent(projectId)}` : "");
+export function runPreset(id: string, projectId?: string | null): Promise<SeanceResult> {
+  return postJson(`/api/seance/presets/${encodeURIComponent(id)}/run${projectQuery(projectId)}`);
 }
-
-export async function getPresets(): Promise<SeancePreset[]> {
-  const res = await fetch("/api/seance/presets");
+export async function getPresets(projectId?: string | null): Promise<SeancePreset[]> {
+  const res = await fetch(`/api/seance/presets${projectQuery(projectId)}`);
   if (!res.ok) throw await errorFrom(res);
   return ((await res.json()) as { presets: SeancePreset[] }).presets;
 }
@@ -647,6 +647,7 @@ export type ProjectToolTotal = {
 export type ProjectFile = {
   resurrection_id: string;
   filename: string;
+  source_sha256: string;
   table: string;
   records: number | null;
   encoding: string;

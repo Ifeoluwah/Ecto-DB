@@ -68,6 +68,69 @@ PRESETS: list[Preset] = [
 
 BY_ID = {p.id: p for p in PRESETS}
 
+# Spec 10 R5.4: built per project from its tables, so it is not in PRESETS.
+PROJECT_COUNTS = Preset(
+    "project-counts", "Compare record counts across this project's files", None,
+    "",  # rendered by project_counts_sql
+    "allowed",
+    "One guarded SELECT counting the records of every file in this project (deleted records included, "
+    "as in the header count), drawn as bars from the returned rows.",
+)
+
+
+async def project_counts_sql(ctx: ToolContext, project_id: str) -> str | None:
+    """SELECT 'file' AS file, count(*) AS records FROM <table> UNION ALL ..., one branch per project table."""
+    from sqlglot import exp
+    async with ctx.readonly_pool.acquire() as conn:
+        rows = await conn.fetch(
+            """
+            SELECT r.source_filename, r.target_table
+              FROM lazarus_meta.resurrections r
+              JOIN information_schema.tables t
+                ON t.table_schema = 'resurrected' AND t.table_name = r.target_table
+             WHERE r.project_id = $1
+             ORDER BY r.created_at, r.id
+            """,
+            project_id,
+        )
+    if not rows:
+        return None
+    # The filename is user-supplied text: always a quoted SQL string literal, never spliced raw.
+    branches = [
+        f"SELECT {exp.Literal.string(r['source_filename']).sql(dialect='postgres')} AS file, "
+        f"count(*) AS records FROM {_qi(r['target_table'])}"
+        for r in rows
+    ]
+    return " UNION ALL ".join(branches) + " ORDER BY records DESC, file"
+
+
+async def list_project_presets(ctx: ToolContext, project_id: str) -> list[dict[str, Any]]:
+    """Presets in a project's Séance: the record-count comparison, then the two that show Ring 1 blocking."""
+    from .schema import project_tables
+    scope = await project_tables(ctx, project_id)
+    sql = await project_counts_sql(ctx, project_id)
+    out = []
+    for p, rendered in ((PROJECT_COUNTS, sql), (BY_ID["catalogue"], BY_ID["catalogue"].sql)):
+        item: dict[str, Any] = {
+            "id": p.id, "title": p.title, "explains": p.explains, "expect": p.expect,
+            "sql": rendered, "available": rendered is not None,
+            "unavailable_reason": None if rendered is not None else "This project has no files yet",
+            "ring1": None, "check_ok": None,
+        }
+        if rendered is not None:
+            from ..tools.guarded_query import GuardedQueryError, validate
+            async with ctx.readonly_pool.acquire() as conn:
+                live = await resurrected_tables(conn)
+            try:
+                validate(rendered, live, scope)
+                error = None
+            except GuardedQueryError as exc:
+                error = exc.reason
+            item["ring1"] = {"passed": error is None, "detail": error}
+            item["check_ok"] = (error is not None) if p.expect.startswith("blocked") else (error is None)
+        out.append(item)
+    return out
+
 _sha_cache: dict[Path, tuple[float, str]] = {}
 
 

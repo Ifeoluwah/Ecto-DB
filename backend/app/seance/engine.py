@@ -84,10 +84,10 @@ def build_messages(schema: list[dict[str, Any]], question: str, hint: str | None
     return [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}]
 
 
-def ring1_error(sql: str, tables: list[str]) -> str | None:
+def ring1_error(sql: str, tables: list[str], scope: list[str] | None = None) -> str | None:
     """Ring 1's verdict on engine output: None when it passes, else the reason."""
     try:
-        validate(sql, tables)
+        validate(sql, tables, scope)
     except GuardedQueryError as exc:
         return exc.reason
     return None
@@ -110,6 +110,7 @@ async def ask_engine(
     question: str,
     tables: list[str],
     hint: str | None = None,
+    scope: list[str] | None = None,
 ) -> EngineAnswer:
     """One engine round plus at most one retry. Raises AllEnginesUnavailable."""
     messages = build_messages(schema, question, hint)
@@ -118,7 +119,7 @@ async def ask_engine(
     if text is not None:
         return EngineAnswer(None, first.engine_name, first.model, first.fallback_reason, 1, None, text)
     sql = extract_sql(first.text)
-    error = ring1_error(sql, tables)
+    error = ring1_error(sql, tables, scope)
     if error is None:
         return EngineAnswer(sql, first.engine_name, first.model, first.fallback_reason, 1, None)
 

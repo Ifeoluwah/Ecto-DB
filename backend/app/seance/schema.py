@@ -15,10 +15,43 @@ from ..tools.context import NotFound, ToolContext
 MAX_TABLES = 20
 
 
-async def scope_tables(ctx: ToolContext, resurrection_id: str | None) -> list[dict[str, Any]]:
-    """Tables in scope: one resurrection's, or the latest per distinct source file."""
+async def project_tables(ctx: ToolContext, project_id: str) -> list[str]:
+    """Every existing table of a project's files (spec 10 R5.3); NotFound for an unknown project."""
+    from ..projects.service import get_project_row
+    await get_project_row(ctx, project_id)
     async with ctx.readonly_pool.acquire() as conn:
-        if resurrection_id is not None:
+        rows = await conn.fetch(
+            """
+            SELECT r.target_table
+              FROM lazarus_meta.resurrections r
+              JOIN information_schema.tables t
+                ON t.table_schema = 'resurrected' AND t.table_name = r.target_table
+             WHERE r.project_id = $1
+             ORDER BY r.created_at, r.id
+            """,
+            project_id,
+        )
+    return [r["target_table"] for r in rows]
+
+
+async def scope_tables(
+    ctx: ToolContext, resurrection_id: str | None, project_id: str | None = None
+) -> list[dict[str, Any]]:
+    """Tables in scope: every table of a project, one resurrection's, or the latest per distinct single file."""
+    async with ctx.readonly_pool.acquire() as conn:
+        if project_id is not None:
+            rows = await conn.fetch(
+                """
+                SELECT r.target_table, r.source_filename
+                  FROM lazarus_meta.resurrections r
+                  JOIN information_schema.tables t
+                    ON t.table_schema = 'resurrected' AND t.table_name = r.target_table
+                 WHERE r.project_id = $1
+                 ORDER BY r.created_at, r.id
+                """,
+                project_id,
+            )
+        elif resurrection_id is not None:
             try:
                 rid = uuid.UUID(str(resurrection_id).strip())
             except ValueError:

@@ -14,7 +14,8 @@ import {
   type SeanceResult,
 } from "../../api";
 import { planChart } from "../../lib/chart";
-import { useCurrentResurrection } from "../../lib/current";
+import { useCurrentProject, useCurrentResurrection } from "../../lib/current";
+import { ProjectBar, useProject } from "../Project/ProjectCrumb";
 import { engineLabel, engineTitle } from "../../lib/engine";
 import { buildReport } from "../../lib/report";
 import { Badge } from "../Badge";
@@ -200,6 +201,9 @@ export function SeanceConsole() {
   const [raising, setRaising] = useState(false);
   // Questions are scoped to the current resurrection's table (kept across tabs); "All archives" lifts the scope here only.
   const [current, setCurrent] = useCurrentResurrection();
+  // Inside a project (spec 10 R5.3), every question, SQL and preset is scoped to all of its tables.
+  const [projectId] = useCurrentProject();
+  const project = useProject(projectId);
   const [archives, setArchives] = useState<ResurrectionSummary[]>([]);
   const [allArchives, setAllArchives] = useState(false);
   useEffect(() => {
@@ -217,12 +221,12 @@ export function SeanceConsole() {
 
   const loadPresets = useCallback(async () => {
     try {
-      setPresets(await getPresets());
+      setPresets(await getPresets(projectId));
       setPresetError(null);
     } catch (err) {
       setPresetError(message(err));
     }
-  }, []);
+  }, [projectId]);
 
   const loadAudit = useCallback(async () => {
     try {
@@ -259,8 +263,14 @@ export function SeanceConsole() {
     e.preventDefault();
     const text = input.trim();
     if (!text) return;
-    if (sqlMode) void go("Passing your SQL through the rings…", () => seanceSql(text), undefined, undefined);
-    else void go("Consulting the answer engine…", () => seanceAsk(text, scope), undefined, text);
+    if (sqlMode) void go("Passing your SQL through the rings…", () => seanceSql(text, projectId), undefined, undefined);
+    else
+      void go(
+        "Consulting the answer engine…",
+        () => (projectId ? seanceAsk(text, null, projectId) : seanceAsk(text, scope)),
+        undefined,
+        text,
+      );
   };
 
   const raise = async () => {
@@ -277,7 +287,7 @@ export function SeanceConsole() {
   };
 
   const running = run.kind === "running";
-  const missingDemos = presets?.some((p) => !p.available) ?? false;
+  const missingDemos = !projectId && (presets?.some((p) => !p.available) ?? false);
 
   return (
     <div className="space-y-3">
@@ -289,9 +299,20 @@ export function SeanceConsole() {
         </p>
       </div>
 
+      {project && <ProjectBar project={project} fileId={current} onPick={(f) => setCurrent(f)} />}
+
       <section aria-label="Ask" className="panel space-y-2 p-3">
         <form onSubmit={submit} className="flex items-center gap-2">
-          {options.length > 0 && !sqlMode && (
+          {project && (
+            <span
+              data-testid="seance-project-scope"
+              title="The answer engine sees every table in this project; Ring 1 allows only these tables"
+              className="h-7 shrink-0 rounded-md border border-edge bg-well px-2 font-mono text-xs leading-7 text-zinc-300"
+            >
+              {project.files.length === 1 ? "The 1 file in this project" : `All ${project.files.length} files in this project`}
+            </span>
+          )}
+          {!projectId && options.length > 0 && !sqlMode && (
             <label className="shrink-0">
               <span className="sr-only">Archive</span>
               <select
@@ -372,7 +393,7 @@ export function SeanceConsole() {
                         ? `${p.explains ? `${p.explains} ` : ""}(${EXPECT_HINT[p.expect]}${outcome ? `; last run: ${OUTCOME[outcome].label}` : ""})`
                         : (p.unavailable_reason ?? undefined)
                     }
-                    onClick={() => void go(`Running preset: ${p.title}…`, () => runPreset(p.id), p.id, p.title)}
+                    onClick={() => void go(`Running preset: ${p.title}…`, () => runPreset(p.id, projectId), p.id, p.title)}
                     data-testid={`preset-${p.id}`}
                     className="flex items-center gap-1.5 whitespace-nowrap rounded-full border border-edge px-2.5 py-1 text-xs text-bone hover:border-ghost/60 disabled:cursor-not-allowed disabled:opacity-40"
                   >

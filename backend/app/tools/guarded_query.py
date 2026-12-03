@@ -99,8 +99,12 @@ def _denied(name: str) -> bool:
     )
 
 
-def validate(sql: str, tables: list[str]) -> exp.Expression:
-    """Ring 1. Returns the parsed tree or raises GuardedQueryError(ring=1)."""
+def validate(sql: str, tables: list[str], scope: list[str] | None = None) -> exp.Expression:
+    """Ring 1. Returns the parsed tree or raises GuardedQueryError(ring=1).
+
+    scope (spec 10): when given, only these resurrected tables may be read (a
+    project's tables); any other resurrected table is rejected here.
+    """
     if not sql or not sql.strip():
         raise GuardedQueryError(1, "empty query")
     try:
@@ -141,6 +145,8 @@ def validate(sql: str, tables: list[str]) -> exp.Expression:
             raise GuardedQueryError(1, f"schema {schema!r} is not allowed; only resurrected tables")
         if name not in allowed:
             raise GuardedQueryError(1, f"{name!r} is not a resurrected table")
+        if scope is not None and name not in scope:
+            raise GuardedQueryError(1, f"{name!r} is not in this project")
         archive_refs += 1
     if archive_refs == 0:
         # SELECT 1, SELECT * FROM (VALUES ...), or a CTE with no table: every value
@@ -207,22 +213,25 @@ async def guarded_query(
     sql: str,
     timeout_ms: int = MAX_TIMEOUT_MS,
     prompt: str | None = None,
+    scope: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Run one read-only SELECT through the three rings."""
+    """Run one read-only SELECT through the three rings (Ring 1 limited to `scope` when given)."""
     started = time.monotonic()
     prompt = prompt or "mcp:guarded_query"
 
     async with ctx.readonly_pool.acquire() as conn:
         tables = await resurrected_tables(conn)
     try:
-        tree = validate(sql, tables)
+        tree = validate(sql, tables, scope)
     except GuardedQueryError as exc:
         exc.rings = [_ring(1, False, exc.reason)]
         exc.audit_seq = await _audit(ctx, prompt, sql or "", "blocked", started, None)
         raise
 
     validated_sql = tree.sql(dialect="postgres")
-    rings = [_ring(1, True, "single SELECT reading resurrected tables; no write nodes or denied functions")]
+    rings = [_ring(1, True, (
+        "single SELECT reading this project's tables; no write nodes or denied functions" if scope is not None
+        else "single SELECT reading resurrected tables; no write nodes or denied functions"))]
     wrapped = f"SELECT * FROM ({validated_sql}) AS guarded_result LIMIT {MAX_ROWS + 1}"
     timeout_ms = max(1, min(int(timeout_ms), MAX_TIMEOUT_MS))
     executed = time.monotonic()

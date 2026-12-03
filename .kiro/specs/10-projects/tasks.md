@@ -14,9 +14,9 @@ Branch `feature/projects`. Each task ends with passing tests, a kiro-notes entry
 - [x] Tests: page totals and table, multi-file upload, Altar create flow, History projects.
 
 ## Task C: Project context everywhere (R5)
-- [ ] Current project in `lib/current.ts`; breadcrumb and switcher in X-Ray, Ghost Diff and Séance.
-- [ ] Séance project scope: engine schema, Ring 1 scope, JOINs, the `project-counts` preset.
-- [ ] Tests: blocked outside the project at Ring 1, a read-only JOIN, the switcher limited to the project, the current project cleared by single files.
+- [x] Current project in `lib/current.ts`; breadcrumb and switcher in X-Ray, Ghost Diff and Séance.
+- [x] Séance project scope: engine schema, Ring 1 scope, JOINs, the `project-counts` preset.
+- [x] Tests: blocked outside the project at Ring 1, a read-only JOIN, the switcher limited to the project, the current project cleared by single files.
 
 ## Task D: Honesty and safety (R6)
 - [ ] The unlisted note; a check that no delete route exists; a final full run of the backend and frontend suites and the build.

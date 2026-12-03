@@ -2,7 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { afterEach, beforeEach, vi } from "vitest";
 import { resetLabelRequests } from "../api";
-import { setCurrent } from "../lib/current";
+import { setCurrent, setCurrentProject } from "../lib/current";
 
 // Node 26 defines its own global localStorage, which is unusable without
 // --localstorage-file and shadows jsdom's. Browsers are unaffected; give the
@@ -49,6 +49,7 @@ beforeEach(() => {
 afterEach(async () => {
   cleanup();
   setCurrent(null); // the in-memory current resurrection; a new test is a fresh page load
+  setCurrentProject(null);
   sessionStorage.clear();
   localStorage.clear();
   resetLabelRequests();

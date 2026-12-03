@@ -47,6 +47,7 @@ async def make_tampered_copy(conn: asyncpg.Connection, sample_dir: Path) -> dict
                  ORDER BY c.seq DESC LIMIT 1
           ) c ON true
          WHERE r.source_sha256 = $1 AND c.round_trip_verified AND r.target_table NOT LIKE '%' || $2
+           AND r.project_id IS NULL  -- the demo's own single-file table, never a project's (spec 10)
          ORDER BY r.created_at DESC LIMIT 1
         """,
         sha, SUFFIX,
