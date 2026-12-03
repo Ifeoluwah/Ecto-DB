@@ -251,3 +251,11 @@
 **What Kiro did:** Backend 303 passed, 1 skipped (symlink test on Windows); frontend 76 passed; build OK. Stdio round trip via `docker exec` listed six tools, resurrected and inspected the fixture, flagged row 1. Scoped security-event test lookups by `seq`, since dropped table names are reused. Still open for the user: add `.kiro/settings/mcp.json` from the README (path blocked for Kiro), then run R8.7 in Kiro chat.
 **Correction:** none
 **Kiro feature used:** spec
+
+## Spec 05: hex-xray-and-field-cards (visual pass)
+
+**Date:** 2026-12-03
+**User prompt:** Spec 05 visual pass: Altar wordmark and sigil drop zone, "Try the Census archive" demo endpoint (allowlist, reuse, rate limit), ~8 s resurrection ritual with real-data stamp, byte-to-card connectors, CRT hex panel, micro-polish; tests, headless check, commit and push (summary).
+**What Kiro did:** `POST /api/demo/resurrect` (allowlist, reuses a verified resurrection with the same SHA-256, per-IP limit) and a read-only `certificate` block on `GET /api/resurrections/{id}` for the stamp. Frontend: `Sigil`, `useRitual`, `CertificatePanel`, `Connectors`, CRT scanlines, stable label slots. Backend 313 passed, 1 skipped; frontend 93 passed; build OK; `npm run e2e:ritual` (playwright-core + Edge) passed: ritual done in 7.7 s, stamp matches the API.
+**Correction:** none
+**Kiro feature used:** spec
