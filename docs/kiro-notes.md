@@ -369,3 +369,11 @@
 **What Kiro did:** First canonical difference: row 26, column gdp_md (N, length 8, 0 decimals): source canonical "40000" (Decimal("40000")), table read-back canonical "4E+4" (asyncpg decoded the Postgres numeric as Decimal("4E+4")). The values are equal, so cell comparison and round trip passed; the canonical JSON used str(Decimal), which differs. Fix: one canonical_value() (Decimals in fixed-point with their own scale, so "12.50" and "12.5" still differ) used by canonical_checksum and the per-column SHA-256. Regression test fails on the old code and passes now; backend 399 passed, 1 skipped; the live API verifies the countries file (258 rows, all three checks).
 **Correction:** none
 **Kiro feature used:** chat
+
+## Spec 05 follow-up: schema inspector
+
+**Date:** 2026-12-03
+**User prompt:** Replace the field cards with a compact schema inspector (#, legacy field with byte range, DBF type badge, Postgres rename and actual type pill, header provenance), 8 rows by default with fade and "Show all", search and type chips with real counts, row click / arrow keys select and auto-expand the hex view, remove inference wording (summary).
+**What Kiro did:** SchemaTable.tsx; GET /api/resurrections/{id} now returns the table's actual column types (information_schema); FieldCard and the X-Ray's Inferred-label request removed (the labels API stays in the backend). Card-based tests now target rows; label lifecycle/slot tests and the Enter-on-card test removed with the features; new schema tests. Backend 400 passed, 1 skipped; frontend 131 passed; build OK; ritual e2e passes.
+**Correction:** none
+**Kiro feature used:** chat

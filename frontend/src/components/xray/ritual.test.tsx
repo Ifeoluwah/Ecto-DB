@@ -39,7 +39,7 @@ describe("resurrection ritual", () => {
     expect(stamp()).toBeNull();
     // Rows and cards are animated; the real text is in the DOM throughout
     expect(screen.getByTestId("hex-row-0").className).toContain("ritual-stream");
-    expect(screen.getByRole("article", { name: "NAME" }).className).toContain("ritual-rise");
+    expect(screen.getByTestId("field-row-NAME").className).toContain("ritual-rise");
     expect(screen.getByTestId("sha256")).toHaveTextContent("ab".repeat(32));
     expect(screen.getByTestId("sha256")).toHaveAttribute("data-resolved", "false");
 
@@ -60,7 +60,7 @@ describe("resurrection ritual", () => {
     expect(screen.getByTestId("records-loaded")).toHaveTextContent("1 of 1 in header");
     expect(screen.getByTestId("sha256")).toHaveAttribute("data-resolved", "true");
     expect(screen.queryByTestId("sha256-scramble")).toBeNull();
-    expect(screen.getByRole("article", { name: "NAME" }).className).not.toContain("ritual-rise");
+    expect(screen.getByTestId("field-row-NAME").className).not.toContain("ritual-rise");
   });
 
   it("shows a red stamp naming the failed check when verification failed", async () => {
@@ -105,31 +105,5 @@ describe("resurrection ritual", () => {
     await open(withCert(null));
     expect(stamp()).toHaveTextContent("NO CERTIFICATE RECORDED");
     expect(within(screen.getByTestId("certificate-panel")).getByText("not recorded")).toBeInTheDocument();
-  });
-
-  it("reserves each label slot while labels are pending", async () => {
-    setReducedMotion(true);
-    let release: (r: Reply) => void = () => {};
-    const pending = new Promise<Reply>((r) => (release = r));
-    mockFetch({
-      "GET /api/resurrections/res-1": { status: 200, body: withCert(CERT) },
-      "POST /api/resurrections/res-1/labels": () => pending,
-    });
-    render(<XRay id="res-1" />);
-    await screen.findByRole("heading", { name: "Hex-to-Soul X-Ray" });
-    const name = screen.getByRole("article", { name: "NAME" });
-    const slot = within(name).getByTestId("label-pending");
-    expect(slot.className).toContain("min-h-[3.75rem]");
-    await act(async () => {
-      release({
-        status: 200,
-        body: { labels: { NAME: "County name" }, engine: "Groq", model: "m", fallback_reason: null, created_at: null, cached: false, redaction_count: 0 },
-      });
-    });
-    const label = await within(name).findByTestId("inferred-label");
-    expect(label.className).toContain("min-h-[3.75rem]"); // same slot height: no layout shift
-    expect(within(screen.getByRole("article", { name: "TEL_NO" })).getByTestId("label-none").className).toContain(
-      "min-h-[3.75rem]"
-    );
   });
 });

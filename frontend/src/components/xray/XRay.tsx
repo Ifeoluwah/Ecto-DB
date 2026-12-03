@@ -4,7 +4,6 @@ import {
   getProof,
   getResurrection,
   recalledVerification,
-  requestLabelsOnce,
   type CheckResult,
   type ResurrectionDetail,
 } from "../../api";
@@ -14,9 +13,9 @@ import { progress, RITUAL, spansIgnited, stampOutcome } from "../../lib/ritual";
 import { CertificatePanel } from "./CertificatePanel";
 import { Connectors } from "./Connectors";
 import { EncodingCallout } from "./EncodingCallout";
-import { FieldCard } from "./FieldCard";
 import { HeaderFacts } from "./HeaderFacts";
 import { HexDump, HexLegend, type ByteRange } from "./HexDump";
+import { SchemaTable } from "./SchemaTable";
 import { ShaLine } from "./ShaLine";
 import { prefersReducedMotion, useRitual } from "./useRitual";
 
@@ -25,17 +24,6 @@ type State =
   | { kind: "missing" }
   | { kind: "error"; message: string }
   | { kind: "ready"; detail: ResurrectionDetail };
-
-type Inferred =
-  | { kind: "pending" }
-  | { kind: "hidden" }
-  | {
-      kind: "ready";
-      labels: Record<string, string>;
-      engine: string | null;
-      model: string | null;
-      fallbackReason: string | null;
-    };
 
 // Which pane the highlight came from: the other pane scrolls to follow it.
 type Source = "hex" | "side";
@@ -106,7 +94,6 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
   const sideRef = useRef<HTMLDivElement>(null);
   const hexSectionRef = useRef<HTMLElement>(null);
   const [highlight, setHighlight] = useState<{ key: string | null; source: Source }>({ key: null, source: "hex" });
-  const [inferred, setInferred] = useState<Inferred>({ kind: "pending" });
   // Per-check results, re-checked against the stored source. Null while loading,
   // or when the source file is not stored (then the dots stay grey).
   const [checks, setChecks] = useState<CheckResult[] | null>(null);
@@ -234,32 +221,11 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
     }
   }, [highlight, expanded, firstOffset, jumpTo]);
 
-  // Inferred labels are optional: one request per open; any failure (503 when
-  // no engine is available, network error) leaves them hidden.
-  useEffect(() => {
-    let cancelled = false;
-    setInferred({ kind: "pending" });
-    requestLabelsOnce(detail.id)
-      .then((r) => {
-        if (!cancelled)
-          setInferred({
-            kind: "ready",
-            labels: r.labels ?? {},
-            engine: r.engine ?? null,
-            model: r.model ?? null,
-            fallbackReason: r.fallback_reason ?? null,
-          });
-      })
-      .catch(() => {
-        if (!cancelled) setInferred({ kind: "hidden" });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [detail.id]);
-
   const active = highlight.key ?? pinned;
-  const labels = inferred.kind === "ready" ? inferred : null;
+  const columnTypes = useMemo(
+    () => (detail.columns ? new Map(detail.columns.map((c) => [c.name, c.data_type])) : null),
+    [detail.columns]
+  );
 
   return (
     <div className="space-y-4" data-testid="xray" data-ritual={done ? "done" : "running"}>
@@ -304,7 +270,7 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
             sideRef={sideRef}
             activeGroup={active}
             visible={connectorsOn}
-            version={`${runKey}:${inferred.kind}:${detail.field_list.length}`}
+            version={`${runKey}:${detail.field_list.length}`}
           />
         )}
         <section ref={hexSectionRef} aria-labelledby="hex-heading" className="panel crt min-w-0 self-start p-4" data-testid="hex-panel" data-expanded={expanded ? "true" : "false"}>
@@ -388,33 +354,16 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
             languageDriver={facts.languageDriver}
             evidence={detail.encoding_evidence ?? null}
           />
-          <section aria-labelledby="fields-heading" className="space-y-3">
-            <h2 id="fields-heading" className="label-caps">
-              Fields ({detail.field_list.length})
-            </h2>
-            <p aria-live="polite" data-testid="engine-note" className="min-h-[1rem] text-xs text-dust">
-              {inferred.kind === "pending" && "Inferring labels…"}
-              {labels?.engine &&
-                `Inferred labels by ${labels.engine}${labels.model ? ` (${labels.model})` : ""}${
-                  labels.fallbackReason ? `. Skipped first: ${labels.fallbackReason}.` : "."
-                }`}
-            </p>
-            {detail.field_list.map((f, i) => (
-              <FieldCard
-                key={`${f.name}-${i}-${runKey}`}
-                animate={animating}
-                labelSlot={inferred.kind === "pending" ? "pending" : inferred.kind === "ready" ? "ready" : "none"}
-                field={f}
-                index={i}
-                active={active === fieldKey(f.name)}
-                onActivate={fromSide}
-                onSelect={selectField}
-                label={labels?.labels[f.name]}
-                labelEngine={labels?.engine}
-                labelModel={labels?.model}
-              />
-            ))}
-          </section>
+          <SchemaTable
+            key={`schema-${runKey}`}
+            animate={animating}
+            fields={detail.field_list}
+            columnTypes={columnTypes}
+            activeGroup={active}
+            selectedGroup={pinned}
+            onActivate={fromSide}
+            onSelect={selectField}
+          />
         </div>
       </div>
     </div>

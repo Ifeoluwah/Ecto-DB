@@ -64,6 +64,8 @@ export type ResurrectionDetail = ResurrectionSummary & {
   raw_header_bytes: string; // base64
   encoding_evidence?: EncodingEvidence | null;
   certificate?: Certificate | null;
+  /** The table's actual Postgres column types; null if the table no longer exists. */
+  columns?: { name: string; data_type: string }[] | null;
 };
 
 /** One verification check with short evidence; on failure, the first difference (PII-redacted). */

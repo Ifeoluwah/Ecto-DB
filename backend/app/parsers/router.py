@@ -157,8 +157,21 @@ async def get_resurrection(resurrection_id: str) -> JSONResponse:
             "property_test_example_count": cert["property_test_example_count"],
         }
 
+    # The table's actual Postgres column types (null if the table was dropped).
+    async with readonly_pool.acquire() as conn:
+        col_rows = await conn.fetch(
+            """
+            SELECT column_name, data_type FROM information_schema.columns
+             WHERE table_schema = 'resurrected' AND table_name = $1
+             ORDER BY ordinal_position
+            """,
+            row["target_table"],
+        )
+    columns = [{"name": c["column_name"], "data_type": c["data_type"].upper()} for c in col_rows] or None
+
     return JSONResponse(content={
         "certificate": certificate,
+        "columns": columns,
         "id": str(row["id"]),
         "source_filename": row["source_filename"],
         "source_sha256": row["source_sha256"],

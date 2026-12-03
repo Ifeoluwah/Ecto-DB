@@ -92,7 +92,7 @@ try {
     .locator('[data-testid="connectors"] path[data-group^="field:"], [data-testid="connectors"] path[data-group]')
     .first()
     .getAttribute("data-group");
-  await page.locator(`article[data-group="${group}"], dl [data-group="${group}"][tabindex]`).first().hover();
+  await page.locator(`tr[data-group="${group}"], dl [data-group="${group}"][tabindex]`).first().hover();
   await page.waitForTimeout(400);
   const activeLine = page.locator('[data-testid="connectors"] path[data-active="true"]');
   check(

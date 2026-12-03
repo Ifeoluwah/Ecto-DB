@@ -27,7 +27,7 @@ async function open(detail = makeDetail(), labels?: Reply | (() => Reply | Promi
 
 const spanCells = () => Array.from(document.querySelectorAll<HTMLElement>("[data-span]"));
 const cells = (group: string) => spanCells().filter((c) => c.dataset.group === group);
-const card = (name: string) => screen.getByRole("article", { name });
+const card = (name: string) => screen.getByTestId(`field-row-${name}`);
 
 describe("1. colour by span kind", () => {
   it("classifies spans", () => {
@@ -89,8 +89,8 @@ describe("2. strong linked hover and focus", () => {
     expect(telName.style.boxShadow).toContain("0 0 8px rgba(111, 211, 232, 0.55)");
     expect(telName.style.boxShadow).toContain("inset 0 1px 0");
     // The card gets a 2px outline and glow
-    expect(card("TEL_NO").className).toContain("outline-2");
-    expect(card("TEL_NO").className).toContain("shadow-glow");
+    expect(card("TEL_NO")).toHaveAttribute("data-active", "true");
+    expect(card("TEL_NO").className).toContain("bg-ghost/5");
 
     fireEvent.mouseLeave(card("TEL_NO"));
     expect(spanCells().every((c) => c.dataset.state === "idle")).toBe(true);
@@ -163,48 +163,6 @@ describe("4. time of death", () => {
     expect(dormancy("2026-11-20", new Date(2026, 11, 2))).toBe("dormant less than a month");
     expect(dormancy("2030-01-01", new Date(2026, 11, 2))).toBe("dated after today");
     expect(monthsBetween("2019-08-02", new Date(2026, 11, 2))).toBe(88);
-  });
-});
-
-describe("5. Inferred labels lifecycle", () => {
-  it("shows 'Inferring labels…' while pending, then the labels", async () => {
-    let release: () => void = () => {};
-    await open(makeDetail(), () =>
-      new Promise<Reply>((resolve) => {
-        release = () =>
-          resolve({
-            status: 200,
-            body: {
-              labels: { NAME: "County name" },
-              engine: "Groq",
-              model: "openai/gpt-oss-120b",
-              fallback_reason: "Kiro: disabled",
-              created_at: null,
-              cached: false,
-              redaction_count: 0,
-            },
-          });
-      })
-    );
-    expect(screen.getByTestId("engine-note")).toHaveTextContent("Inferring labels…");
-    await act(async () => release());
-    const block = await within(card("NAME")).findByTestId("inferred-label");
-    expect(within(block).getByText("Inferred")).toBeInTheDocument();
-    expect(within(block).getByText("by Groq")).toBeInTheDocument();
-    expect(screen.getByTestId("engine-note")).not.toHaveTextContent("Inferring");
-  });
-
-  it("calls the labels endpoint once per open, even under React StrictMode", async () => {
-    const detail = makeDetail();
-    const { calls } = serve(detail);
-    render(
-      <StrictMode>
-        <XRay id={detail.id} />
-      </StrictMode>
-    );
-    await screen.findByRole("heading", { name: "Hex-to-Soul X-Ray" });
-    await waitFor(() => expect(screen.getByTestId("engine-note")).toBeEmptyDOMElement());
-    expect(calls.filter((c) => c.key === `POST /api/resurrections/${detail.id}/labels`)).toHaveLength(1);
   });
 });
 

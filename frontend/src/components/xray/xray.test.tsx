@@ -21,7 +21,8 @@ async function open(detail = makeDetail()) {
 }
 
 const cells = (group: string) => Array.from(document.querySelectorAll<HTMLElement>(`[data-group="${group}"][data-span]`));
-const card = (name: string) => screen.getByRole("article", { name });
+// One schema row per field (spec 05 follow-up: the schema inspector replaced the field cards)
+const card = (name: string) => screen.getByTestId(`field-row-${name}`);
 const fact = (label: string) => screen.getByText(label).closest<HTMLElement>("[data-group]")!;
 
 describe("X-Ray layout", () => {
@@ -71,32 +72,31 @@ describe("X-Ray layout", () => {
     expect(within(facts).getAllByText("Header-Extracted").length).toBeGreaterThanOrEqual(2);
   });
 
-  it("shows one card per field with type, column and Header-Extracted badge", async () => {
+  it("shows one schema row per field: legacy name, byte range, DBF type, actual Postgres type, header provenance", async () => {
     await open();
     const name = card("NAME");
-    expect(within(name).getByText("Character")).toBeInTheDocument();
-    expect(within(name).getByText("name")).toBeInTheDocument();
-    expect(within(name).getByText("TEXT")).toBeInTheDocument();
-    expect(within(name).getByText("Header-Extracted")).toBeInTheDocument();
+    expect(within(name).getByText("NAME")).toBeInTheDocument();
+    expect(within(name).getByTestId("byte-range")).toHaveTextContent("bytes 1–20");
+    expect(within(name).getByTestId("dbf-type")).toHaveTextContent("C(20)");
+    expect(within(name).getByTestId("pg-type")).toHaveTextContent("TEXT");
+    expect(within(name).getByText("header")).toBeInTheDocument();
+    expect(within(name).queryByTestId("pg-rename")).not.toBeInTheDocument(); // only lowercased
     const tel = card("TEL_NO");
-    expect(tel).toHaveTextContent("Numeric");
-    expect(tel).toHaveTextContent("length 10, 2 decimals");
-    expect(within(tel).getByText("tel_no")).toBeInTheDocument();
-    expect(within(tel).getByText("NUMERIC")).toBeInTheDocument();
-    expect(within(tel).queryByText("fallback: stored as text")).not.toBeInTheDocument();
+    expect(within(tel).getByTestId("byte-range")).toHaveTextContent("bytes 21–30");
+    expect(within(tel).getByTestId("dbf-type")).toHaveTextContent("N(10,2)");
+    expect(within(tel).getByTestId("pg-type")).toHaveTextContent("NUMERIC");
   });
 
-  it("marks fallback columns as stored as text", async () => {
+  it("shows the column a fallback field was actually stored in: TEXT", async () => {
     await open(
       makeDetail({
         fields: [{ name: "AMOUNT", type: "N", length: 8, decimals: 2, fallback: true }],
       })
     );
     const amount = card("AMOUNT");
-    expect(within(amount).getByText(/fallback: stored as text/)).toBeInTheDocument();
-    expect(within(amount).getByText("TEXT")).toBeInTheDocument();
+    expect(within(amount).getByTestId("dbf-type")).toHaveTextContent("N(8,2)");
+    expect(within(amount).getByTestId("pg-type")).toHaveTextContent("TEXT");
   });
-
   it("accepts byte_map and field_list as arrays too", async () => {
     await open(makeDetail({ asStrings: false }));
     expect(card("TEL_NO")).toBeInTheDocument();

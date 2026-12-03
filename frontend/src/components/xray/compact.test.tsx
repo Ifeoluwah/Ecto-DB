@@ -77,24 +77,17 @@ describe("X-Ray layout", () => {
     expect(renderedRows()).toEqual([0, 1, 2, 3, 6, 7]);
   });
 
-  it("clicking a field card auto-expands and highlights that field's bytes", async () => {
+  it("clicking a schema row auto-expands and highlights that field's bytes", async () => {
     await open();
     expect(cells("field:TEL_NO")).toHaveLength(0); // row 4 is hidden in the compact card
-    await userEvent.click(screen.getByRole("article", { name: "TEL_NO" }));
+    await userEvent.click(screen.getByTestId("field-row-TEL_NO"));
     expect(panel()).toHaveAttribute("data-expanded", "true");
     const tel = cells("field:TEL_NO");
     expect(tel).toHaveLength(28);
     // Pinned: still highlighted after the pointer leaves the card
-    fireEvent.mouseLeave(screen.getByRole("article", { name: "TEL_NO" }));
+    fireEvent.mouseLeave(screen.getByTestId("field-row-TEL_NO"));
     expect(cells("field:TEL_NO").every((c) => c.dataset.active === "true")).toBe(true);
     expect(panel().scrollIntoView).toHaveBeenCalled();
-  });
-
-  it("the Enter key on a field card does the same", async () => {
-    await open();
-    act(() => screen.getByRole("article", { name: "NAME" }).focus());
-    fireEvent.keyDown(screen.getByRole("article", { name: "NAME" }), { key: "Enter" });
-    expect(panel()).toHaveAttribute("data-expanded", "true");
   });
 
   it("searches by field name and by record number", async () => {
