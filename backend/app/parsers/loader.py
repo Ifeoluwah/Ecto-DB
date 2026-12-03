@@ -156,6 +156,18 @@ async def load(
                 field_list_json,
                 raw_header_bytes,
             )
+            # Keep the source file (spec 06 R1), deduplicated by SHA-256, in
+            # the same transaction: no resurrection without its source.
+            await conn.execute(
+                """
+                INSERT INTO lazarus_meta.source_files (sha256, filename, bytes)
+                VALUES ($1, $2, $3)
+                ON CONFLICT (sha256) DO NOTHING
+                """,
+                source_sha256,
+                filename,
+                raw_bytes,
+            )
 
     return LoadResult(
         table_name=table_name,

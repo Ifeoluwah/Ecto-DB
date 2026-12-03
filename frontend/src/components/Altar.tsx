@@ -8,6 +8,7 @@ const MAX_BYTES = 50 * 1024 * 1024;
 type Status =
   | { kind: "idle" }
   | { kind: "uploading"; message: string }
+  | { kind: "already"; id: string; createdAt: string | null; verified: boolean }
   | { kind: "error"; message: string; hint?: string };
 
 function describe(err: unknown): { message: string; hint?: string } {
@@ -65,17 +66,30 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
     choose(e.dataTransfer.files?.[0]);
   };
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
+  const upload = async (force: boolean) => {
     if (!file || status.kind === "uploading") return;
     setStatus({ kind: "uploading", message: `Parsing, loading and verifying ${file.name}…` });
     try {
-      const result = await resurrect(file, encoding || null);
+      const result = await resurrect(file, encoding || null, force);
+      if (result.already_resurrected) {
+        setStatus({
+          kind: "already",
+          id: result.resurrection_id,
+          createdAt: result.created_at ?? null,
+          verified: result.verification?.round_trip_verified === true,
+        });
+        return;
+      }
       setStatus({ kind: "idle" });
       onResurrected(result.resurrection_id);
     } catch (err) {
       setStatus({ kind: "error", ...describe(err) });
     }
+  };
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    void upload(false);
   };
 
   const tryCensus = async () => {
@@ -182,6 +196,37 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
         <p aria-live="polite" className="min-h-[1.25rem] text-sm text-ash">
           {status.kind === "uploading" ? status.message : ""}
         </p>
+
+        {status.kind === "already" && (
+          <div
+            role="status"
+            data-testid="already-resurrected"
+            className="w-full max-w-xl rounded-md border border-ghost/50 bg-crypt p-4 text-sm"
+          >
+            <p className="text-bone">
+              Already resurrected
+              {status.createdAt ? ` on ${new Date(status.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : ""}
+              {status.verified ? " · certificate ✓" : ""}
+            </p>
+            <p className="mt-1 text-ash">These exact bytes (same SHA-256) were already loaded and verified, so nothing new was created.</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => onResurrected(status.id)}
+                className="rounded-md bg-ghost px-4 py-1.5 text-sm font-medium text-crypt"
+              >
+                Open X-Ray
+              </button>
+              <button
+                type="button"
+                onClick={() => void upload(true)}
+                className="rounded-md border border-edge px-4 py-1.5 text-sm text-bone hover:border-ghost/60"
+              >
+                Resurrect again
+              </button>
+            </div>
+          </div>
+        )}
 
         {status.kind === "error" && (
           <div role="alert" className="w-full max-w-xl rounded-md border border-blood/50 bg-crypt p-4 text-sm">

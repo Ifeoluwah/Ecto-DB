@@ -10,6 +10,7 @@ GET  /api/resurrections/{id} — single resurrection (raw_header_bytes base64-en
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import logging
 
@@ -39,16 +40,27 @@ def _get_pools():
 async def resurrect(
     file: UploadFile = File(...),
     encoding: str | None = Form(default=None),
+    force: bool = False,
 ) -> JSONResponse:
     ingestor_pool, readonly_pool = _get_pools()
     data = await file.read()
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="File exceeds 50 MB limit")
+    # Idempotent uploads (spec 06 R1.3): the same bytes with a verified
+    # resurrection are returned as-is unless force=true. An explicit encoding
+    # override is a different request, so it always resurrects.
+    if not force and not encoding:
+        from ..demo.router import find_verified
+        found = await find_verified(readonly_pool, hashlib.sha256(data).hexdigest())
+        if found is not None:
+            return JSONResponse(content={**found, "already_resurrected": True}, status_code=200)
     try:
         body = await resurrect_bytes(
             data, file.filename or "upload.dbf", encoding, ingestor_pool, readonly_pool
         )
     except PipelineError as exc:
         raise HTTPException(status_code=exc.status, detail=exc.detail) from None
-    return JSONResponse(content=body, status_code=200)
+    return JSONResponse(content={**body, "already_resurrected": False}, status_code=200)
 
 # ---------------------------------------------------------------------------
 # GET /api/resurrections

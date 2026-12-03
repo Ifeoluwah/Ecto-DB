@@ -47,7 +47,7 @@ async def find_verified(readonly_pool, sha: str) -> dict | None:
     async with readonly_pool.acquire() as conn:
         row = await conn.fetchrow(
             """
-            SELECT r.id, r.target_table, r.encoding, r.encoding_source,
+            SELECT r.id, r.target_table, r.encoding, r.encoding_source, r.created_at,
                    c.id AS certificate_id, c.loaded_record_count,
                    c.normalised_table_checksum, c.property_test_example_count
               FROM lazarus_meta.resurrections r
@@ -68,6 +68,7 @@ async def find_verified(readonly_pool, sha: str) -> dict | None:
         return None
     return {
         "resurrection_id": str(row["id"]),
+        "created_at": row["created_at"].isoformat(),
         "table_name": row["target_table"],
         "row_count": row["loaded_record_count"],
         "encoding": row["encoding"],

@@ -299,3 +299,11 @@
 **What Kiro did:** `.kiro/agents/lazarus-archivist.md` (Markdown agent format, tools limited to `@lazarus-db/*`, deny rules for shell/fs_write/web); power in Agent Plugins format (`plugin.json`, `mcp.json`, `dev.kiro/INSTRUCTIONS.md`, `dev.kiro/steering/safe-legacy-data.md`); README section. Agent loaded and refused shell and file writes; its MCP calls failed "Not connected" (IDE session stale after a container rebuild). Power import and keyword activation not tested: it is a Powers-panel action Kiro cannot perform.
 **Correction:** none
 **Kiro feature used:** custom agent, power
+
+## Spec 06: ghost-diff-and-certificate
+
+**Date:** 2026-12-03
+**User prompt:** Create and implement spec 06-ghost-diff-and-certificate on Autopilot in priority order A-F, committing and pushing after each task (summary). Task A.
+**What Kiro did:** Migration 005 lazarus_meta.source_files (SHA-256 PK, 50 MB CHECK); loader stores the source in the same transaction; startup backfill of matching sample files; POST /api/resurrect returns already_resurrected unless force=true; Altar notice with Open X-Ray / Resurrect again. Backend 355 passed, 1 skipped; frontend 103 passed.
+**Correction:** none
+**Kiro feature used:** spec

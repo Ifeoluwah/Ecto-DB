@@ -84,6 +84,8 @@ export type ResurrectResult = {
   warnings: string[];
   verification?: Verification;
   reused?: boolean; // demo endpoint: an existing verified resurrection was returned
+  already_resurrected?: boolean; // upload: same bytes already have a verified resurrection
+  created_at?: string;
 };
 
 export type LabelsResponse = {
@@ -172,12 +174,13 @@ export async function getResurrection(id: string): Promise<ResurrectionDetail> {
 
 export async function resurrect(
   file: File,
-  encoding: string | null
+  encoding: string | null,
+  force = false
 ): Promise<ResurrectResult> {
   const form = new FormData();
   form.append("file", file, file.name);
   if (encoding) form.append("encoding", encoding);
-  const res = await fetch("/api/resurrect", { method: "POST", body: form });
+  const res = await fetch(force ? "/api/resurrect?force=true" : "/api/resurrect", { method: "POST", body: form });
   if (!res.ok) throw await errorFrom(res);
   return remember((await res.json()) as ResurrectResult);
 }

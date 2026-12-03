@@ -57,6 +57,8 @@ async def lifespan(app: FastAPI):
     from .seance.presets import startup_check
     from .tools.router import api_context
     await startup_check(api_context())
+    from .verifier.source import backfill_sample_sources
+    await backfill_sample_sources(api_context())
     yield
     await close_pools()
 

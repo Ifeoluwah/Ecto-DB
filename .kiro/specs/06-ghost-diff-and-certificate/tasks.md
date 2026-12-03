@@ -6,9 +6,9 @@ Priority order. Each task ends with its check passing, a kiro-notes entry, a com
 
 ## Task A: Keep the source file (R1)
 
-- [ ] Migration `005-source-files.sql`; loader stores the source in the same transaction; startup backfill of matching sample files.
-- [ ] `POST /api/resurrect` idempotent (`already_resurrected`, `force`); Altar notice with "Resurrect again".
-- [ ] Tests: dedupe, same transaction, idempotency, force; Altar notice.
+- [x] Migration `005-source-files.sql`; loader stores the source in the same transaction; startup backfill of matching sample files.
+- [x] `POST /api/resurrect` idempotent (`already_resurrected`, `force`); Altar notice with "Resurrect again".
+- [x] Tests: dedupe, same transaction, idempotency, force; Altar notice.
 
 ## Task B: Column-level proof (R2)
 
