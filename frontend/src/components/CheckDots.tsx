@@ -42,7 +42,7 @@ export function CheckDotsButton({ checks, open, onToggle, panelId }: DotsProps) 
         onClick={onToggle}
         className="flex items-center gap-1.5 rounded-full border border-edge px-2 py-1 hover:border-ghost/60"
       >
-        {ORDER.map((id) => {
+        {ORDER.map((id, i) => {
           const c = byId.get(id);
           const tone = !c
             ? "bg-dust"
@@ -57,7 +57,9 @@ export function CheckDotsButton({ checks, open, onToggle, panelId }: DotsProps) 
               title={`${NAME[id]}: ${resultText(c)}`}
               onMouseEnter={() => setHovered(id)}
               onMouseLeave={() => setHovered(null)}
-              className={`inline-block h-2.5 w-2.5 rounded-full ${tone}`}
+              // On completion the dots turn green or red one after another.
+              style={{ transitionDelay: `ms` }}
+              className={`inline-block h-2.5 w-2.5 rounded-full transition-colors duration-200 ${tone}`}
             />
           );
         })}

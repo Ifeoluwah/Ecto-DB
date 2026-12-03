@@ -466,15 +466,15 @@ export type GhostPage = {
   records: GhostRecord[];
 };
 
-async function getJson<T>(url: string): Promise<T> {
-  const res = await fetch(url);
+async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
+  const res = await fetch(url, signal ? { signal } : undefined);
   if (!res.ok) throw await errorFrom(res);
   return (await res.json()) as T;
 }
 
 const rid = (id: string) => encodeURIComponent(id);
 
-export const getProof = (id: string) => getJson<Proof>(`/api/resurrections/${rid(id)}/proof`);
+export const getProof = (id: string, signal?: AbortSignal) => getJson<Proof>(`/api/resurrections/${rid(id)}/proof`, signal);
 export const getNaive = (id: string) => getJson<NaiveSimulation>(`/api/resurrections/${rid(id)}/naive`);
 export const getGhost = (id: string, row = 1) => getJson<GhostPage>(`/api/resurrections/${rid(id)}/ghost?row=${row}&limit=20`);
 export const manifestUrl = (id: string) => `/api/resurrections/${rid(id)}/manifest`;

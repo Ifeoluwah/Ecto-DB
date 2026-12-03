@@ -23,6 +23,8 @@ function withCert(certificate: Certificate | null): ResurrectionDetail {
 async function open(detail: ResurrectionDetail, labels: Reply = { status: 503, body: { detail: "none" } }) {
   mockFetch({
     [`GET /api/resurrections/${detail.id}`]: { status: 200, body: detail },
+    // Source not stored: the re-check cannot run, so the stored certificate decides the stamp
+    [`GET /api/resurrections/${detail.id}/proof`]: { status: 409, body: { detail: "source not stored" } },
     [`POST /api/resurrections/${detail.id}/labels`]: labels,
   });
   render(<XRay id={detail.id} />);
@@ -66,6 +68,7 @@ describe("resurrection ritual", () => {
   it("shows a red stamp naming the failed check when verification failed", async () => {
     setReducedMotion(true);
     await open(withCert({ ...CERT, round_trip_verified: false, loaded_record_count: 0 }));
+    await screen.findByTestId("ritual-stamp"); // lands once verification has completed
     expect(stamp()).toHaveTextContent("VERIFICATION FAILED · record count check");
     expect(stamp()).toHaveAttribute("data-outcome", "fail");
     expect(stamp()!.className).toContain("text-blood");
@@ -78,6 +81,7 @@ describe("resurrection ritual", () => {
       JSON.stringify({ record_count_ok: true, checksum_ok: true, round_trip_ok: false, round_trip_verified: false })
     );
     await open(withCert(CERT));
+    await screen.findByTestId("ritual-stamp"); // lands once verification has completed
     expect(stamp()).toHaveTextContent("VERIFICATION FAILED · round-trip export check");
   });
 
@@ -85,6 +89,7 @@ describe("resurrection ritual", () => {
     setReducedMotion(true);
     await open(withCert(CERT));
     expect(screen.getByTestId("xray")).toHaveAttribute("data-ritual", "done");
+    await screen.findByTestId("ritual-stamp"); // lands once verification has completed
     expect(stamp()).toHaveTextContent("0 RECORDS LOST · 0 VALUES ALTERED");
     expect(stamp()!.className).not.toContain("ritual-stamp");
     expect(document.querySelector(".ritual-stream, .ritual-rise, .ritual-type, .ritual-ignite")).toBeNull();
@@ -94,6 +99,7 @@ describe("resurrection ritual", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await open(withCert(CERT));
     fireEvent.click(screen.getByRole("button", { name: "Skip reveal" }));
+    await screen.findByTestId("ritual-stamp"); // lands once verification has completed
     expect(stamp()).toHaveTextContent("0 RECORDS LOST · 0 VALUES ALTERED");
     fireEvent.click(screen.getByRole("button", { name: "Replay reveal" }));
     expect(stamp()).toBeNull();

@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   ApiError,
-  getProof,
   getResurrection,
   recalledVerification,
-  type CheckResult,
   type ResurrectionDetail,
 } from "../../api";
 import { buildByteIndex, buildModel, fieldKey, headerFacts } from "../../lib/byteMap";
@@ -19,6 +17,7 @@ import { SchemaTable } from "./SchemaTable";
 import { ShaLine } from "./ShaLine";
 import { prefersReducedMotion, useRitual } from "./useRitual";
 import { inViewport, scrollWithin } from "../../lib/scrollWithin";
+import { useProof } from "../../lib/useProof";
 
 type State =
   | { kind: "loading" }
@@ -100,22 +99,9 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
     source: "hex",
     follow: false,
   });
-  // Per-check results, re-checked against the stored source. Null while loading,
-  // or when the source file is not stored (then the dots stay grey).
-  const [checks, setChecks] = useState<CheckResult[] | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    getProof(detail.id)
-      .then((p) => {
-        if (!cancelled) setChecks(p.check_results ?? null);
-      })
-      .catch(() => {
-        if (!cancelled) setChecks(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [detail.id]);
+  // The re-check against the stored source: loading, ready, unavailable (source
+  // not stored) or error / timeout with Retry.
+  const recheck = useProof(detail.id);
   // Compact preview by default; "Show full X-Ray" renders every row (virtually).
   const [expanded, setExpanded] = useState(false);
   // A field or record chosen by click or search stays highlighted after the pointer leaves.
@@ -273,7 +259,7 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
         </div>
       </div>
 
-      <CertificatePanel certificate={certificate} rowCount={rowCount} outcome={outcome} t={t} animating={animating} checks={checks} />
+      <CertificatePanel certificate={certificate} rowCount={rowCount} outcome={outcome} t={t} animating={animating} verification={recheck} fields={detail.field_list.length} />
 
       <div ref={wrapRef} className="relative grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
         {connectorsOn && (

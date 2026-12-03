@@ -4,6 +4,8 @@ import type { HeaderFacts } from "../../lib/byteMap";
 import { dormancy, formatHeaderDate } from "../../lib/time";
 import { Badge } from "../Badge";
 import { CheckDots } from "../CheckDots";
+import { PendingDots, VerifyError, VerifyingLine } from "../VerifyStatus";
+import type { ProofState } from "../../lib/useProof";
 
 const METRIC_LABEL: Record<ProofMetric, string> = {
   non_null: "non-null",
@@ -61,6 +63,91 @@ export function ProofGrid({ proof }: { proof: Proof }) {
         </tbody>
       </table>
     </div>
+  );
+}
+
+function Skeleton({ w = "w-16" }: { w?: string }) {
+  return <span aria-hidden="true" data-testid="skeleton" className={`inline-block h-3.5 ${w} animate-pulse rounded bg-edge align-middle`} />;
+}
+
+/**
+ * The certificate while its verification is pending, failed, or cannot run.
+ * Same structure and height as the finished card, with skeleton values, so
+ * nothing jumps when the results arrive. Never an empty card.
+ */
+export function CertificatePending({
+  state,
+  elapsedMs,
+  onRetry,
+  facts,
+  records,
+  fields,
+}: {
+  state: ProofState;
+  elapsedMs: number;
+  onRetry: () => void;
+  facts: HeaderFacts;
+  records: number | null;
+  fields: number;
+}) {
+  return (
+    <section aria-labelledby="ghost-cert-heading" data-testid="ghost-certificate" data-state={`pending-${state.kind}`} aria-busy={state.kind === "loading"} className="panel space-y-4 p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="ghost-cert-heading" className="label-caps">
+          Resurrection Certificate
+        </h2>
+        <Badge tone="neutral" title="Record counts, SHA-256 checksums and a DBF round-trip export">
+          Hash-based verification
+        </Badge>
+      </div>
+      <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+        {["Records in header", "Records in table", "Property-test cases"].map((label) => (
+          <div key={label} className="flex justify-between gap-3">
+            <dt className="text-ash">{label}</dt>
+            <dd>
+              <Skeleton />
+            </dd>
+          </div>
+        ))}
+        <div className="flex justify-between gap-3">
+          <dt className="text-ash">Time of death</dt>
+          <dd className="text-right text-bone">
+            {facts.lastUpdate.iso ? `Last touched ${formatHeaderDate(facts.lastUpdate.iso)} · ${dormancy(facts.lastUpdate.iso)}` : "—"}
+          </dd>
+        </div>
+        <div className="sm:col-span-2">
+          <dt className="text-ash">Table checksum (SHA-256 of normalised values)</dt>
+          <dd>
+            <Skeleton w="w-full max-w-[32rem]" />
+          </dd>
+        </div>
+      </dl>
+      <div className="flex min-h-[2rem] flex-wrap items-center justify-end gap-3">
+        {state.kind === "loading" && (
+          <>
+            <VerifyingLine records={records} fields={fields} elapsedMs={elapsedMs} />
+            <PendingDots />
+          </>
+        )}
+        {state.kind === "error" && <VerifyError message={state.message} onRetry={onRetry} />}
+        {state.kind === "unavailable" && (
+          <p role="alert" className="text-sm text-ash" data-testid="verify-unavailable">
+            {state.message}
+          </p>
+        )}
+      </div>
+      <div>
+        <h3 className="label-caps mb-2">Column-level proof</h3>
+        <div className="max-h-[50vh] overflow-hidden rounded-md border border-edge" data-testid="proof-grid-skeleton">
+          {Array.from({ length: Math.min(fields, 14) }, (_, i) => (
+            <div key={i} className="flex h-[33px] items-center gap-4 border-t border-edge/60 px-3 first:border-t-0">
+              <Skeleton w="w-24" />
+              <Skeleton w="w-full" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
   );
 }
 

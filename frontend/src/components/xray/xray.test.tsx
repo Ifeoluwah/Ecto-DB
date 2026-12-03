@@ -9,6 +9,8 @@ import { XRay } from "./XRay";
 function serve(detail = makeDetail(), extra: Record<string, { status: number; body?: unknown }> = {}) {
   return mockFetch({
     [`GET /api/resurrections/${detail.id}`]: { status: 200, body: detail },
+    // Source not stored: the re-check cannot run, so the stored certificate decides the stamp
+    [`GET /api/resurrections/${detail.id}/proof`]: { status: 409, body: { detail: "source not stored" } },
     [`POST /api/resurrections/${detail.id}/labels`]: { status: 503, body: { detail: "LLM not configured" } },
     ...extra,
   });

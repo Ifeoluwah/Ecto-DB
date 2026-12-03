@@ -385,3 +385,11 @@
 **What Kiro did:** Highlight state now records whether it came from hover or focus; the follow effect runs on focus only and uses scrollWithin() (sets the container's scrollTop, no-op when the container does not scroll or the target is visible); the hex jump only scrolls when the row is out of view; selectField scrolls the page only on click and only if the hex section is off-screen; arrow keys never move the page. Two tests that asserted the old hover/focus scrollIntoView behaviour were rewritten to the new rule; new scroll.test.tsx. Frontend 138 passed; build OK; ritual e2e passes; live wheel-scroll over the hex view and schema rows: 0 backward jumps.
 **Correction:** the spec 05 "strong linked hover" polish made hover scroll the other pane with scrollIntoView, which scrolled the whole window and pulled the page back while scrolling. Hover now only highlights.
 **Kiro feature used:** chat
+
+## Certificate loading state
+
+**Date:** 2026-12-03
+**User prompt:** Certificate loading state on the X-Ray and Ghost Diff pages: grey pulsing dots, a status line from real progress only, elapsed timer; dots resolve then the stamp thumps in; error/timeout (>30 s) with Retry; reserved height; reduced motion (summary).
+**What Kiro did:** useProof() hook (GET /proof with a 30 s timeout and Retry); PendingDots, VerifyingLine, VerifyError. The backend runs all three checks in one request and reports no per-check progress, so the line is a single "verifying N records × M fields…" with no invented stages, and all dots resolve together when the result arrives. The stamp lands after the dots with a cert-thump (none with reduced motion). Ghost Diff loads the proof on its own, with a same-structure skeleton card. Ritual and X-Ray tests now mock /proof and wait for the stamp, which lands only after verification. Frontend 144 passed; build OK; live Census card height unchanged from loading to done (194.5 px); ritual e2e passes.
+**Correction:** none
+**Kiro feature used:** chat

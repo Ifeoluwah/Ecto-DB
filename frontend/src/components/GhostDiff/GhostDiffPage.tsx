@@ -3,23 +3,23 @@ import {
   ApiError,
   getGhost,
   getNaive,
-  getProof,
   getResurrection,
   listResurrections,
   type GhostPage,
   type NaiveSimulation,
-  type Proof,
   type ResurrectionDetail,
   type ResurrectionSummary,
 } from "../../api";
 import { headerFacts } from "../../lib/byteMap";
+import { useProof } from "../../lib/useProof";
 import { ghostHref, navigate, xrayHref } from "../../router";
-import { CertificateCard } from "./CertificateCard";
+import { CertificateCard, CertificatePending } from "./CertificateCard";
 import { NaiveHero } from "./NaiveHero";
 import { RecordSlider } from "./RecordSlider";
 import { Reverify } from "./Reverify";
 
-type Loaded = { detail: ResurrectionDetail; proof: Proof; naive: NaiveSimulation; ghost: GhostPage };
+// The certificate's proof loads on its own (useProof), so the rest of the page does not wait for it.
+type Loaded = { detail: ResurrectionDetail; naive: NaiveSimulation; ghost: GhostPage };
 type State = { kind: "loading" } | { kind: "empty" } | { kind: "error"; message: string } | { kind: "ready"; data: Loaded };
 
 function message(err: unknown): string {
@@ -64,9 +64,9 @@ export function GhostDiffPage({ id }: { id?: string }) {
     setState({ kind: "loading" });
     setCracked(false);
     setSelectedRow(null);
-    Promise.all([getResurrection(current), getProof(current), getNaive(current), getGhost(current, 1)])
-      .then(([detail, proof, naive, ghost]) => {
-        if (!cancelled) setState({ kind: "ready", data: { detail, proof, naive, ghost } });
+    Promise.all([getResurrection(current), getNaive(current), getGhost(current, 1)])
+      .then(([detail, naive, ghost]) => {
+        if (!cancelled) setState({ kind: "ready", data: { detail, naive, ghost } });
       })
       .catch((err) => {
         if (!cancelled) setState({ kind: "error", message: message(err) });
@@ -76,6 +76,7 @@ export function GhostDiffPage({ id }: { id?: string }) {
     };
   }, [current, choices]);
 
+  const verification = useProof(choices === null ? null : current);
   const facts = useMemo(() => (state.kind === "ready" ? headerFacts(state.data.detail.byte_map) : null), [state]);
 
   const goToRow = async (e: FormEvent) => {
@@ -191,9 +192,20 @@ export function GhostDiffPage({ id }: { id?: string }) {
             </p>
           </section>
 
-          <CertificateCard id={current} proof={state.data.proof} facts={facts} cracked={cracked}>
-            <Reverify id={current} onResult={(ok) => setCracked(!ok)} />
-          </CertificateCard>
+          {verification.state.kind === "ready" ? (
+            <CertificateCard id={current} proof={verification.state.proof} facts={facts} cracked={cracked}>
+              <Reverify id={current} onResult={(ok) => setCracked(!ok)} />
+            </CertificateCard>
+          ) : (
+            <CertificatePending
+              state={verification.state}
+              elapsedMs={verification.elapsedMs}
+              onRetry={verification.retry}
+              facts={facts}
+              records={state.data.detail.certificate?.loaded_record_count ?? (Number(facts.recordCount) || null)}
+              fields={state.data.detail.field_list.length}
+            />
+          )}
         </>
       )}
     </div>
