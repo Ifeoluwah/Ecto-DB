@@ -267,3 +267,9 @@
 **What Kiro did:** app/seance/schema.py (metadata-only scope), engine.py (prompt, extract_sql, one retry with Ring 1's error), service.py (guarded_query -> three-ring shape). 16 tests pass with a scripted engine: rejections, single retry, second failure blocked by Ring 1 and logged.
 **Correction:** none
 **Kiro feature used:** spec
+
+**Date:** 2026-12-03
+**User prompt:** Spec 03 on Autopilot (continued): Task 2, ask and SQL endpoints with rate limit.
+**What Kiro did:** POST /api/seance/ask (schema-only prompt, engine chain, one retry, guarded_query) and /api/seance/sql; per-IP limiter reusing spec 05's RateLimiter; demo lookup renamed find_verified. Tests assert the recorded engine payload has no cell values, the retry, blocked-at-ring-1 with HTTP 200, 503 with no engine, audit rows, 429. 26 seance tests pass.
+**Correction:** none
+**Kiro feature used:** spec

@@ -42,7 +42,7 @@ def client_key(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-async def _existing(readonly_pool, sha: str) -> dict | None:
+async def find_verified(readonly_pool, sha: str) -> dict | None:
     """The newest verified resurrection of these bytes whose table still exists."""
     async with readonly_pool.acquire() as conn:
         row = await conn.fetchrow(
@@ -108,7 +108,7 @@ async def demo_resurrect(request: Request, name: str = Query(...)) -> JSONRespon
     from ..db import pools
     sha = hashlib.sha256(data).hexdigest()
     async with _locks[name]:  # two first visits must not both create a table
-        found = await _existing(pools.readonly_pool, sha)
+        found = await find_verified(pools.readonly_pool, sha)
         if found is not None:
             return JSONResponse({**found, "reused": True})
         try:

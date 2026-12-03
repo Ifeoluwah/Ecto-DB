@@ -69,6 +69,8 @@ app.include_router(parsers_router)
 app.include_router(labels_router)
 app.include_router(tools_router)
 app.include_router(demo_router)
+from .seance.router import router as seance_router  # noqa: E402
+app.include_router(seance_router)
 
 
 # ---------------------------------------------------------------------------

@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     # POST /api/demo/resurrect: requests allowed per client IP per window.
     demo_rate_limit: int = 10
     demo_rate_window_s: float = 60.0
+    # Séance ask / SQL / preset runs: requests allowed per client IP per window.
+    seance_rate_limit: int = 20
+    seance_rate_window_s: float = 60.0
     # Use the first X-Forwarded-For address as the client IP. Only enable behind
     # a reverse proxy that sets it; otherwise clients could choose their own key.
     trust_forwarded_for: bool = False

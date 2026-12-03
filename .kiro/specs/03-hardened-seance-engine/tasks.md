@@ -17,8 +17,8 @@ Work in order. Each task ends with its check passing, a kiro-notes entry and a c
 
 ## Task 2: Ask and SQL endpoints with rate limit (R1, R2, R6)
 
-- [ ] `app/seance/router.py`: `POST /api/seance/ask`, `POST /api/seance/sql`; registered in `main.py`; per-IP limiter.
-- [ ] Tests: ask end to end with a recording mock transport (payload has no row data), 503 when no engine, 404 scope, blocked returns 200 with the ring, audit rows written, 429.
+- [x] `app/seance/router.py`: `POST /api/seance/ask`, `POST /api/seance/sql`; registered in `main.py`; per-IP limiter.
+- [x] Tests: ask end to end with a recording mock transport (payload has no row data), 503 when no engine, 404 scope, blocked returns 200 with the ring, audit rows written, 429.
 
 **Check:** `pytest backend/tests/seance -q` passes.
 
