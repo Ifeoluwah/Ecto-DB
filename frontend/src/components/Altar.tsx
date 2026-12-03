@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
-import { ApiError, demoResurrect, getGraveyard, resurrect, type GraveyardArchive } from "../api";
+import { ApiError, createProject, demoResurrect, getDemoProject, getGraveyard, resurrect, type GraveyardArchive } from "../api";
+import { rememberProject } from "../lib/projects";
+import { navigate, projectHref } from "../router";
 import { formatHeaderDate } from "../lib/time";
 import { RefusalCard } from "./RefusalCard";
 import { Sigil } from "./Sigil";
@@ -70,6 +72,92 @@ function useGraveyardSamples(): GraveyardArchive[] {
     };
   }, []);
   return archives;
+}
+
+/** "Create a project" (name, then open it) and "Open the demo project" when the seed made one (spec 10 R4.4). */
+export function ProjectStart() {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [demo, setDemo] = useState<{ id: string; name: string } | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    getDemoProject()
+      .then((d) => !cancelled && setDemo(d))
+      .catch(() => {}); // no demo project: the link is simply not shown
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const create = async () => {
+    if (!name.trim() || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const p = await createProject(name);
+      rememberProject(p.id, p.name);
+      navigate(projectHref(p.id));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail : "Could not reach the Lazarus DB API.");
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="flex flex-col items-center gap-2 text-xs" data-testid="project-start">
+      {!open ? (
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <span className="text-zinc-400">Several files that belong together?</span>
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            className="rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-zinc-300 hover:border-ghost/50 hover:text-bone"
+          >
+            Create a project
+          </button>
+          {demo && (
+            <a href={projectHref(demo.id)} className="text-zinc-300 underline decoration-white/20 underline-offset-2 hover:text-emerald-300">
+              Open the demo project
+            </a>
+          )}
+        </div>
+      ) : (
+        // A group, not a form: it sits inside the Altar's upload form, and forms cannot nest.
+        <div role="group" aria-label="New project" className="flex flex-wrap items-center justify-center gap-2">
+          <input
+            autoFocus
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter") return;
+              e.preventDefault(); // never submits the upload form around it
+              void create();
+            }}
+            maxLength={80}
+            placeholder="Project name"
+            aria-label="Project name"
+            className="w-56 rounded-md border border-edge bg-crypt px-2.5 py-1 text-sm text-bone placeholder:text-zinc-500"
+          />
+          <button
+            type="button"
+            onClick={() => void create()}
+            disabled={!name.trim() || busy}
+            className="rounded-md border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-1 text-sm text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-40"
+          >
+            {busy ? "Creating…" : "Create"}
+          </button>
+          <button type="button" onClick={() => setOpen(false)} className="px-1 text-zinc-400 hover:text-bone">
+            Cancel
+          </button>
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="text-rose-300">
+          {error}
+        </p>
+      )}
+    </div>
+  );
 }
 
 export function Altar({ onResurrected }: { onResurrected: (id: string) => void }) {
@@ -229,6 +317,8 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
             );
           })}
         </div>
+
+        <ProjectStart />
 
         <div className="flex flex-wrap items-end justify-center gap-4">
           <label className="flex flex-col gap-1 text-sm">

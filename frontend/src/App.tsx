@@ -5,12 +5,25 @@ import { Header } from "./components/Header";
 import { HistoryDrawer } from "./components/HistoryDrawer";
 import { GhostDiffPage } from "./components/GhostDiff/GhostDiffPage";
 import { GraveyardPage } from "./components/Graveyard/GraveyardPage";
+import { ProjectCrumb, useProject } from "./components/Project/ProjectCrumb";
+import { ProjectPage } from "./components/Project/ProjectPage";
 import { latestPerSource } from "./components/ResurrectionList";
 import { SeanceConsole } from "./components/Seance/SeanceConsole";
 import { XRay } from "./components/xray/XRay";
 import { forgetReveal } from "./components/xray/useRitual";
 import { useCurrentResurrection } from "./lib/current";
 import { navigate, useHashRoute, xrayHref } from "./router";
+
+/** A project file's X-Ray, under the breadcrumb "Project › file" (spec 10 R4.3). */
+function ProjectFileView({ projectId, fileId }: { projectId: string; fileId: string }) {
+  const project = useProject(projectId);
+  return (
+    <div className="space-y-3">
+      {project && <ProjectCrumb project={project} fileId={fileId} />}
+      <XRay key={fileId} id={fileId} />
+    </div>
+  );
+}
 
 export default function App() {
   const route = useHashRoute();
@@ -42,7 +55,12 @@ export default function App() {
   const historyCount = entries ? entries.filter((e) => !e.latest.is_test_run).length : null;
 
   // A resurrection named in the URL (X-Ray, History, the Ghost Diff picker) becomes the current one.
-  const routeId = route.view === "xray" || route.view === "ghost-diff" ? (route.id ?? null) : null;
+  const routeId =
+    route.view === "xray" || route.view === "ghost-diff"
+      ? (route.id ?? null)
+      : route.view === "project-file"
+        ? route.file
+        : null;
   useEffect(() => {
     if (routeId) setCurrent(routeId);
   }, [routeId, setCurrent]);
@@ -94,6 +112,8 @@ export default function App() {
         {route.view === "graveyard" && <GraveyardPage />}
         {route.view === "altar" && <Altar onResurrected={onResurrected} />}
         {route.view === "xray" && <XRay key={route.id} id={route.id} />}
+        {route.view === "project" && <ProjectPage key={route.id} id={route.id} />}
+        {route.view === "project-file" && <ProjectFileView projectId={route.id} fileId={route.file} />}
       </main>
     </div>
   );

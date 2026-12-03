@@ -8,10 +8,10 @@ Branch `feature/projects`. Each task ends with passing tests, a kiro-notes entry
 - [x] Tests: create; several files each verified; totals; ids unguessable; 404s; limits; audit and chain; single-file dedupe and listing unchanged; rate limit.
 
 ## Task B: Project page (R4)
-- [ ] Routes and the project page (totals strip, drop zone, file table), and the X-Ray inside a project with its breadcrumb.
-- [ ] Altar "Create a project" and "Open the demo project"; History drawer Projects section.
-- [ ] Seed the demo project (idempotent) and test it.
-- [ ] Tests: page totals and table, multi-file upload, Altar create flow, History projects.
+- [x] Routes and the project page (totals strip, drop zone, file table), and the X-Ray inside a project with its breadcrumb.
+- [x] Altar "Create a project" and "Open the demo project"; History drawer Projects section.
+- [x] Seed the demo project (idempotent) and test it.
+- [x] Tests: page totals and table, multi-file upload, Altar create flow, History projects.
 
 ## Task C: Project context everywhere (R5)
 - [ ] Current project in `lib/current.ts`; breadcrumb and switcher in X-Ray, Ghost Diff and Séance.

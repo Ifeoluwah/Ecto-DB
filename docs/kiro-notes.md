@@ -555,3 +555,8 @@
 - **What Kiro did:** Task A: spec docs in `.kiro/specs/10-projects/`; migration `008-projects.sql` (projects table, nullable `resurrections.project_id`); `project_id` through loader and pipeline; `app/projects/` API (create, detail with per-file status and totals, summary, demo id, multi-file upload), rate limit, `security_events` audit rows; single-file dedupe and listing limited to project-less files. 14 new tests; backend 512 passed (1 skipped).
 - **Correction:** none. Deviations flagged to the user: demo project named "Demo project: heritage archives" (no file is from Census 2000); projects are unlisted but their tables stay readable via the public GraphQL API, so History lists only projects this browser opened.
 - **Kiro feature used:** spec
+- **Date/time:** 2026-12-03
+- **User prompt:** "yes" (continue with Spec 10 Task B: project page, Altar "Create a project", History projects, demo project seed).
+- **What Kiro did:** Routes `#/project/<id>` and `#/project/<id>/file/<rid>`; `ProjectPage` (totals strip, multi-file drop zone with one request per file, compact file table with verification dots, time of death, tool totals); `ProjectCrumb` above a project file's X-Ray; Altar `ProjectStart` (create, open the demo project); History "Projects" section from `lib/projects.ts` (this browser's projects); seed adds the demo project (`seed_key` demo, idempotent). Browser check found the project form nested inside the Altar upload form (Create reloaded the page); it is now a group, with a test for no nested forms. Frontend 249 passed, backend 512 passed (1 skipped), tsc, build and e2e:altar OK.
+- **Correction:** none
+- **Kiro feature used:** spec
