@@ -39,11 +39,20 @@ function serve(extra: Record<string, Reply> = {}) {
   });
 }
 
+// jsdom fires hashchange as a later task, unlike a browser, which fires it as soon as the hash changes.
+// Both helpers wait for it, so a late event cannot make the app re-read a URL the page has since replaced.
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 async function go(hash: string) {
   await act(async () => {
     window.location.hash = hash;
     window.dispatchEvent(new HashChangeEvent("hashchange"));
+    await tick();
   });
+}
+/** Open the app at a URL, as a page load would. */
+async function startAt(hash: string) {
+  window.location.hash = hash;
+  await tick();
 }
 
 const navLink = (name: string) => within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name });
@@ -54,7 +63,7 @@ describe("navigation keeps the current resurrection", () => {
   it("X-Ray → Ghost Diff → back to X-Ray returns to the same resurrection (not the latest)", async () => {
     setReducedMotion(true);
     serve();
-    window.location.hash = "#/xray/res-A";
+    await startAt("#/xray/res-A");
     render(<App />);
     await screen.findByTestId("xray");
     expect(getCurrent()).toBe("res-A");
@@ -69,18 +78,19 @@ describe("navigation keeps the current resurrection", () => {
     expect(await screen.findByTestId("xray")).toBeInTheDocument();
   });
 
-  it('"+ New resurrection" opens the Altar without forgetting the current one', async () => {
+  it('"+ New resurrection" opens the Altar and clears the current one', async () => {
     setReducedMotion(true);
     serve();
-    window.location.hash = "#/xray/res-A";
+    await startAt("#/xray/res-A");
     render(<App />);
     const link = await screen.findByRole("link", { name: "+ New resurrection" });
     expect(link).toHaveAttribute("href", "#/altar");
+    fireEvent.click(link);
     await go(link.getAttribute("href")!);
     expect(screen.queryByTestId("xray")).not.toBeInTheDocument();
     expect(xrayTab()).toHaveAttribute("aria-current", "page"); // the Altar is under the same tab
-    expect(getCurrent()).toBe("res-A");
-    expect(xrayTab()).toHaveAttribute("href", "#/xray/res-A");
+    expect(getCurrent()).toBeNull();
+    expect(xrayTab()).toHaveAttribute("href", "#/altar");
     // History is untouched
     fireEvent.click(screen.getByRole("button", { name: "History" }));
     expect(await screen.findByText("parish.dbf")).toBeInTheDocument();
@@ -90,7 +100,7 @@ describe("navigation keeps the current resurrection", () => {
     setReducedMotion(true);
     setCurrent("res-A");
     serve();
-    window.location.hash = "#/ghost-diff";
+    await startAt("#/ghost-diff");
     render(<App />);
     await waitFor(() => expect(picker().value).toBe("res-A"));
     expect(xrayTab()).toHaveAttribute("href", "#/xray/res-A");
@@ -114,7 +124,7 @@ describe("navigation keeps the current resurrection", () => {
     setReducedMotion(true);
     setCurrent("res-A");
     const { calls } = serve({ "POST /api/seance/ask": { status: 503, body: { detail: "No answer engine available" } } });
-    window.location.hash = "#/seance";
+    await startAt("#/seance");
     render(<App />);
     await waitFor(() => expect((screen.getByRole("combobox", { name: "Archive" }) as HTMLSelectElement).value).toBe("res-A"));
     fireEvent.change(screen.getByLabelText("Your question"), { target: { value: "how many?" } });
@@ -127,7 +137,7 @@ describe("navigation keeps the current resurrection", () => {
   it("falls back to the Altar quietly when the stored id no longer exists", async () => {
     setCurrent("gone");
     serve();
-    window.location.hash = "#/xray/gone";
+    await startAt("#/xray/gone");
     render(<App />);
     await waitFor(() => expect(window.location.hash).toBe("#/altar"));
     await go(window.location.hash);
@@ -139,7 +149,7 @@ describe("navigation keeps the current resurrection", () => {
   it("drops a stale stored id even when the page does not show it", async () => {
     setCurrent("gone");
     serve();
-    window.location.hash = "#/graveyard";
+    await startAt("#/graveyard");
     render(<App />);
     await waitFor(() => expect(getCurrent()).toBeNull());
     expect(xrayTab()).toHaveAttribute("href", "#/altar");
@@ -148,14 +158,14 @@ describe("navigation keeps the current resurrection", () => {
   it("a full reload with no id in the URL starts fresh at the Altar", async () => {
     setReducedMotion(true);
     serve();
-    window.location.hash = "#/xray/res-A";
+    await startAt("#/xray/res-A");
     const first = render(<App />);
     await screen.findByTestId("xray");
     expect(getCurrent()).toBe("res-A");
     first.unmount();
     // Nothing is stored in the browser for the current resurrection
     expect(Object.keys(sessionStorage).filter((k) => k.includes("current"))).toEqual([]);
-    window.location.hash = "#/seance";
+    await startAt("#/seance");
     const { FreshApp, getFreshCurrent } = await reload();
     render(<FreshApp />);
     expect(getFreshCurrent()).toBeNull();
@@ -168,7 +178,7 @@ describe("only user choices set the current resurrection", () => {
   it("fresh load: Ghost Diff asks to pick one, selects nothing, and the Altar tab still opens the Altar", async () => {
     setReducedMotion(true);
     const { calls } = serve();
-    window.location.hash = "#/ghost-diff";
+    await startAt("#/ghost-diff");
     render(<App />);
     const pick = await screen.findByTestId("ghost-pick");
     expect(within(pick).getByRole("heading", { name: "Pick a resurrection" })).toBeInTheDocument();
@@ -188,7 +198,7 @@ describe("only user choices set the current resurrection", () => {
   it("choosing in the Ghost Diff picker, then the Altar tab opens that X-Ray", async () => {
     setReducedMotion(true);
     serve();
-    window.location.hash = "#/ghost-diff";
+    await startAt("#/ghost-diff");
     render(<App />);
     await screen.findByTestId("ghost-pick");
     fireEvent.change(picker(), { target: { value: "res-A" } });
@@ -202,7 +212,7 @@ describe("only user choices set the current resurrection", () => {
   it("a recent chip on the Ghost Diff also sets current", async () => {
     setReducedMotion(true);
     serve();
-    window.location.hash = "#/ghost-diff";
+    await startAt("#/ghost-diff");
     render(<App />);
     const chips = await screen.findAllByTestId("recent-chip");
     await go(chips[1].getAttribute("href")!);
@@ -212,7 +222,7 @@ describe("only user choices set the current resurrection", () => {
   it("with an empty History, the Ghost Diff offers the sample chips", async () => {
     setReducedMotion(true);
     serve({ "GET /api/resurrections": { status: 200, body: [] } });
-    window.location.hash = "#/ghost-diff";
+    await startAt("#/ghost-diff");
     render(<App />);
     expect(await screen.findByTestId("sample-chips")).toBeInTheDocument();
     expect(getCurrent()).toBeNull();
@@ -221,7 +231,7 @@ describe("only user choices set the current resurrection", () => {
   it("an upload at the Altar sets current", async () => {
     setReducedMotion(true);
     serve({ "POST /api/resurrect": { status: 200, body: { resurrection_id: "res-A", table_name: "parish" } } });
-    window.location.hash = "#/altar";
+    await startAt("#/altar");
     render(<App />);
     expect(getCurrent()).toBeNull();
     await userEvent.upload(screen.getByLabelText("DBF file"), new File([new Uint8Array(10)], "parish.dbf"));
@@ -232,7 +242,7 @@ describe("only user choices set the current resurrection", () => {
   it("a reload on Ghost Diff after a choice keeps it, because the id is in the URL", async () => {
     setReducedMotion(true);
     serve();
-    window.location.hash = "#/ghost-diff";
+    await startAt("#/ghost-diff");
     const first = render(<App />);
     await screen.findByTestId("ghost-pick");
     fireEvent.change(picker(), { target: { value: "res-A" } });
@@ -249,11 +259,11 @@ describe("only user choices set the current resurrection", () => {
   it("a reload on a bare tab forgets the choice: Ghost Diff asks again", async () => {
     setReducedMotion(true);
     serve();
-    window.location.hash = "#/xray/res-B";
+    await startAt("#/xray/res-B");
     const first = render(<App />);
     await screen.findByTestId("xray");
     first.unmount();
-    window.location.hash = "#/ghost-diff";
+    await startAt("#/ghost-diff");
     const { FreshApp, getFreshCurrent } = await reload();
     render(<FreshApp />);
     expect(await screen.findByTestId("ghost-pick")).toBeInTheDocument();
@@ -263,11 +273,85 @@ describe("only user choices set the current resurrection", () => {
   it("an #/xray/<id> link opens that resurrection on a fresh load", async () => {
     setReducedMotion(true);
     serve();
-    window.location.hash = "#/xray/res-B";
+    await startAt("#/xray/res-B");
     const { FreshApp, getFreshCurrent } = await reload();
     render(<FreshApp />);
     expect(await screen.findByTestId("xray")).toBeInTheDocument();
     expect(getFreshCurrent()).toBe("res-B");
     expect(xrayTab()).toHaveAttribute("href", "#/xray/res-B");
+  });
+});
+
+describe('"+ New resurrection" clears the current file everywhere', () => {
+  it("X-Ray of A, New resurrection, Ghost Diff is empty; upload B, Ghost Diff and the Séance show B (no reload)", async () => {
+    setReducedMotion(true);
+    serve({ "POST /api/resurrect": { status: 200, body: { resurrection_id: "res-B", table_name: "ledger" } } });
+    await startAt("#/xray/res-A");
+    render(<App />);
+    fireEvent.click(await screen.findByRole("link", { name: "+ New resurrection" }));
+    await go("#/altar");
+    expect(getCurrent()).toBeNull();
+
+    await go(navLink("Ghost Diff & Certificate").getAttribute("href")!);
+    expect(await screen.findByTestId("ghost-pick")).toBeInTheDocument();
+    expect(picker().value).toBe("");
+    expect(window.location.hash).toBe("#/ghost-diff");
+
+    await go(xrayTab().getAttribute("href")!); // the Altar: nothing is current
+    expect(window.location.hash).toBe("#/altar");
+    await userEvent.upload(screen.getByLabelText("DBF file"), new File([new Uint8Array(10)], "ledger.dbf"));
+    await userEvent.click(screen.getByRole("button", { name: "Resurrect" }));
+    await waitFor(() => expect(getCurrent()).toBe("res-B"));
+    await go(window.location.hash); // the app navigated to B's X-Ray
+    expect(xrayTab()).toHaveAttribute("href", "#/xray/res-B");
+
+    await go(navLink("Ghost Diff & Certificate").getAttribute("href")!);
+    await waitFor(() => expect(picker().value).toBe("res-B"));
+    expect(screen.queryByTestId("ghost-pick")).not.toBeInTheDocument();
+    await go("#/seance");
+    await waitFor(() => expect((screen.getByRole("combobox", { name: "Archive" }) as HTMLSelectElement).value).toBe("res-B"));
+  });
+
+  it("a mounted Ghost Diff follows the current id: cleared shows the empty state, set shows that one", async () => {
+    setReducedMotion(true);
+    setCurrent("res-A");
+    serve();
+    await startAt("#/ghost-diff");
+    render(<App />);
+    await waitFor(() => expect(picker().value).toBe("res-A"));
+    expect(window.location.hash).toBe("#/ghost-diff/res-A");
+    act(() => setCurrent(null));
+    expect(await screen.findByTestId("ghost-pick")).toBeInTheDocument();
+    expect(picker().value).toBe("");
+    await waitFor(() => expect(window.location.hash).toBe("#/ghost-diff")); // the stale id leaves the URL
+    act(() => setCurrent("res-B"));
+    await waitFor(() => expect(picker().value).toBe("res-B"));
+    expect(screen.queryByTestId("ghost-pick")).not.toBeInTheDocument();
+  });
+
+  it("a mounted Séance clears its pre-selection when the current id is cleared", async () => {
+    setReducedMotion(true);
+    setCurrent("res-A");
+    serve();
+    await startAt("#/seance");
+    render(<App />);
+    const archive = () => screen.getByRole("combobox", { name: "Archive" }) as HTMLSelectElement;
+    await waitFor(() => expect(archive().value).toBe("res-A"));
+    act(() => setCurrent(null));
+    await waitFor(() => expect(archive().value).toBe(""));
+  });
+
+  it("a History pick still sets current", async () => {
+    setReducedMotion(true);
+    serve();
+    await startAt("#/altar");
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "History" }));
+    const entry = (await screen.findByText("parish.dbf")).closest("a")!;
+    await go(entry.getAttribute("href")!);
+    await waitFor(() => expect(getCurrent()).toBe("res-A"));
+    expect(xrayTab()).toHaveAttribute("href", "#/xray/res-A");
+    await go("#/ghost-diff");
+    await waitFor(() => expect(picker().value).toBe("res-A"));
   });
 });

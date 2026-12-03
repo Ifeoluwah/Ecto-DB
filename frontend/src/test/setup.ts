@@ -46,7 +46,7 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   setCurrent(null); // the in-memory current resurrection; a new test is a fresh page load
   sessionStorage.clear();
@@ -55,4 +55,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
   window.location.hash = "";
+  // jsdom delivers the resulting hashchange as a task; let it fire now, not inside the next test
+  // (where it would make a freshly rendered app re-read whatever URL that test has set).
+  await new Promise((resolve) => setTimeout(resolve, 0));
 });

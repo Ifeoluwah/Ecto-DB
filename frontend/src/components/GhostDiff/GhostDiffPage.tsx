@@ -47,13 +47,19 @@ export function GhostDiffPage({ id }: { id?: string }) {
   const [cracked, setCracked] = useState(false);
   // Without an id in the URL, open the current resurrection, which only the user sets (lib/current.ts).
   // With neither, nothing is picked for them: the page asks.
+  // Followed live: "+ New resurrection" clears it and a finished upload sets it, on every page at once.
   const [remembered] = useCurrentResurrection();
-  const [wanted] = useState(() => id ?? remembered);
+  const wanted = id ?? remembered;
   const [raising, setRaising] = useState<string | null>(null);
 
+  // (Re)load the choices whenever the wanted resurrection changes, so a new one is listed and nothing stale shows.
   useEffect(() => {
+    let cancelled = false;
+    setChoices(null);
+    setState({ kind: "loading" });
     listResurrections()
       .then((rows) => {
+        if (cancelled) return;
         const latest = latestPerSource(rows);
         const requested = wanted ? rows.find((r) => r.id === wanted) : undefined;
         // A remembered id that no longer exists is dropped quietly; the page then asks for a pick.
@@ -61,18 +67,25 @@ export function GhostDiffPage({ id }: { id?: string }) {
         // Keep the requested resurrection selectable even if a newer one shares its source.
         setChoices(requested && !latest.includes(requested) ? [requested, ...latest] : latest);
       })
-      .catch((err) => setState({ kind: "error", message: message(err) }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+      .catch((err) => {
+        if (!cancelled) setState({ kind: "error", message: message(err) });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [wanted, id]);
 
   // The URL's id, else the user's current choice; never a default such as the latest.
   const current = id ?? (wanted && choices?.some((c) => c.id === wanted) ? wanted : null);
 
-  // Opening the user's current choice: name it in the URL too. This page never sets the current id itself.
+  // Opening the user's current choice: name it in the URL too, and drop it from the URL when it is cleared.
+  // This page never sets the current id itself.
   useEffect(() => {
-    if (choices === null || !current || id) return;
+    if (choices === null || id) return;
+    const href = current ? ghostHref(current) : "#/ghost-diff";
+    if (window.location.hash === href) return;
     try {
-      window.history.replaceState(null, "", ghostHref(current));
+      window.history.replaceState(null, "", href);
     } catch {
       // history unavailable: the URL just stays as it is
     }

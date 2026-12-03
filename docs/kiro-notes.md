@@ -539,3 +539,11 @@
 - **What Kiro did:** Spec docs in `.kiro/specs/08-deploy-and-submission/`. Added `docker-compose.prod.yml`, `deploy/Caddyfile`, `frontend/Dockerfile.prod`, `backend/db/prod/postgraphile-watch.sql` (PostGraphile runs as lazarus_readonly only; watch fixtures installed once by the superuser at first boot), `backend/app/seed.py` + tests, `.env.prod.example`, `scripts/deploy.sh`, `DEPLOY.md`. Smoke run (localhost, internal TLS): SPA + fallback, /api/health ok, /graphql with seeded tables and no mutations, watch picks up a new table, spoofed X-Forwarded-For still hits 429, 52 MiB → 413 at Caddy, 50.5 MiB → 413 from the backend, seed ran once (4 files verified), dump/restore tested. Backend 498 passed (1 skipped).
 - **Correction:** none
 - **Kiro feature used:** spec
+
+## Navigation: New resurrection clears the current file
+
+- **Date/time:** 2026-12-03
+- **User prompt:** Bug: "+ New resurrection" opened the Altar but the Ghost Diff tab still showed the previous resurrection until a reload. Clear the current id on "+ New resurrection", make a new upload or sample current everywhere at once, and make Ghost Diff follow current-id changes while mounted.
+- **What Kiro did:** `XRay.tsx`: "+ New resurrection" calls `setCurrent(null)`. `GhostDiffPage.tsx` follows the live current id, refetches on every change and drops a cleared id from the URL. `SeanceConsole.tsx` refetches its archive list when the current id changes. Five new navigation tests; the two "+ New resurrection" ones fail without the fix. `test/setup.ts` and the navigation test helpers now wait for jsdom's late `hashchange` events. Frontend 239 passed, tsc and build OK; browser check on the rebuilt dev stack.
+- **Correction:** "+ New resurrection" only changed the URL and kept the previous current id, and Ghost Diff read the id once at mount, so it kept showing the old file. Now the link clears it and every page follows changes at once. The existing test that expected the id to be kept now expects it cleared.
+- **Kiro feature used:** chat

@@ -210,7 +210,7 @@ export function SeanceConsole() {
         setArchives(rows.filter((r) => (seen.has(r.source_sha256) ? false : (seen.add(r.source_sha256), true))));
       })
       .catch(() => setArchives([]));
-  }, []);
+  }, [current]); // a new current resurrection must be listed to be pre-selected
   const listed = current ? archives.some((a) => a.id === current) : false;
   const options = archives.filter((a) => !a.is_test_run || a.id === current);
   const scope = !allArchives && current && listed ? current : null;

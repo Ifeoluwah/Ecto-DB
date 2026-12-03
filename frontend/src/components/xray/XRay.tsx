@@ -248,6 +248,7 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
         <div className="flex items-center gap-2">
           <a
             href="#/altar"
+            onClick={() => setCurrent(null)} // a new file: no resurrection is current until it is raised
             data-testid="new-resurrection"
             className="rounded-md border border-edge px-3 py-1.5 text-sm text-ash hover:border-ghost/60 hover:text-bone"
           >
