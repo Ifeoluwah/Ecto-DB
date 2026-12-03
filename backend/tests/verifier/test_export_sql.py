@@ -69,7 +69,8 @@ async def load_into_fresh_schema(superuser_dsn: str, sql: str) -> tuple[list[dic
     await conn.execute(f'CREATE SCHEMA "{schema}"')
     await conn.execute(f'SET search_path = "{schema}"')
     await conn.execute(ddl)
-    await conn.copy_to_table(table, source=io.BytesIO(data), columns=columns, schema_name=schema, format="text")
+    # Everything unqualified, as in the file: the table lands in whatever schema search_path names.
+    await conn.copy_to_table(table, source=io.BytesIO(data), columns=columns, format="text")
     rows = await conn.fetch(
         f'SELECT {", ".join(chr(34) + c + chr(34) for c in columns)} FROM "{schema}"."{table}" ORDER BY _lazarus_row')
     return [dict(r) for r in rows], columns, conn, schema
@@ -98,9 +99,8 @@ async def test_export_round_trips_to_the_certificate_checksum(pools, resurrected
     assert f"-- Table checksum (canonical, SHA-256 over normalised records): {cert}" in sql
     assert f"-- Records:       {body['row_count']} (header {body['row_count']}, table {body['row_count']})" in sql
     assert "-- Certificate:   verified" in sql and "-- Lazarus DB:    " in sql
-    # Deterministic: two exports differ only in the export time
-    drop_time = lambda b: re.sub(rb"^-- Exported at: .*$", b"", b, flags=re.M)  # noqa: E731
-    assert drop_time(r.content) == drop_time(again.content)
+    # Deterministic: two exports of the same resurrection are byte-identical
+    assert r.content == again.content
 
     rows, columns, conn, schema = await load_into_fresh_schema(superuser_dsn, sql)
     try:
@@ -152,6 +152,68 @@ async def test_special_characters_survive(pools, resurrected, superuser_dsn) -> 
         assert rows[0]["amount"] is None and str(rows[1]["amount"]) == "12.50"
     finally:
         await conn.execute(f'DROP SCHEMA "{schema}" CASCADE')
+        await conn.close()
+
+
+async def test_two_exports_are_byte_identical_and_dated_by_the_resurrection(pools, resurrected) -> None:  # noqa: F811
+    import asyncio
+    _, rp = pools
+    body = await resurrected(make_dbf(fields=[{"name": "A", "type": "C", "length": 3}], records=[{"A": "x"}]),
+                             "pbt_export_det.dbf")
+    async with client() as c:
+        first = (await c.get(f"/api/resurrections/{body['resurrection_id']}/export.sql")).content
+        await asyncio.sleep(1.1)  # a wall-clock time in the file would now differ
+        second = (await c.get(f"/api/resurrections/{body['resurrection_id']}/export.sql")).content
+    assert first == second
+    async with rp.acquire() as conn:
+        created = await conn.fetchval("SELECT created_at FROM lazarus_meta.resurrections WHERE id = $1::uuid",
+                                      str(body["resurrection_id"]))
+    import datetime as dt
+    assert f"-- Resurrected:   {created.astimezone(dt.timezone.utc).isoformat()}".encode() in first
+    assert b"Exported at" not in first
+
+
+async def test_the_file_is_atomic_portable_and_ordered(pools, resurrected, superuser_dsn) -> None:  # noqa: F811
+    values = [f"r{i}" for i in range(1, 13)]
+    body = await resurrected(make_dbf(fields=[{"name": "A", "type": "C", "length": 4}], records=[{"A": v} for v in values]),
+                             "pbt_export_shape.dbf")
+    async with client() as c:
+        sql = (await c.get(f"/api/resurrections/{body['resurrection_id']}/export.sql")).content.decode("utf-8")
+    lines = sql.split("\n")
+    statements = [line for line in lines if line and not line.startswith("--")]
+    # 2. Atomic: BEGIN; is the first statement and COMMIT; the last, so psql -f loads all or nothing.
+    assert statements[0] == "BEGIN;" and statements[-1] == "COMMIT;"
+    assert sql.count("BEGIN;") == 1 and sql.count("COMMIT;") == 1
+    # 3. Portable: no schema anywhere in the SQL; every statement names the table unqualified.
+    sql_part = "\n".join(line for line in lines if not line.startswith("--"))
+    copy_at = sql_part.index(" FROM stdin;")
+    assert "resurrected." not in sql_part[:copy_at]
+    table = f'"{body["table_name"]}"'
+    assert f"CREATE TABLE {table} (" in sql_part
+    assert all(line.startswith(f"COMMENT ON COLUMN {table}.") for line in statements if line.startswith("COMMENT"))
+    assert f"COPY {table} (" in sql_part
+    # 4. COPY ... FROM stdin; ends with \. on its own line, and rows are in _lazarus_row order.
+    start = lines.index(next(line for line in lines if line.startswith("COPY ")))
+    end = lines.index("\\.")
+    assert lines[end] == "\\." and end > start
+    rows = [line.split("\t") for line in lines[start + 1:end]]
+    assert [int(r[-2]) for r in rows] == list(range(1, 13))  # _lazarus_row, ascending
+    assert [r[0] for r in rows] == values
+    assert lines[end + 1:] == ["", "COMMIT;", ""]
+    # And it loads into whatever schema search_path names, the whole file at once.
+    conn = await asyncpg.connect(superuser_dsn)
+    schema = f"pbt_export_{secrets.token_hex(4)}"
+    try:
+        await conn.execute(f'CREATE SCHEMA "{schema}"')
+        await conn.execute(f'SET search_path = "{schema}"')
+        ddl, tbl, columns, data = split_export(sql)
+        await conn.execute(ddl)
+        await conn.copy_to_table(tbl, source=io.BytesIO(data), columns=columns, format="text")  # unqualified: search_path
+        assert await conn.fetchval(f'SELECT count(*) FROM {table}') == 12
+        assert await conn.fetchval("SELECT table_schema FROM information_schema.tables WHERE table_name = $1 "
+                                   "AND table_schema = $2", body["table_name"], schema) == schema
+    finally:
+        await conn.execute(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE')
         await conn.close()
 
 

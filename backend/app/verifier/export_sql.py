@@ -3,21 +3,25 @@ backend/app/verifier/export_sql.py
 
 Verified SQL export: GET /api/resurrections/{id}/export.sql.
 
-One UTF-8 file that recreates the resurrected table anywhere:
-  - a header comment (source file, SHA-256, Lazarus version, export time, table
-    checksum, record count, certificate status);
+One UTF-8 file that recreates the resurrected table in any schema:
+  - a header comment (source file, SHA-256, Lazarus version, the time of the
+    resurrection (from the database, so the file never depends on when it was
+    downloaded), table checksum, record count, certificate status);
+  - BEGIN; ... COMMIT; around every statement, so `psql -f` loads all or nothing;
+  - unqualified table names throughout, so it loads into the caller's search_path;
   - CREATE TABLE with the table's own column types, and COMMENT ON COLUMN giving
     each column's original .dbf type, length and decimals plus the encoding and
     where it came from;
   - the data as COPY ... FROM stdin, written by Postgres itself
     (COPY (SELECT ...) TO STDOUT, text format: its own escaping, NULL as \\N),
-    including _lazarus_row and _lazarus_deleted, ordered by _lazarus_row.
+    including _lazarus_row and _lazarus_deleted, ordered by _lazarus_row, and
+    ended by \\. on its own line.
 
 Everything is read as lazarus_readonly in a read-only transaction. Only a
 verified resurrection is exported: its latest certificate must be
 round_trip_verified for these bytes with matching record counts, and the table
-as it is now must still match the certificate's checksum. The file is the same
-byte for byte on every export except for the "Exported at" line.
+as it is now must still match the certificate's checksum. Two exports of the
+same resurrection are byte-identical.
 """
 from __future__ import annotations
 
@@ -62,7 +66,7 @@ LAZARUS_COMMENTS = {
 }
 
 
-async def export_sql(ctx: ToolContext, resurrection_id: str, now: _dt.datetime | None = None) -> tuple[str, bytes]:
+async def export_sql(ctx: ToolContext, resurrection_id: str) -> tuple[str, bytes]:
     """(filename, UTF-8 bytes). Raises NotFound, or NotVerified with the reason."""
     row = await resurrection_row(ctx, resurrection_id)
     table = row["target_table"]
@@ -122,14 +126,15 @@ async def export_sql(ctx: ToolContext, resurrection_id: str, now: _dt.datetime |
     if [t["attname"] for t in types] != columns:
         raise NotVerified("The table's columns no longer match the resurrection's field list")
 
-    exported = (now or _dt.datetime.now(_dt.timezone.utc)).replace(microsecond=0).isoformat()
+    # The resurrection's own time, from lazarus_meta.resurrections: never the wall clock.
+    resurrected_at = row["created_at"].astimezone(_dt.timezone.utc).isoformat()
     records = cert["loaded_record_count"]
     lines = [
         "-- Lazarus DB verified SQL export",
         f"-- Source file:   {_one_line(row['source_filename'])}",
         f"-- Source SHA-256: {row['source_sha256']}",
         f"-- Lazarus DB:    {VERSION}",
-        f"-- Exported at:   {exported}",
+        f"-- Resurrected:   {resurrected_at}",
         f"-- Table checksum (canonical, SHA-256 over normalised records): {checksum}",
         f"-- Records:       {records} (header {cert['header_record_count']}, table {records})",
         f"-- Certificate:   verified (seq {cert['seq']}): record count, checksum and DBF round trip passed; "
