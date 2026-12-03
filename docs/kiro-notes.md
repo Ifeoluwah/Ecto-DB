@@ -507,3 +507,11 @@
 **What Kiro did:** Altar renders a fixed canvas layer (#07080A, dot grid at 3%, Altar only) and the hero card (.altar-card: #0D0F12 with the specified radial-gradient at 50% 62%, rounded-2xl, white/8 border, inset highlight). The glow is on the card, not the canvas: the opaque card would hide a canvas glow, and on the card the same gradient sits behind the drop circle. Headline text-4xl md:text-5xl zinc-100, "DB" emerald-300 → emerald-400 bg-clip-text with a drop-shadow, subtitle zinc-400, spacing tightened. "Choose a file" uses the emerald glass tint. The drag state keeps its pulse and adds a static emerald glow, so reduced motion still shows it at once. New e2e/altar-check.mjs (npm run e2e:altar): all in view at both sizes, with and without reduced motion, and drag-over toggles. Fixed e2e/ritual-check.mjs, which still clicked the removed "Try the Census archive" button (now the "Census counties" chip); both pass. Frontend 225 passed; build OK.
 **Correction:** the ritual e2e check had been broken since the sample chips replaced the Census button (Header and history drawer commit); fixed here.
 **Kiro feature used:** steering, chat
+
+## Navigation: only user choices set the current resurrection
+
+- **Date/time:** 2026-12-03
+- **User prompt:** Bug: opening Ghost Diff with no current resurrection silently made the latest one current, so the Altar tab jumped to its X-Ray. Only explicit user actions may set it; Ghost Diff shows a "Pick a resurrection" empty state; add navigation tests; build must pass.
+- **What Kiro did:** `GhostDiffPage.tsx` no longer defaults to the latest or calls `setCurrent`; new pick state with picker, 3 recent chips, and sample chips when History is empty. Six new tests in `navigation.test.tsx`; four test files now pass `id={ID}`. Frontend 231 passed, tsc and build OK.
+- **Correction:** Ghost Diff defaulted to the latest resurrection and set it as current, so the Altar tab jumped to an X-Ray the user never chose; now only user actions set it.
+- **Kiro feature used:** chat

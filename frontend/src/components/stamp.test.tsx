@@ -6,7 +6,7 @@ import { makeDetail } from "../test/dbfFixture";
 import { mockFetch } from "../test/fetchMock";
 import { setReducedMotion } from "../test/setup";
 import { GhostDiffPage } from "./GhostDiff/GhostDiffPage";
-import { PROOF, serveGhost } from "./GhostDiff/ghostFixtures";
+import { ID, PROOF, serveGhost } from "./GhostDiff/ghostFixtures";
 import { XRay } from "./xray/XRay";
 
 const PASS: CheckResult[] = PROOF.check_results;
@@ -54,7 +54,7 @@ describe("certificate stamp on the Ghost Diff", () => {
 
   it("stamps 0 RECORDS LOST · 0 VALUES ALTERED in emerald, thumping in, above the stats", async () => {
     serveGhost(PROOF);
-    render(<GhostDiffPage />);
+    render(<GhostDiffPage id={ID} />);
     const cert = await screen.findByTestId("ghost-certificate");
     const stamp = expectAboveStats(cert);
     expect(stamp).toHaveAttribute("data-outcome", "pass");
@@ -70,7 +70,7 @@ describe("certificate stamp on the Ghost Diff", () => {
 
   it("stamps VERIFICATION FAILED · <check> in red from the re-checked result", async () => {
     serveGhost(failedProof);
-    render(<GhostDiffPage />);
+    render(<GhostDiffPage id={ID} />);
     const cert = await screen.findByTestId("ghost-certificate");
     const stamp = expectAboveStats(cert);
     expect(stamp).toHaveAttribute("data-outcome", "fail");
@@ -82,7 +82,7 @@ describe("certificate stamp on the Ghost Diff", () => {
   it("lands instantly with prefers-reduced-motion", async () => {
     setReducedMotion(true);
     serveGhost(PROOF);
-    render(<GhostDiffPage />);
+    render(<GhostDiffPage id={ID} />);
     const stamp = within(await screen.findByTestId("ghost-certificate")).getByTestId("ritual-stamp");
     expect(stamp).toHaveAttribute("data-motion", "none");
     expect(stamp.className).not.toContain("cert-thump");
@@ -121,7 +121,7 @@ describe("certificate stamp on the X-Ray", () => {
     const xrayClass = xray.className;
     unmount();
     serveGhost(PROOF);
-    render(<GhostDiffPage />);
+    render(<GhostDiffPage id={ID} />);
     const ghost = within(await screen.findByTestId("ghost-certificate")).getByTestId("ritual-stamp");
     // Same component, same outcome: same markup apart from the landing motion
     expect(ghost.className).toBe(xrayClass);

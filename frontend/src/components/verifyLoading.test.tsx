@@ -129,7 +129,7 @@ describe("certificate loading state (Ghost Diff)", () => {
       [`GET /api/resurrections/${ID}/real-tools`]: { status: 200, body: REAL_TOOLS },
       [`GET /api/resurrections/${ID}/ghost?row=1&limit=20`]: { status: 200, body: GHOST },
     });
-    render(<GhostDiffPage />);
+    render(<GhostDiffPage id={ID} />);
     // The rest of the page does not wait for the certificate
     expect(await screen.findByTestId("real-headline")).toBeInTheDocument();
     const card = screen.getByTestId("ghost-certificate");

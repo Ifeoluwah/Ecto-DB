@@ -15,7 +15,7 @@ describe("Re-verify against source", () => {
                 mismatch_count: 0, mismatches: [], checked_at: "2026-12-03T10:00:00Z" },
       },
     });
-    render(<GhostDiffPage />);
+    render(<GhostDiffPage id={ID} />);
     await userEvent.click(await screen.findByRole("button", { name: "Re-verify against source" }));
     expect(await screen.findByTestId("reverify-ok")).toHaveTextContent("2 rows and 6 values match the stored source file");
     expect(screen.getByTestId("ghost-certificate")).toHaveAttribute("data-state", "verified");
@@ -33,7 +33,7 @@ describe("Re-verify against source", () => {
         },
       },
     });
-    render(<GhostDiffPage />);
+    render(<GhostDiffPage id={ID} />);
     await userEvent.click(await screen.findByRole("button", { name: "Re-verify against source" }));
     const failed = await screen.findByTestId("reverify-failed");
     expect(failed).toHaveTextContent("VERIFICATION FAILED · 1 value no longer match the source");
@@ -58,7 +58,7 @@ describe("Re-verify against source", () => {
         },
       },
     });
-    render(<GhostDiffPage />);
+    render(<GhostDiffPage id={ID} />);
     await userEvent.click(await screen.findByRole("button", { name: "Try to rewrite history" }));
     const box = await screen.findByTestId("rewrite-result");
     expect(box).toHaveTextContent("Refused by Postgres · SQLSTATE 42501");

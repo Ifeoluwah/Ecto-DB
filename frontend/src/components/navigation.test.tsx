@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import App from "../App";
 import { getCurrent, setCurrent } from "../lib/current";
@@ -149,5 +150,87 @@ describe("navigation keeps the current resurrection", () => {
     render(<App />);
     expect(xrayTab()).toHaveAttribute("href", "#/xray/res-A");
     await waitFor(() => expect((screen.getByRole("combobox", { name: "Archive" }) as HTMLSelectElement).value).toBe("res-A"));
+  });
+});
+
+describe("only user choices set the current resurrection", () => {
+  it("fresh load: Ghost Diff asks to pick one, selects nothing, and the Altar tab still opens the Altar", async () => {
+    setReducedMotion(true);
+    const { calls } = serve();
+    window.location.hash = "#/ghost-diff";
+    render(<App />);
+    const pick = await screen.findByTestId("ghost-pick");
+    expect(within(pick).getByRole("heading", { name: "Pick a resurrection" })).toBeInTheDocument();
+    expect(within(pick).getAllByTestId("recent-chip").map((a) => a.getAttribute("href"))).toEqual([
+      "#/ghost-diff/res-B",
+      "#/ghost-diff/res-A",
+    ]);
+    expect(picker().value).toBe("");
+    expect(getCurrent()).toBeNull();
+    expect(window.location.hash).toBe("#/ghost-diff");
+    expect(calls.some((c) => c.key.includes("/real-tools") || c.key.includes("/ghost?"))).toBe(false);
+    expect(xrayTab()).toHaveAttribute("href", "#/altar");
+    await go(xrayTab().getAttribute("href")!);
+    expect(screen.queryByTestId("xray")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("DBF file")).toBeInTheDocument();
+  });
+  it("choosing in the Ghost Diff picker, then the Altar tab opens that X-Ray", async () => {
+    setReducedMotion(true);
+    serve();
+    window.location.hash = "#/ghost-diff";
+    render(<App />);
+    await screen.findByTestId("ghost-pick");
+    fireEvent.change(picker(), { target: { value: "res-A" } });
+    await go(window.location.hash);
+    await waitFor(() => expect(getCurrent()).toBe("res-A"));
+    expect(window.location.hash).toBe("#/ghost-diff/res-A");
+    expect(xrayTab()).toHaveAttribute("href", "#/xray/res-A");
+    await go(xrayTab().getAttribute("href")!);
+    expect(await screen.findByTestId("xray")).toBeInTheDocument();
+  });
+  it("a recent chip on the Ghost Diff also sets current", async () => {
+    setReducedMotion(true);
+    serve();
+    window.location.hash = "#/ghost-diff";
+    render(<App />);
+    const chips = await screen.findAllByTestId("recent-chip");
+    await go(chips[1].getAttribute("href")!);
+    await waitFor(() => expect(getCurrent()).toBe("res-A"));
+    expect(xrayTab()).toHaveAttribute("href", "#/xray/res-A");
+  });
+  it("with an empty History, the Ghost Diff offers the sample chips", async () => {
+    setReducedMotion(true);
+    serve({ "GET /api/resurrections": { status: 200, body: [] } });
+    window.location.hash = "#/ghost-diff";
+    render(<App />);
+    expect(await screen.findByTestId("sample-chips")).toBeInTheDocument();
+    expect(getCurrent()).toBeNull();
+    expect(xrayTab()).toHaveAttribute("href", "#/altar");
+  });
+  it("an upload at the Altar sets current", async () => {
+    setReducedMotion(true);
+    serve({ "POST /api/resurrect": { status: 200, body: { resurrection_id: "res-A", table_name: "parish" } } });
+    window.location.hash = "#/altar";
+    render(<App />);
+    expect(getCurrent()).toBeNull();
+    await userEvent.upload(screen.getByLabelText("DBF file"), new File([new Uint8Array(10)], "parish.dbf"));
+    await userEvent.click(screen.getByRole("button", { name: "Resurrect" }));
+    await waitFor(() => expect(getCurrent()).toBe("res-A"));
+    expect(xrayTab()).toHaveAttribute("href", "#/xray/res-A");
+  });
+  it("a reload keeps a user-chosen current id, and Ghost Diff opens it", async () => {
+    setReducedMotion(true);
+    serve();
+    window.location.hash = "#/ghost-diff";
+    const first = render(<App />);
+    await screen.findByTestId("ghost-pick");
+    fireEvent.change(picker(), { target: { value: "res-A" } });
+    await waitFor(() => expect(getCurrent()).toBe("res-A"));
+    first.unmount();
+    window.location.hash = "#/ghost-diff";
+    render(<App />);
+    expect(xrayTab()).toHaveAttribute("href", "#/xray/res-A");
+    await waitFor(() => expect(picker().value).toBe("res-A"));
+    expect(screen.queryByTestId("ghost-pick")).not.toBeInTheDocument();
   });
 });

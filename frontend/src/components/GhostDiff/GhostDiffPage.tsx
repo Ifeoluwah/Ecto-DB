@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   ApiError,
+  demoResurrect,
   getGhost,
   getRealTools,
   getResurrection,
@@ -14,6 +15,7 @@ import { headerFacts } from "../../lib/byteMap";
 import { useProof } from "../../lib/useProof";
 import { setCurrent, useCurrentResurrection } from "../../lib/current";
 import { ghostHref, navigate, xrayHref } from "../../router";
+import { SAMPLES } from "../Altar";
 import { CertificateCard, CertificatePending } from "./CertificateCard";
 import { RealToolsHero } from "./RealTools";
 import { RecordDiff } from "./RecordDiff";
@@ -21,7 +23,12 @@ import { Reverify } from "./Reverify";
 
 // The certificate's proof loads on its own (useProof), so the rest of the page does not wait for it.
 type Loaded = { detail: ResurrectionDetail; tools: RealTools; ghost: GhostPage };
-type State = { kind: "loading" } | { kind: "empty" } | { kind: "error"; message: string } | { kind: "ready"; data: Loaded };
+type State =
+  | { kind: "loading" }
+  | { kind: "pick" } // resurrections exist, but none is chosen: ask, never default to the latest
+  | { kind: "empty" } // no resurrections at all
+  | { kind: "error"; message: string }
+  | { kind: "ready"; data: Loaded };
 
 function message(err: unknown): string {
   if (err instanceof ApiError) return err.status === 409 ? err.detail : `HTTP ${err.status}: ${err.detail}`;
@@ -38,16 +45,18 @@ export function GhostDiffPage({ id }: { id?: string }) {
   const [choices, setChoices] = useState<ResurrectionSummary[] | null>(null);
   const [state, setState] = useState<State>({ kind: "loading" });
   const [cracked, setCracked] = useState(false);
-  // Without an id in the URL, open the current resurrection (kept across tabs), not simply the latest.
+  // Without an id in the URL, open the current resurrection, which only the user sets (lib/current.ts).
+  // With neither, nothing is picked for them: the page asks.
   const [remembered] = useCurrentResurrection();
   const [wanted] = useState(() => id ?? remembered);
+  const [raising, setRaising] = useState<string | null>(null);
 
   useEffect(() => {
     listResurrections()
       .then((rows) => {
         const latest = latestPerSource(rows);
         const requested = wanted ? rows.find((r) => r.id === wanted) : undefined;
-        // A remembered id that no longer exists is dropped quietly; the latest is shown instead.
+        // A remembered id that no longer exists is dropped quietly; the page then asks for a pick.
         if (!id && wanted && !requested) setCurrent(null);
         // Keep the requested resurrection selectable even if a newer one shares its source.
         setChoices(requested && !latest.includes(requested) ? [requested, ...latest] : latest);
@@ -56,25 +65,37 @@ export function GhostDiffPage({ id }: { id?: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const current = id ?? (wanted && choices?.some((c) => c.id === wanted) ? wanted : null) ?? choices?.[0]?.id ?? null;
+  // The URL's id, else the user's current choice; never a default such as the latest.
+  const current = id ?? (wanted && choices?.some((c) => c.id === wanted) ? wanted : null);
 
-  // What is shown becomes the current resurrection, and the URL names it (so a reload keeps it).
+  // Opening the user's current choice: name it in the URL too. This page never sets the current id itself.
   useEffect(() => {
-    if (choices === null || !current) return;
-    setCurrent(current);
-    if (!id) {
-      try {
-        window.history.replaceState(null, "", ghostHref(current));
-      } catch {
-        // history unavailable: the current id is still stored
-      }
+    if (choices === null || !current || id) return;
+    try {
+      window.history.replaceState(null, "", ghostHref(current));
+    } catch {
+      // history unavailable: the URL just stays as it is
     }
   }, [current, choices, id]);
+
+  /** A sample run from the empty state: an explicit choice, so it becomes the current resurrection. */
+  const raiseSample = async (name: (typeof SAMPLES)[number]["name"]) => {
+    setRaising(name);
+    try {
+      const r = await demoResurrect(name);
+      setCurrent(r.resurrection_id);
+      navigate(ghostHref(r.resurrection_id));
+    } catch (err) {
+      setState({ kind: "error", message: message(err) });
+    } finally {
+      setRaising(null);
+    }
+  };
 
   useEffect(() => {
     if (choices === null) return;
     if (!current) {
-      setState({ kind: "empty" });
+      setState({ kind: choices.length ? "pick" : "empty" });
       return;
     }
     let cancelled = false;
@@ -101,10 +122,15 @@ export function GhostDiffPage({ id }: { id?: string }) {
       <span className="text-ash">Resurrection</span>
       <select
         value={current ?? ""}
-        onChange={(e) => navigate(ghostHref(e.target.value))}
+        onChange={(e) => e.target.value && navigate(ghostHref(e.target.value))}
         className="max-w-[28rem] rounded-md border border-edge bg-crypt px-3 py-1.5 font-mono text-bone"
         aria-label="Resurrection"
       >
+        {!current && (
+          <option value="" disabled>
+            Choose a resurrection…
+          </option>
+        )}
         {(choices ?? []).map((c) => (
           <option key={c.id} value={c.id}>
             {c.source_filename} → {c.target_table}
@@ -121,7 +147,7 @@ export function GhostDiffPage({ id }: { id?: string }) {
           <h1 className="text-2xl font-medium tracking-tight text-bone">Ghost Diff &amp; Certificate</h1>
           <p className="mt-1 text-sm text-ash">What standard tools did to this file with default settings, and what Lazarus kept, field by field.</p>
         </div>
-        {choices && choices.length > 0 && picker}
+        {choices && choices.length > 0 && current && picker}
       </div>
 
       {state.kind === "loading" && (
@@ -129,10 +155,58 @@ export function GhostDiffPage({ id }: { id?: string }) {
           Summoning the ghost: running GDAL and pandas on the stored .dbf…
         </p>
       )}
-      {state.kind === "empty" && (
-        <p className="panel p-6 text-ash">
-          No resurrections yet. <a href="#/altar" className="text-ghost hover:underline">Raise one at the Altar.</a>
-        </p>
+      {(state.kind === "pick" || state.kind === "empty") && (
+        <section aria-labelledby="pick-heading" className="panel space-y-3 p-5" data-testid="ghost-pick">
+          <h2 id="pick-heading" className="text-base font-medium tracking-tight text-bone">
+            Pick a resurrection
+          </h2>
+          {state.kind === "pick" ? (
+            <>
+              <p className="text-sm text-zinc-400">Choose one to compare with standard tools; nothing is picked for you.</p>
+              <div className="flex flex-wrap items-center gap-2">
+                {picker}
+                <span className="text-xs text-zinc-400">Recent:</span>
+                <ul className="flex flex-wrap gap-1.5" aria-label="Recent resurrections">
+                  {(choices ?? [])
+                    .filter((c) => !c.is_test_run)
+                    .slice(0, 3)
+                    .map((c) => (
+                      <li key={c.id}>
+                        <a
+                          href={ghostHref(c.id)}
+                          data-testid="recent-chip"
+                          title={`${c.source_filename} → ${c.target_table}`}
+                          className="inline-block rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 font-mono text-xs text-zinc-300 hover:border-ghost/50 hover:text-bone"
+                        >
+                          {c.source_filename}
+                        </a>
+                      </li>
+                    ))}
+                </ul>
+              </div>
+            </>
+          ) : (
+            <div className="space-y-2">
+              <p className="text-sm text-zinc-400">
+                No resurrections yet. <a href="#/altar" className="text-ghost hover:underline">Raise one at the Altar</a>, or try a sample:
+              </p>
+              <div className="flex flex-wrap gap-1.5" data-testid="sample-chips">
+                {SAMPLES.map((s) => (
+                  <button
+                    key={s.name}
+                    type="button"
+                    disabled={raising !== null}
+                    onClick={() => void raiseSample(s.name)}
+                    title={`sample-data/${s.file}`}
+                    className="rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-xs text-zinc-300 hover:border-ghost/50 hover:text-bone disabled:opacity-40"
+                  >
+                    {raising === s.name ? "Raising…" : s.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
       )}
       {state.kind === "error" && (
         <div role="alert" className="panel p-6">

@@ -9,7 +9,7 @@ import { brokenFields, paddingSegments } from "./RecordDiff";
 describe("Ghost Diff page", () => {
   it("leads with the real-tool hero and no simulation card", async () => {
     serveGhost();
-    render(<GhostDiffPage />);
+    render(<GhostDiffPage id={ID} />);
     expect(await screen.findByTestId("real-headline")).toHaveTextContent(REAL_TOOLS.headline);
     expect(screen.getByTestId("real-subline")).toHaveTextContent(REAL_TOOLS.subline);
     expect(screen.getByText("Real tools, default settings")).toBeInTheDocument();
@@ -20,7 +20,7 @@ describe("Ghost Diff page", () => {
 
   it("places the Resurrection Certificate directly under the hero", async () => {
     serveGhost();
-    render(<GhostDiffPage />);
+    render(<GhostDiffPage id={ID} />);
     const hero = await screen.findByTestId("real-tools");
     const cert = await screen.findByTestId("ghost-certificate");
     expect(hero.nextElementSibling).toBe(cert);
@@ -32,7 +32,7 @@ describe("Ghost Diff page", () => {
 
   it("collapses the record diff to one bar and expands to one unified 3-column table", async () => {
     serveGhost();
-    render(<GhostDiffPage />);
+    render(<GhostDiffPage id={ID} />);
     const bar = await screen.findByRole("button", { name: /Inspect record-by-record diff/ });
     expect(bar).toHaveTextContent("Inspect record-by-record diff · Row 1 of 2");
     expect(bar).toHaveAttribute("aria-expanded", "false");
@@ -75,7 +75,7 @@ describe("Ghost Diff page", () => {
       [`GET /api/resurrections/${ID}/ghost?row=2&limit=20`]: { status: 200, body: page2 },
       [`GET /api/resurrections/${ID}/real-tools`]: { status: 200, body: { ...REAL_TOOLS, affected_rows: [2] } },
     });
-    render(<GhostDiffPage />);
+    render(<GhostDiffPage id={ID} />);
     await userEvent.click(await screen.findByRole("button", { name: /Inspect record-by-record diff/ }));
     const nav = screen.getByRole("list", { name: "Records" });
     // Dots follow the real-tool affected rows, not anything computed in the page
@@ -96,7 +96,7 @@ describe("Ghost Diff page", () => {
 
   it("shows the certificate with checks, proof grid, chain and manifest download", async () => {
     serveGhost();
-    render(<GhostDiffPage />);
+    render(<GhostDiffPage id={ID} />);
     const cert = await screen.findByTestId("ghost-certificate");
     expect(cert).toHaveAttribute("data-state", "verified");
     // The three verification checks, as status dots (all pass)
@@ -115,7 +115,7 @@ describe("Ghost Diff page", () => {
 
   it("shows ✓ VERIFIED with the emerald accent only when verification passed", async () => {
     serveGhost();
-    render(<GhostDiffPage />);
+    render(<GhostDiffPage id={ID} />);
     const cert = await screen.findByTestId("ghost-certificate");
     const pill = within(cert).getByTestId("cert-status");
     expect(pill).toHaveAttribute("data-state", "verified");
@@ -138,7 +138,7 @@ describe("Ghost Diff page", () => {
       check_results: PROOF.check_results.map((c) => (c.id === "round_trip" ? { ...c, passed: false } : c)),
     };
     serveGhost(failed);
-    render(<GhostDiffPage />);
+    render(<GhostDiffPage id={ID} />);
     const cert = await screen.findByTestId("ghost-certificate");
     expect(within(cert).getByTestId("cert-status")).toHaveAttribute("data-state", "failed");
     expect(within(cert).getByTestId("cert-status")).toHaveTextContent("Failed");
@@ -150,7 +150,7 @@ describe("Ghost Diff page", () => {
 
   it("never says cryptographic, attestation or signed on the page", async () => {
     serveGhost();
-    const { container } = render(<GhostDiffPage />);
+    const { container } = render(<GhostDiffPage id={ID} />);
     await screen.findByTestId("ghost-certificate");
     const html = container.innerHTML.toLowerCase();
     expect(html).not.toMatch(/cryptograph/);
@@ -167,7 +167,7 @@ describe("Ghost Diff page", () => {
       columns: [PROOF.columns[0], { ...PROOF.columns[1], all_match: false, match: { ...PROOF.columns[1].match, sum: false, sha256: false } }],
     };
     serveGhost(broken);
-    render(<GhostDiffPage />);
+    render(<GhostDiffPage id={ID} />);
     const cert = await screen.findByTestId("ghost-certificate");
     expect(cert).toHaveAttribute("data-state", "mismatch");
     expect(within(cert).getByTestId("proof-amount")).toHaveAttribute("data-match", "false");
@@ -179,7 +179,7 @@ describe("Ghost Diff page", () => {
     serveGhost(PROOF, {
       [`GET /api/resurrections/${ID}/proof`]: { status: 409, body: { detail: "The source file of resurrection res-1 is not stored" } },
     });
-    render(<GhostDiffPage />);
+    render(<GhostDiffPage id={ID} />);
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("is not stored"));
   });
 
