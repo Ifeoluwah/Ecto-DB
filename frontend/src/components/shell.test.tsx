@@ -108,7 +108,7 @@ describe("routing and navigation", () => {
     });
     // Spec 03 replaced the Séance placeholder with the real console.
     expect(screen.getByRole("heading", { name: "Séance Console" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Ask the archive" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ask" })).toBeInTheDocument();
     expect(screen.queryByText("Arrives in spec 03.")).not.toBeInTheDocument();
     expect(within(nav).getByRole("link", { name: "Séance Console" })).toHaveAttribute("aria-current", "page");
   });

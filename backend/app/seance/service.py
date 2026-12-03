@@ -52,6 +52,8 @@ def schema_only_result(text: str) -> dict[str, Any]:
         "answer_kind": "schema",
         "schema_answer": text,
         "schema_answer_label": SCHEMA_LABEL,
+        "execution_ms": None,
+        "audit_seq": None,
     }
 
 
@@ -75,6 +77,8 @@ async def run_guarded(ctx: ToolContext, sql: str, prompt: str) -> dict[str, Any]
             "answer_kind": "rows",
             "schema_answer": None,
             "schema_answer_label": None,
+            "execution_ms": None,
+            "audit_seq": exc.audit_seq,
         }
     content = result["legacy"]["untrusted_legacy_data"]["content"]
     return {
@@ -92,4 +96,6 @@ async def run_guarded(ctx: ToolContext, sql: str, prompt: str) -> dict[str, Any]
         "answer_kind": "rows",
         "schema_answer": None,
         "schema_answer_label": None,
+        "execution_ms": result["execution_ms"],
+        "audit_seq": result["audit_seq"],
     }

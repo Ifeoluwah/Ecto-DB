@@ -72,6 +72,7 @@ class GuardedQueryError(ToolError):
         self.ring = ring
         self.reason = reason
         self.rings = rings or []
+        self.audit_seq: int | None = None
 
 
 def _ring(n: int, passed: bool, detail: str) -> dict[str, Any]:
@@ -160,11 +161,13 @@ async def run_readonly(ctx: ToolContext, sql: str, timeout_ms: int) -> tuple[lis
     return columns, rows
 
 
-async def _audit(ctx: ToolContext, prompt: str, sql: str, status: str, started: float, row_count: int | None) -> None:
+async def _audit(ctx: ToolContext, prompt: str, sql: str, status: str, started: float, row_count: int | None) -> int:
+    """Append one query_audit_log row; returns its seq (assigned by the chain trigger)."""
     async with ctx.ingestor_pool.acquire() as conn:
-        await conn.execute(
+        return await conn.fetchval(
             "INSERT INTO lazarus_audit.query_audit_log "
-            "(prompt, validated_sql, status, duration_ms, row_count) VALUES ($1, $2, $3, $4, $5)",
+            "(prompt, validated_sql, status, duration_ms, row_count) VALUES ($1, $2, $3, $4, $5) "
+            "RETURNING seq",
             prompt, sql, status, int((time.monotonic() - started) * 1000), row_count,
         )
 
@@ -185,23 +188,26 @@ async def guarded_query(
         tree = validate(sql, tables)
     except GuardedQueryError as exc:
         exc.rings = [_ring(1, False, exc.reason)]
-        await _audit(ctx, prompt, sql or "", "blocked", started, None)
+        exc.audit_seq = await _audit(ctx, prompt, sql or "", "blocked", started, None)
         raise
 
     validated_sql = tree.sql(dialect="postgres")
     rings = [_ring(1, True, "single SELECT reading resurrected tables; no write nodes or denied functions")]
     wrapped = f"SELECT * FROM ({validated_sql}) AS guarded_result LIMIT {MAX_ROWS + 1}"
     timeout_ms = max(1, min(int(timeout_ms), MAX_TIMEOUT_MS))
+    executed = time.monotonic()
     try:
         columns, records = await run_readonly(ctx, wrapped, timeout_ms)
-    except asyncpg.QueryCanceledError:
-        reason = f"query timed out after {timeout_ms} ms"
-        await _audit(ctx, prompt, validated_sql, "blocked", started, None)
-        raise GuardedQueryError(2, reason, rings + [_ring(2, False, reason)]) from None
-    except asyncpg.PostgresError as exc:
-        reason = f"{type(exc).__name__}: {redact(str(exc))[0][:200]}"
-        await _audit(ctx, prompt, validated_sql, "blocked", started, None)
-        raise GuardedQueryError(2, reason, rings + [_ring(2, False, reason)]) from None
+    except (asyncpg.QueryCanceledError, asyncpg.PostgresError) as exc:
+        if isinstance(exc, asyncpg.QueryCanceledError):
+            reason = f"query timed out after {timeout_ms} ms"
+        else:
+            reason = f"{type(exc).__name__}: {redact(str(exc))[0][:200]}"
+        error = GuardedQueryError(2, reason, rings + [_ring(2, False, reason)])
+        error.audit_seq = await _audit(ctx, prompt, validated_sql, "blocked", started, None)
+        raise error from None
+    # Ring 2 wall time: the read-only transaction, the SELECT and fetching its rows.
+    execution_ms = round((time.monotonic() - executed) * 1000, 1)
 
     truncated = len(records) > MAX_ROWS
     records = records[:MAX_ROWS]
@@ -220,9 +226,11 @@ async def guarded_query(
         if flags else "no prompt-injection patterns in returned text",
     ))
 
-    await _audit(ctx, prompt, validated_sql, "allowed", started, len(records))
+    audit_seq = await _audit(ctx, prompt, validated_sql, "allowed", started, len(records))
     return {
         "rings": rings,
+        "execution_ms": execution_ms,
+        "audit_seq": audit_seq,
         "validated_sql": validated_sql,
         "row_count": len(records),
         "truncated": truncated,

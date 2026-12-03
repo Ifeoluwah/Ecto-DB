@@ -307,6 +307,10 @@ export type SeanceResult = {
   answer_kind?: "rows" | "schema";
   schema_answer?: string | null;
   schema_answer_label?: string | null;
+  /** Measured Ring 2 time (read-only transaction), ms; null when no query ran or it failed. */
+  execution_ms?: number | null;
+  /** This query's query_audit_log seq; null when no query ran. */
+  audit_seq?: number | null;
 };
 
 export type SeancePreset = {

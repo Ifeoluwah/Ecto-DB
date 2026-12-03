@@ -1,33 +1,64 @@
+import { useState } from "react";
 import type { AuditTrail } from "../../api";
 
-/** The last few query_audit_log rows and the hash-chain check. */
-export function AuditStrip({ trail, error }: { trail: AuditTrail | null; error: string | null }) {
+/**
+ * The audit trail as a one-line footer: this query's query_audit_log seq (or
+ * the latest), the hash-chain check, and the last few rows behind History.
+ */
+export function AuditStrip({
+  trail,
+  error,
+  seq,
+}: {
+  trail: AuditTrail | null;
+  error: string | null;
+  seq: number | null;
+}) {
+  const [open, setOpen] = useState(false);
+  const shownSeq = seq ?? trail?.entries[0]?.seq ?? null;
   return (
-    <section aria-labelledby="audit-heading" className="panel p-4" data-testid="audit-strip">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <h2 id="audit-heading" className="label-caps">
-          Audit trail
-        </h2>
+    <footer aria-label="Audit trail" className="panel px-3 py-2 text-xs" data-testid="audit-strip">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        {error && <span className="text-ash">Audit trail unavailable: {error}</span>}
         {trail && (
-          <span
-            data-testid="chain-status"
-            title={trail.note}
-            className={`text-xs font-medium ${trail.chain_intact ? "text-ghost" : "text-blood"}`}
-          >
-            {trail.chain_intact ? "hash chain intact ✓" : `hash chain broken at seq ${trail.first_broken_seq}`}
-          </span>
+          <>
+            <span className="text-ash" data-testid="audit-seq" title={seq !== null ? "This query's audit row" : "Latest audit row"}>
+              Audit {shownSeq !== null ? `#${shownSeq}` : "(empty)"}
+            </span>
+            <span className="text-dust" aria-hidden="true">
+              ·
+            </span>
+            <span
+              data-testid="chain-status"
+              title={trail.note}
+              className={`font-medium ${trail.chain_intact ? "text-ghost" : "text-blood"}`}
+            >
+              {trail.chain_intact ? "chain intact ✓" : `chain broken at #${trail.first_broken_seq}`}
+            </span>
+            <span className="text-dust" aria-hidden="true">
+              ·
+            </span>
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-controls="audit-history"
+              onClick={() => setOpen((o) => !o)}
+              className="text-ash hover:text-bone"
+            >
+              History {open ? "▴" : "▾"}
+            </button>
+          </>
         )}
       </div>
-      {error && <p className="text-sm text-ash">Audit trail unavailable: {error}</p>}
-      {trail && (
-        <ol className="flex flex-wrap gap-2">
+      {trail && open && (
+        <ol id="audit-history" className="mt-2 flex flex-wrap gap-2">
           {trail.entries.map((e) => (
             <li
               key={e.seq}
               data-testid="audit-entry"
               data-status={e.status}
               title={e.sql_snippet}
-              className="min-w-0 max-w-[18rem] rounded-md border border-edge px-2.5 py-1.5 text-xs"
+              className="min-w-0 max-w-[18rem] rounded-md border border-edge px-2.5 py-1.5"
             >
               <span className={`font-medium ${e.status === "allowed" ? "text-ghost" : "text-blood"}`}>{e.status}</span>
               <span className="text-ash">
@@ -41,6 +72,6 @@ export function AuditStrip({ trail, error }: { trail: AuditTrail | null; error: 
           ))}
         </ol>
       )}
-    </section>
+    </footer>
   );
 }

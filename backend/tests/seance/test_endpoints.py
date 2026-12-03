@@ -172,6 +172,8 @@ async def test_sql_endpoint_allowed_and_blocked_are_logged(ctx, table, app_with)
     assert a["blocked"] is False and a["engine"] is None and a["row_count"] == 2
     assert b["blocked"] is True and b["blocked_ring"] == 1
     assert [x["passed"] for x in b["rings"]] == [False, None, None]
+    assert a["execution_ms"] >= 0 and b["execution_ms"] is None
+    assert b["audit_seq"] > a["audit_seq"] > before
     rows = await _audit(ctx, "seance:sql", before)
     assert [r["status"] for r in rows] == ["allowed", "blocked"]
 
@@ -199,6 +201,7 @@ async def test_ask_meta_question_answers_from_schema_without_a_query(ctx, table,
     assert body["sql"] is None and body["rows"] == [] and body["columns"] == []
     assert [x["passed"] for x in body["rings"]] == [None, None, None]
     assert body["engine"] == "Groq"
+    assert body["execution_ms"] is None and body["audit_seq"] is None
     # No query ran, so nothing was logged as one
     assert await _max_seq(ctx) == before
     assert CELL_A not in model.bodies[0]

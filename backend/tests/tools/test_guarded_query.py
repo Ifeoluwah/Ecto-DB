@@ -258,3 +258,20 @@ async def test_rejects_audit_and_meta_tables_via_tool(ctx) -> None:
         with pytest.raises(GuardedQueryError) as info:
             await guarded_query(ctx, sql)
         assert info.value.ring == 1
+
+
+async def test_returns_measured_execution_time_and_its_audit_seq(ctx, people) -> None:
+    prompt = f"test:{uuid.uuid4()}"
+    result = await guarded_query(ctx, f'SELECT n FROM "{people}" LIMIT 3', prompt=prompt)
+    assert isinstance(result["execution_ms"], float) and result["execution_ms"] >= 0
+    async with ctx.readonly_pool.acquire() as conn:
+        seq = await conn.fetchval("SELECT seq FROM lazarus_audit.query_audit_log WHERE prompt = $1", prompt)
+    assert result["audit_seq"] == seq
+
+    blocked_prompt = f"test:{uuid.uuid4()}"
+    with pytest.raises(GuardedQueryError) as info:
+        await guarded_query(ctx, "SELECT 1", prompt=blocked_prompt)
+    async with ctx.readonly_pool.acquire() as conn:
+        blocked_seq = await conn.fetchval(
+            "SELECT seq FROM lazarus_audit.query_audit_log WHERE prompt = $1", blocked_prompt)
+    assert info.value.audit_seq == blocked_seq > seq

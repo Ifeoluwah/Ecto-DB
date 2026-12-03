@@ -11,7 +11,7 @@ export default {
         ash: "#A9B3AD", // secondary text
         dust: "#7D8A83", // muted text: 5.45:1 on crypt, 5.08:1 on panel
         ghost: "#7CF2B0", // accent
-        amber: "#F2B84B", // "Inferred" badges only
+        amber: "#F2B84B", // "Inferred" badges and the Séance "flagged" preset dot
         blood: "#FF6B6B", // failures: 7.07:1 on crypt
       },
       fontFamily: {
