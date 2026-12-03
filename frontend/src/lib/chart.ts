@@ -11,7 +11,19 @@ export type ChartIntent = "any" | "bar" | "histogram" | "line" | "donut" | "map"
 
 export const MAX_BARS = 15;
 export const MAX_DONUT = 6;
-const NUMERIC_TYPES = new Set(["int2", "int4", "int8", "numeric", "float4", "float8", "money", "oid"]);
+export const NUMERIC_TYPES = new Set(["int2", "int4", "int8", "numeric", "float4", "float8", "money", "oid"]);
+const NAME_LIKE = /name|label|title/i;
+
+/**
+ * The column that labels each mark: a name-like text column (NAMELSAD, NAME) before
+ * any other text column (codes such as STATEFP), never a _lazarus_ bookkeeping column.
+ */
+export function labelColumn(columns: string[], types: string[], exclude: number[] = []): number {
+  const text = columns
+    .map((c, i) => i)
+    .filter((i) => !exclude.includes(i) && !NUMERIC_TYPES.has(types[i]) && !columns[i].startsWith("_lazarus"));
+  return text.find((i) => NAME_LIKE.test(columns[i])) ?? text[0] ?? -1;
+}
 const DATE_TYPES = new Set(["date", "timestamp", "timestamptz"]);
 const LAT = /(^|_)lat(itude)?($|_)|intptlat|^lat/i;
 const LON = /(^|_)(lon|lng|long|longitude)($|_)|intptlon|^lon|^lng/i;
@@ -51,7 +63,9 @@ const rawOf = (v: unknown) => (v === null || v === undefined ? "NULL" : String(v
 
 /** Compact axis label: 25.9B, 1.2M, 950. Exact values go in the hover title. */
 export function compact(n: number): string {
-  return new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(n);
+  // One decimal whenever the number is abbreviated (26.0B, 3.2K); plain below 1,000.
+  const abbreviated = Math.abs(n) >= 1000;
+  return new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1, minimumFractionDigits: abbreviated ? 1 : 0 }).format(n);
 }
 
 /** A time value for a date or year-like cell, else null. */
@@ -106,7 +120,7 @@ export function planChart(result: Input): ChartPlan {
   // Map: requested (or any chart) and the data has plausible coordinates
   const coords = coordinateColumns(columns, rows);
   if (coords && (intent === "map" || intent === "any")) {
-    const labelCol = columns.findIndex((c, i) => i !== coords.lat && i !== coords.lon && !NUMERIC_TYPES.has(types[i]));
+    const labelCol = labelColumn(columns, types, [coords.lat, coords.lon]);
     const points: MapPoint[] = [];
     rows.forEach((r, i) => {
       const a = usable(i, coords.lat) ? numberOf(r[coords.lat]) : null;
@@ -135,7 +149,7 @@ export function planChart(result: Input): ChartPlan {
     return done({ kind: "stat" as const, y, mark: { label: y, value: v, raw: rawOf(rows[0][yi]), row: 0 }, caption: caption(y), note: null });
   }
 
-  const xi = columns.findIndex((c, i) => i !== yi && !NUMERIC_TYPES.has(types[i]) && !c.startsWith("_lazarus"));
+  const xi = labelColumn(columns, types, [yi]);
   const xIndex = xi >= 0 ? xi : columns.findIndex((c, i) => i !== yi);
   if (xIndex < 0) return { kind: "note", note: NO_NUMERIC_NOTE };
   const x = columns[xIndex];

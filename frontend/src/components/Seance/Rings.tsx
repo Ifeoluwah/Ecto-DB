@@ -91,7 +91,9 @@ export function Rings({ result, running }: { result: SeanceResult | null; runnin
   const shown = result ? revealedStates(states, step) : states;
   const settled = !result || step >= final;
   const blocked = !!result?.blocked;
-  const expanded = open ?? (blocked && settled);
+  // Ring 3 flags without blocking: the result runs, but it still needs the user's attention.
+  const flagged = !blocked && (result?.flagged_cells.length ?? 0) > 0;
+  const expanded = open ?? ((blocked || flagged) && settled);
   const canExpand = !!result && settled;
   const ok = !!result && !result.blocked && result.answer_kind !== "schema" && settled;
 
@@ -102,6 +104,7 @@ export function Rings({ result, running }: { result: SeanceResult | null; runnin
       data-testid="rings"
       data-settled={settled ? "true" : "false"}
       data-expanded={expanded ? "true" : "false"}
+      data-flagged={flagged ? "true" : "false"}
     >
       <div className="flex flex-wrap items-center gap-2">
         <RingsIcon shown={shown} running={running} ok={ok} />
@@ -114,7 +117,9 @@ export function Rings({ result, running }: { result: SeanceResult | null; runnin
                 data-testid={`ring-${i + 1}`}
                 data-state={st}
                 title={`${label}: ${STATE_LABEL[st]}`}
-                className={`rounded-full border px-2.5 py-0.5 text-xs transition-colors duration-200 ${PILL_TONE[st]} ${
+                className={`rounded-full border px-2.5 py-0.5 text-xs transition-colors duration-200 ${
+                  i === 2 && flagged && st === "passed" ? "border-amber/40 bg-amber/10 text-amber" : PILL_TONE[st]
+                } ${
                   st === "blocked" ? "ring-crack" : ""
                 }`}
               >
@@ -157,6 +162,7 @@ export function Rings({ result, running }: { result: SeanceResult | null; runnin
             })}
           </ul>
           {blocked && result.sql && <SqlBlock sql={result.sql} label="Blocked SQL" />}
+          {flagged && result.sql && <SqlBlock sql={result.sql} label="Flagged query SQL" />}
         </div>
       )}
     </section>

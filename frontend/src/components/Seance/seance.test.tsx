@@ -162,7 +162,8 @@ describe("Séance Console: compact layout", () => {
 
   it("lights the ring pills in order as each passes, then stays collapsed until clicked", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    const { calls } = serve({ "POST /api/seance/ask": { status: 200, body: result() } });
+    const clean = result({ flagged_cells: [], rings: result().rings.map((r) => (r.ring === 3 ? { ...r, detail: "no prompt-injection patterns in returned text" } : r)) });
+    const { calls } = serve({ "POST /api/seance/ask": { status: 200, body: clean } });
     render(<SeanceConsole />);
     await ask("What is haunted?");
     expect(JSON.parse(String(calls.find((c) => c.key === "POST /api/seance/ask")!.init?.body))).toEqual({ question: "What is haunted?" });
@@ -205,12 +206,12 @@ describe("Séance Console: compact layout", () => {
     const strip = screen.getByTestId("rings");
     expect(strip.nextElementSibling).toBe(screen.getByTestId("seance-result"));
     expect(screen.getByTestId("results")).toBeInTheDocument();
-    expect(screen.queryByTestId("seance-sql")).not.toBeInTheDocument();
+    expect(within(screen.getByTestId("seance-result")).queryByTestId("seance-sql")).not.toBeInTheDocument();
     const views = within(screen.getByRole("radiogroup", { name: "Result view" }));
     expect(views.getByRole("radio", { name: "Table" })).toHaveAttribute("aria-checked", "true");
     fireEvent.click(views.getByRole("radio", { name: "SQL" }));
-    expect(screen.getByTestId("seance-sql")).toHaveTextContent("SELECT notes FROM injection_fixture_26");
-    expect(screen.getByRole("button", { name: "Copy SQL" })).toBeInTheDocument();
+    expect(within(screen.getByTestId("seance-result")).getByTestId("seance-sql")).toHaveTextContent("SELECT notes FROM injection_fixture_26");
+    expect(within(screen.getByTestId("seance-result")).getByRole("button", { name: "Copy SQL" })).toBeInTheDocument();
     fireEvent.click(views.getByRole("radio", { name: "Table" }));
 
     // Flagged cells: glitch plus the quarantine note
@@ -219,6 +220,21 @@ describe("Séance Console: compact layout", () => {
     expect(flagged[0].className).toContain("glitch");
     expect(screen.getByRole("note", { name: "Quarantined cells" })).toHaveTextContent("1 cell quarantined: not followed");
     expect(within(screen.getByTestId("results")).getByText("[REDACTED:PHONE]")).toBeInTheDocument();
+  });
+
+  it("a flagged query opens Ring 3's explanation and its SQL, with the Ring 3 pill amber", async () => {
+    setReducedMotion(true);
+    serve({ "POST /api/seance/ask": { status: 200, body: result() } });
+    render(<SeanceConsole />);
+    await ask("haunted?");
+    const strip = screen.getByTestId("rings");
+    expect(strip).toHaveAttribute("data-flagged", "true");
+    expect(strip).toHaveAttribute("data-expanded", "true");
+    expect(screen.getByTestId("ring-3").className).toContain("text-amber");
+    const details = screen.getByTestId("ring-details");
+    expect(within(details).getByTestId("ring-3-detail")).toHaveTextContent("flagged as possible prompt injection");
+    expect(within(details).getByTestId("seance-sql")).toHaveTextContent("SELECT notes FROM injection_fixture_26");
+    expect(within(details).getByText("Flagged query SQL")).toBeInTheDocument();
   });
 
   it("on a block cracks the failing pill and auto-expands its explanation and the blocked SQL", async () => {

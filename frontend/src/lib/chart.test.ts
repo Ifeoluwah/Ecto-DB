@@ -128,5 +128,6 @@ describe("integrity", () => {
     expect(compact(25_900_000_000)).toBe("25.9B");
     expect(compact(1_234_567)).toBe("1.2M");
     expect(compact(950)).toBe("950");
+    expect(compact(26_000_000_000)).toBe("26.0B");
   });
 });

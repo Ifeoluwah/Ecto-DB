@@ -111,7 +111,9 @@ function ResultPanel({ result, question }: { result: SeanceResult; question?: st
       // storage unavailable: the choice lasts for this result only
     }
   };
-  const report = useMemo(() => buildReport(result, plan), [result, plan]);
+  // The Report always includes a chart when the rows' shape allows one; visual intent only picks the default view.
+  const reportPlan = useMemo(() => planChart({ ...result, chart_intent: result.chart_intent ?? "any" }), [result]);
+  const report = useMemo(() => buildReport(result, reportPlan), [result, reportPlan]);
   const heading = schema
     ? "Answer from schema"
     : result.blocked
@@ -171,7 +173,7 @@ function ResultPanel({ result, question }: { result: SeanceResult; question?: st
           {result.truncated && <p className="text-xs text-ash">Showing the first 200 rows (Ring 2 limit).</p>}
         </>
       )}
-      {switchable && view === "report" && <Report report={report} plan={plan} question={question} />}
+      {switchable && view === "report" && <Report report={report} plan={reportPlan} question={question} />}
       {switchable && view === "sql" && result.sql && (
         <div id="result-sql">
           <SqlBlock sql={result.sql} />
