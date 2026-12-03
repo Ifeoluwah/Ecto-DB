@@ -137,3 +137,17 @@ def test_rate_limiter_window_slides() -> None:
     assert rl.check("b") is None
     now[0] = 10.0
     assert rl.check("a") is None
+
+async def test_natural_earth_countries_sample_is_allowlisted(pools, monkeypatch) -> None:  # noqa: F811
+    """The Altar's "Natural Earth countries" chip: same endpoint, one more allowlisted file."""
+    from app.config import settings
+    from tests.tools.conftest import SAMPLE_DATA
+    monkeypatch.setattr(settings, "sample_data_dir", SAMPLE_DATA)
+    assert demo.DEMO_FILES["countries"] == "ne_10m_admin_0_countries.dbf"
+    async with client() as c:
+        r = await c.post("/api/demo/resurrect", params={"name": "countries"})
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body["verification"]["round_trip_verified"] is True
+        # Anything else is still refused
+        assert (await c.post("/api/demo/resurrect", params={"name": "ne_10m_admin_0_countries.dbf"})).status_code == 404

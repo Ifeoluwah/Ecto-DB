@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { recalledVerification } from "../api";
@@ -22,7 +22,7 @@ describe("Altar landing", () => {
     expect(zone.querySelector(".sigil-flare")).not.toBeNull();
   });
 
-  it("tries the Census archive through the demo endpoint and keeps its verification", async () => {
+  it("runs the Census counties sample through the demo endpoint and keeps its verification", async () => {
     const onResurrected = vi.fn();
     const { calls } = mockFetch({
       "POST /api/demo/resurrect?name=census": {
@@ -31,7 +31,7 @@ describe("Altar landing", () => {
       },
     });
     render(<Altar onResurrected={onResurrected} />);
-    await userEvent.click(screen.getByRole("button", { name: "Try the Census archive" }));
+    await userEvent.click(screen.getByRole("button", { name: "Census counties" }));
     await waitFor(() => expect(onResurrected).toHaveBeenCalledWith("census-1"));
     expect(calls.map((c) => c.key)).toEqual(["POST /api/demo/resurrect?name=census"]);
     expect(recalledVerification("census-1")).toEqual(VERIFIED);
@@ -40,7 +40,27 @@ describe("Altar landing", () => {
   it("reports the rate limit", async () => {
     mockFetch({ "POST /api/demo/resurrect?name=census": { status: 429, body: { detail: "Too many demo requests; try again shortly." } } });
     render(<Altar onResurrected={() => {}} />);
-    await userEvent.click(screen.getByRole("button", { name: "Try the Census archive" }));
+    await userEvent.click(screen.getByRole("button", { name: "Census counties" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Too many demo requests");
+  });
+
+  it("offers three sample chips, each running the demo endpoint for its allowlisted file", async () => {
+    const onResurrected = vi.fn();
+    const { calls } = mockFetch({
+      "POST /api/demo/resurrect?name=census": { status: 200, body: { resurrection_id: "c1", reused: false } },
+      "POST /api/demo/resurrect?name=countries": { status: 200, body: { resurrection_id: "n1", reused: false } },
+      "POST /api/demo/resurrect?name=injection": { status: 200, body: { resurrection_id: "i1", reused: false } },
+    });
+    render(<Altar onResurrected={onResurrected} />);
+    const chips = screen.getByTestId("sample-chips");
+    expect(chips).toHaveTextContent("Try a sample:");
+    expect(within(chips).getAllByRole("button").map((b) => b.textContent)).toEqual(["Census counties", "Natural Earth countries", "Haunted file"]);
+    // The chips sit under the drop zone with its "Choose a file" button
+    expect(screen.getByTestId("drop-zone").compareDocumentPosition(chips) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    for (const [label, name, id] of [["Natural Earth countries", "countries", "n1"], ["Haunted file", "injection", "i1"]] as const) {
+      await userEvent.click(within(chips).getByRole("button", { name: label }));
+      await waitFor(() => expect(onResurrected).toHaveBeenCalledWith(id));
+      expect(calls.map((c) => c.key)).toContain(`POST /api/demo/resurrect?name=${name}`);
+    }
   });
 });

@@ -486,3 +486,17 @@
 **What Kiro did:** lib/current.ts keeps the id in sessionStorage (try/catch) and broadcasts changes. App sets it from #/xray/<id> and #/ghost-diff/<id> (History links, the Ghost Diff picker, the jump after a resurrection) and drops a stored id the API reports as 404. Nav's "Altar & Hex X-Ray" links to #/xray/<current> or #/altar. X-Ray: "+ New resurrection" link next to Replay reveal; a 404 for the current id goes to #/altar quietly. Ghost Diff opens the current id (not the latest) and writes it into the URL. The Séance has a compact Archive picker (default: the current resurrection, "All archives" lifts the scope locally) and sends resurrection_id with questions. The X-Ray keyboard-order test now includes the new link's tab stop. New navigation.test.tsx (7 tests). Frontend 215 passed; build OK; live check passes each step.
 **Correction:** none
 **Kiro feature used:** chat
+
+## Header and history drawer
+**Date:** 2026-12-03
+**User prompt:** One 56px top bar (wordmark · four tabs · live status dots with label on hover/focus · History button with clock and count); History as a full-height slide-over drawer (default closed, backdrop, closes on outside click/Esc/×/pick, focus trap, aria-modal, focus back to History); compact drawer rows; Altar sample chips through the existing demo endpoint (summary).
+**What Kiro did:** Header now holds the wordmark, Nav and StatusBadges (dots with an aria-label, tooltip on hover and focus) and the History button (count = source files, test runs excluded). HistoryDrawer: fixed left w-80, translucent with backdrop-blur, dimmed backdrop, focus trap, Esc/×/backdrop/pick close it, focus returns to History, slide-in off with reduced motion. One fetch in App feeds the count and the drawer. Rows: filename, encoding pill, "7×" uploads, relative time (lib/time relativeTime: "Today, 07:25"), current row = emerald left bar + tint; grouping by SHA-256 and "Show test runs" kept. The left gutter is gone; content is centred. Altar: "Try a sample" chips (Census counties, Natural Earth countries, Haunted file) replace the single Census button; Natural Earth countries added to the existing demo allowlist (DEMO_FILES), no new endpoint. The drawer closes on a page change keyed on view+id (jsdom repeats hashchange for the same hash). Tabs scroll sideways on narrow screens so the status tooltips are not clipped. Tests: header.test.tsx (8), sample-chips test, a countries demo test; the old "Hide history" and "Try the Census archive" assertions now target the drawer's × and the chip. Backend 486 passed, 1 skipped; frontend 225 passed; build OK.
+**Correction:** none
+**Kiro feature used:** steering, chat
+
+## Navigation: remember current resurrection (Part 2)
+**Date:** 2026-12-03
+**User prompt:** Same Part 2 as the previous request: current resurrection across tabs, X-Ray tab link, "+ New resurrection", Ghost Diff default, Séance pre-selection, picker propagation, quiet fallback.
+**What Kiro did:** Already shipped in 5d27124 with navigation.test.tsx; re-checked with the new header and drawer: picking a History row sets the current id (and closes the drawer), the drawer marks the current row, all 7 navigation tests pass. No new commit needed for this part.
+**Correction:** none
+**Kiro feature used:** chat

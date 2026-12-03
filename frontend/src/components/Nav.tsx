@@ -9,7 +9,7 @@ const ITEMS: { href: string; label: string; views: Route["view"][] }[] = [
 
 export function Nav({ route, current = null }: { route: Route; current?: string | null }) {
   return (
-    <nav aria-label="Main" className="border-b border-edge px-6">
+    <nav aria-label="Main">
       <ul className="flex gap-6">
         {ITEMS.map((item) => {
           const active = item.views.includes(route.view);
@@ -20,7 +20,7 @@ export function Nav({ route, current = null }: { route: Route; current?: string 
               <a
                 href={href}
                 aria-current={active ? "page" : undefined}
-                className={`inline-block border-b-2 py-3 text-sm font-medium ${
+                className={`inline-flex h-14 items-center whitespace-nowrap border-b-2 text-sm font-medium ${
                   active ? "border-ghost text-bone" : "border-transparent text-ash hover:text-bone"
                 }`}
               >

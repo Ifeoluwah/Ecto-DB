@@ -1,31 +1,46 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ApiError, getResurrection, listResurrections, type ResurrectionSummary } from "./api";
 import { Altar } from "./components/Altar";
 import { Header } from "./components/Header";
-import { Nav } from "./components/Nav";
+import { HistoryDrawer } from "./components/HistoryDrawer";
 import { GhostDiffPage } from "./components/GhostDiff/GhostDiffPage";
 import { GraveyardPage } from "./components/Graveyard/GraveyardPage";
-import { ResurrectionList } from "./components/ResurrectionList";
+import { latestPerSource } from "./components/ResurrectionList";
 import { SeanceConsole } from "./components/Seance/SeanceConsole";
 import { XRay } from "./components/xray/XRay";
 import { forgetReveal } from "./components/xray/useRitual";
-import { ApiError, getResurrection } from "./api";
 import { useCurrentResurrection } from "./lib/current";
 import { navigate, useHashRoute, xrayHref } from "./router";
-
-const DRAWER_KEY = "lazarus:drawer-open";
-
-function initialDrawer(): boolean {
-  try {
-    return localStorage.getItem(DRAWER_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
 
 export default function App() {
   const route = useHashRoute();
   const [current, setCurrent] = useCurrentResurrection();
   const [listKey, setListKey] = useState(0);
+  const [historyOpen, setHistoryOpen] = useState(false); // default closed
+  const historyButton = useRef<HTMLButtonElement>(null);
+  const [rows, setRows] = useState<ResurrectionSummary[] | null>(null);
+  const [rowsFailed, setRowsFailed] = useState(false);
+
+  // One fetch feeds the History count and the drawer; refreshed after each resurrection.
+  useEffect(() => {
+    let cancelled = false;
+    listResurrections()
+      .then((r) => {
+        if (!cancelled) {
+          setRows(r);
+          setRowsFailed(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setRowsFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [listKey]);
+  const entries = useMemo(() => (rows ? latestPerSource(rows) : null), [rows]);
+  const historyCount = entries ? entries.filter((e) => !e.latest.is_test_run).length : null;
+
   // A resurrection named in the URL (X-Ray, History, the Ghost Diff picker) becomes the current one.
   const routeId = route.view === "xray" || route.view === "ghost-diff" ? (route.id ?? null) : null;
   useEffect(() => {
@@ -42,15 +57,10 @@ export default function App() {
       cancelled = true;
     };
   }, [current, routeId, setCurrent]);
-  const [drawerOpen, setDrawerOpen] = useState(initialDrawer);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(DRAWER_KEY, drawerOpen ? "1" : "0");
-    } catch {
-      // storage unavailable: the drawer just starts closed next time
-    }
-  }, [drawerOpen]);
+  // Changing page closes the drawer (keyed on the page, not the route object, which a repeated hashchange renews).
+  const pageKey = `${route.view}:${"id" in route ? (route.id ?? "") : ""}`;
+  useEffect(() => setHistoryOpen(false), [pageKey]);
 
   const onResurrected = (id: string) => {
     // Play the ritual for this resurrection even if it was opened before (a reused demo).
@@ -62,33 +72,29 @@ export default function App() {
 
   return (
     <div className="min-h-screen">
-      <Header />
-      <Nav route={route} current={current} />
-      <div className="mx-auto flex max-w-[1680px] gap-4 p-6">
-        <div className="flex shrink-0 flex-col items-start gap-2">
-          <button
-            type="button"
-            aria-expanded={drawerOpen}
-            aria-controls="past-drawer"
-            onClick={() => setDrawerOpen((o) => !o)}
-            className="rounded-md border border-edge px-2.5 py-1.5 text-xs text-ash hover:border-ghost/60 hover:text-bone"
-          >
-            {drawerOpen ? "Hide history" : "History"}
-          </button>
-          {drawerOpen && (
-            <aside id="past-drawer" aria-label="Past resurrections drawer" className="w-[260px] max-w-[260px]">
-              <ResurrectionList refreshKey={listKey} activeId={route.view === "xray" ? route.id : null} />
-            </aside>
-          )}
-        </div>
-        <main className="min-w-0 flex-1">
-          {route.view === "ghost-diff" && <GhostDiffPage key={route.id ?? "current"} id={route.id} />}
-          {route.view === "seance" && <SeanceConsole />}
-          {route.view === "graveyard" && <GraveyardPage />}
-          {route.view === "altar" && <Altar onResurrected={onResurrected} />}
-          {route.view === "xray" && <XRay key={route.id} id={route.id} />}
-        </main>
-      </div>
+      <Header
+        ref={historyButton}
+        route={route}
+        current={current}
+        historyCount={historyCount}
+        historyOpen={historyOpen}
+        onHistory={() => setHistoryOpen((o) => !o)}
+      />
+      <HistoryDrawer
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        entries={entries}
+        failed={rowsFailed}
+        activeId={route.view === "xray" ? route.id : current}
+        returnFocus={historyButton}
+      />
+      <main className="mx-auto min-w-0 max-w-[1680px] p-6">
+        {route.view === "ghost-diff" && <GhostDiffPage key={route.id ?? "current"} id={route.id} />}
+        {route.view === "seance" && <SeanceConsole />}
+        {route.view === "graveyard" && <GraveyardPage />}
+        {route.view === "altar" && <Altar onResurrected={onResurrected} />}
+        {route.view === "xray" && <XRay key={route.id} id={route.id} />}
+      </main>
     </div>
   );
 }

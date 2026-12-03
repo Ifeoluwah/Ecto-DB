@@ -32,3 +32,18 @@ export function dormancy(iso: string, today: Date = new Date()): string {
   if (months >= 1) return `dormant ${months} month${months === 1 ? "" : "s"}`;
   return "dormant less than a month";
 }
+
+/** "Today, 07:25", "Yesterday, 18:02", "3 Dec, 07:25" or "3 Dec 2025, 07:25", in local time. */
+export function relativeTime(iso: string, now: Date = new Date()): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "unknown time";
+  const time = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(now) - day(d)) / 86_400_000);
+  if (diff === 0) return `Today, ${time}`;
+  if (diff === 1) return `Yesterday, ${time}`;
+  const date = d.toLocaleDateString("en-GB", d.getFullYear() === now.getFullYear()
+    ? { day: "numeric", month: "short" }
+    : { day: "numeric", month: "short", year: "numeric" });
+  return `${date}, ${time}`;
+}

@@ -29,6 +29,7 @@ router = APIRouter()
 DEMO_FILES = {
     "census": "tl_2019_us_county.dbf",
     "injection": "injection_fixture.dbf",
+    "countries": "ne_10m_admin_0_countries.dbf",  # Natural Earth admin-0 countries
 }
 
 limiter = RateLimiter(settings.demo_rate_limit, settings.demo_rate_window_s)

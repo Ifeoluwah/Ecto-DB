@@ -33,6 +33,13 @@ function describe(err: unknown): { message: string; hint?: string; reasons?: str
   return { message: "Could not reach the Lazarus DB API. Check that the backend is running." };
 }
 
+/** One-click samples: the existing demo endpoint and its allowlist (backend demo/router.py DEMO_FILES). */
+export const SAMPLES = [
+  { name: "census", label: "Census counties", file: "tl_2019_us_county.dbf" },
+  { name: "countries", label: "Natural Earth countries", file: "ne_10m_admin_0_countries.dbf" },
+  { name: "injection", label: "Haunted file", file: "injection_fixture.dbf" },
+] as const;
+
 export function Altar({ onResurrected }: { onResurrected: (id: string) => void }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -96,11 +103,11 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
     void upload(false);
   };
 
-  const tryCensus = async () => {
+  const trySample = async (sample: (typeof SAMPLES)[number]) => {
     if (status.kind === "uploading") return;
-    setStatus({ kind: "uploading", message: "Raising the Census archive from sample-data…" });
+    setStatus({ kind: "uploading", message: `Raising ${sample.label} from sample-data…` });
     try {
-      const result = await demoResurrect("census");
+      const result = await demoResurrect(sample.name);
       setStatus({ kind: "idle" });
       onResurrected(result.resurrection_id);
     } catch (err) {
@@ -164,6 +171,22 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
           />
         </div>
 
+        <div className="flex flex-wrap items-center justify-center gap-2 text-xs" data-testid="sample-chips">
+          <span className="text-zinc-400">Try a sample:</span>
+          {SAMPLES.map((s) => (
+            <button
+              key={s.name}
+              type="button"
+              onClick={() => void trySample(s)}
+              disabled={uploading}
+              title={`sample-data/${s.file}`}
+              className="rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-zinc-300 hover:border-ghost/50 hover:text-bone disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
+
         <div className="flex flex-wrap items-end justify-center gap-4">
           <label className="flex flex-col gap-1 text-sm">
             <span className="text-ash">Encoding override</span>
@@ -186,14 +209,6 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
             className="rounded-md bg-ghost px-5 py-2 text-sm font-medium text-crypt disabled:cursor-not-allowed disabled:opacity-40"
           >
             {uploading ? "Resurrecting…" : "Resurrect"}
-          </button>
-          <button
-            type="button"
-            onClick={tryCensus}
-            disabled={uploading}
-            className="rounded-md border border-ghost/60 px-5 py-2 text-sm font-medium text-ghost hover:bg-ghost/10 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            Try the Census archive
           </button>
         </div>
 

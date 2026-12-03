@@ -205,7 +205,7 @@ export async function resurrect(
 }
 
 /** One-click demo: an allowlisted sample file, reused when already verified. */
-export async function demoResurrect(name: "census" | "injection" | `graveyard:${string}`): Promise<ResurrectResult> {
+export async function demoResurrect(name: "census" | "injection" | "countries" | `graveyard:${string}`): Promise<ResurrectResult> {
   const res = await fetch(`/api/demo/resurrect?name=${encodeURIComponent(name)}`, { method: "POST" });
   if (!res.ok) {
     const err = await errorFrom(res);

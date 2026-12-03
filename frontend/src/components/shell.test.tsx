@@ -137,12 +137,13 @@ describe("past resurrections drawer", () => {
     render(<App />);
     const toggle = screen.getByRole("button", { name: "History" });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByRole("complementary", { name: "Past resurrections drawer" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Past resurrections" })).not.toBeInTheDocument();
     openDrawer();
-    expect(screen.getByRole("button", { name: "Hide history" })).toHaveAttribute("aria-expanded", "true");
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(await screen.findByText("file_0.dbf")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Hide history" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close history" }));
     expect(screen.queryByText("file_0.dbf")).not.toBeInTheDocument();
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
   });
 
   it("keeps one entry per source SHA-256, linking to the latest upload", async () => {
@@ -163,7 +164,9 @@ describe("past resurrections drawer", () => {
     const entries = await screen.findAllByText("county.dbf");
     expect(entries).toHaveLength(1);
     expect(entries[0].closest("a")).toHaveAttribute("href", "#/xray/id-2");
-    expect(screen.getByText(/latest of 3 uploads/)).toBeInTheDocument();
+    const uploads = within(entries[0].closest("a")!).getByTestId("history-uploads");
+    expect(uploads).toHaveTextContent("3×");
+    expect(uploads).toHaveAttribute("title", "latest of 3 uploads");
     expect(screen.getByText("file_4.dbf")).toBeInTheDocument();
   });
 

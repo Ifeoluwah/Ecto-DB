@@ -290,6 +290,22 @@
   animation: seance-pulse 1.2s ease-in-out infinite;
 }
 
+/* History drawer: slides in from the left over a dimmed backdrop (off with reduced motion). */
+@keyframes drawer-in {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+.drawer-in {
+  animation: drawer-in 200ms ease-out 1 both;
+}
+.drawer-fade {
+  animation: chart-fade 200ms ease-out 1 both;
+}
+
 /* Séance charts: marks animate in once (the reduced-motion rule below turns this off). */
 @keyframes chart-grow {
   from {

@@ -33,6 +33,11 @@ const CHECKS: Check[] = [
 
 type State = { kind: "checking" } | { kind: "ok"; health: Health } | { kind: "unreachable" };
 
+/**
+ * The three live checks as compact status dots (shared status-dot style). Each
+ * dot is focusable and names its check and state, in text and in a tooltip on
+ * hover or focus, so colour is never the only signal.
+ */
 export function StatusBadges() {
   const [state, setState] = useState<State>({ kind: "checking" });
 
@@ -55,7 +60,7 @@ export function StatusBadges() {
   }, []);
 
   return (
-    <ul aria-label="System status" className="flex flex-wrap gap-2">
+    <ul aria-label="System status" className="flex items-center gap-1">
       {CHECKS.map((check) => {
         const status =
           state.kind === "checking"
@@ -64,24 +69,28 @@ export function StatusBadges() {
               ? "live"
               : "down";
         const reason = state.kind === "unreachable" ? "API unreachable" : check.explains;
-        const colour =
-          status === "live"
-            ? "border-ghost/40 text-ghost"
-            : status === "down"
-              ? "border-blood/50 text-blood"
-              : "border-edge text-dust";
-        const dot = status === "live" ? "bg-ghost" : status === "down" ? "bg-blood" : "bg-dust";
+        const dot = status === "live" ? "bg-ghost" : status === "down" ? "bg-blood" : "bg-zinc-500";
+        const tone = status === "live" ? "text-emerald-300" : status === "down" ? "text-rose-300" : "text-zinc-400";
         return (
           <li
             key={check.key}
             data-testid={`status-${check.key}`}
             data-state={status}
             title={`${check.name}: ${reason}`}
-            className={`flex items-center gap-2 rounded-full border bg-panel px-3 py-1 text-xs font-medium ${colour}`}
+            aria-label={`${check.name}: ${status}. ${reason}`}
+            tabIndex={0}
+            className="group relative flex h-8 w-6 cursor-default items-center justify-center rounded hover:bg-white/[0.04]"
           >
-            <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${dot}`} />
-            <span className="text-bone">{check.name}</span>
-            <span>{status}</span>
+            <span aria-hidden="true" className={`h-2 w-2 rounded-full ${dot}`} />
+            {/* The name and state as text: read by assistive tech, shown as a tooltip on hover or focus. */}
+            <span
+              role="tooltip"
+              className="pointer-events-none absolute right-0 top-full z-50 mt-1.5 hidden w-max max-w-[18rem] rounded-md border border-white/10 bg-panel px-2.5 py-1.5 text-xs shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)] group-hover:block group-focus:block"
+            >
+              <span className="text-bone">{check.name}</span>
+              <span className={`ml-1.5 font-medium ${tone}`}>{status}</span>
+              <span className="mt-0.5 block text-zinc-400">{reason}</span>
+            </span>
           </li>
         );
       })}

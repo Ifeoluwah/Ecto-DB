@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
-import { listResurrections, type ResurrectionSummary } from "../api";
+import { useState } from "react";
+import type { ResurrectionSummary } from "../api";
+import { relativeTime } from "../lib/time";
 import { xrayHref } from "../router";
 
 export const PAGE_SIZE = 25;
@@ -18,80 +19,74 @@ export function latestPerSource(rows: ResurrectionSummary[]): SourceEntry[] {
   return [...bySha.values()];
 }
 
+/**
+ * The History list (inside the drawer): one compact row per source file, the
+ * latest upload linked. Test-suite runs are hidden behind a toggle, never deleted.
+ */
 export function ResurrectionList({
-  refreshKey,
+  entries,
+  failed,
   activeId,
+  onPick,
 }: {
-  refreshKey: number;
-  activeId: string | null;
+  entries: SourceEntry[] | null; // null while loading
+  failed: boolean;
+  activeId: string | null; // the current resurrection
+  onPick?: () => void;
 }) {
-  const [entries, setEntries] = useState<SourceEntry[] | null>(null);
-  const [failed, setFailed] = useState(false);
   const [shown, setShown] = useState(PAGE_SIZE);
   const [showTests, setShowTests] = useState(false);
-
   const visible = (entries ?? []).filter((e) => showTests || !e.latest.is_test_run);
-
-  useEffect(() => {
-    let cancelled = false;
-    listResurrections()
-      .then((r) => {
-        if (!cancelled) {
-          setEntries(latestPerSource(r));
-          setFailed(false);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setFailed(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [refreshKey]);
+  const tests = (entries ?? []).filter((e) => e.latest.is_test_run).length;
 
   return (
-    <section aria-labelledby="past-heading" className="panel p-3">
-      <h2 id="past-heading" className="label-caps mb-2">
-        Past resurrections
-      </h2>
-      {failed && <p className="text-sm text-blood">Could not load past resurrections.</p>}
-      {!failed && entries === null && <p className="text-sm text-dust">Loading…</p>}
-      {entries !== null && entries.some((e) => e.latest.is_test_run) && (
+    <div className="space-y-2">
+      {failed && <p className="px-3 text-sm text-blood">Could not load past resurrections.</p>}
+      {!failed && entries === null && <p className="px-3 text-sm text-zinc-400">Loading…</p>}
+      {entries !== null && tests > 0 && (
         <button
           type="button"
           aria-pressed={showTests}
           onClick={() => setShowTests((s) => !s)}
-          className="mb-2 text-xs text-ash hover:text-bone"
+          className="mx-3 text-xs text-zinc-400 hover:text-bone"
           data-testid="show-test-runs"
         >
-          {showTests ? "Hide test runs" : "Show test runs"} ({entries.filter((e) => e.latest.is_test_run).length})
+          {showTests ? "Hide test runs" : "Show test runs"} ({tests})
         </button>
       )}
       {entries !== null && entries.length === 0 && (
-        <p className="text-sm text-dust">None yet. Upload a .dbf file to begin.</p>
+        <p className="px-3 text-sm text-zinc-400">None yet. Upload a .dbf file to begin.</p>
       )}
       {entries !== null && visible.length > 0 && (
         <>
-          <ul className="space-y-1">
+          <ul className="divide-y divide-white/5">
             {visible.slice(0, shown).map(({ latest: r, uploads }) => {
               const active = r.id === activeId;
               return (
                 <li key={r.source_sha256}>
                   <a
                     href={xrayHref(r.id)}
+                    onClick={onPick}
                     aria-current={active ? "true" : undefined}
                     title={`${r.source_filename} · SHA-256 ${r.source_sha256}`}
-                    className={`block rounded-md border px-2.5 py-1.5 ${
-                      active ? "border-ghost/50 bg-crypt" : "border-transparent hover:border-edge"
+                    data-testid="history-row"
+                    className={`block px-3 py-2 ${
+                      active ? "bg-emerald-500/[0.06] shadow-[inset_2px_0_0_0_rgba(110,231,183,0.9)]" : "hover:bg-white/[0.03]"
                     }`}
                   >
-                    <span className="block truncate font-mono text-sm text-bone">{r.source_filename}</span>
-                    <span className="block truncate text-xs text-ash">
-                      {r.encoding}
-                      {uploads > 1 ? ` · latest of ${uploads} uploads` : ""}
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="min-w-0 flex-1 truncate font-mono text-sm text-zinc-100">{r.source_filename}</span>
+                      <span className="shrink-0 rounded border border-white/10 bg-white/5 px-1.5 font-mono text-[10px] uppercase leading-4 text-zinc-300" data-testid="history-encoding">
+                        {r.encoding}
+                      </span>
+                      {uploads > 1 && (
+                        <span className="shrink-0 font-mono text-[11px] tabular-nums text-zinc-400" data-testid="history-uploads" title={`latest of ${uploads} uploads`}>
+                          {uploads}×
+                        </span>
+                      )}
                     </span>
-                    <span className="block text-xs text-dust">
-                      <time dateTime={r.created_at}>{new Date(r.created_at).toLocaleString()}</time>
+                    <span className="mt-0.5 block text-xs text-zinc-400">
+                      <time dateTime={r.created_at} data-testid="history-time">{relativeTime(r.created_at)}</time>
                     </span>
                   </a>
                 </li>
@@ -102,13 +97,13 @@ export function ResurrectionList({
             <button
               type="button"
               onClick={() => setShown((n) => n + PAGE_SIZE)}
-              className="mt-2 text-sm text-ghost hover:underline"
+              className="mx-3 text-sm text-ghost hover:underline"
             >
               Show more ({visible.length - shown} older)
             </button>
           )}
         </>
       )}
-    </section>
+    </div>
   );
 }
