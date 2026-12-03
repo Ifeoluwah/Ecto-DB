@@ -45,14 +45,23 @@ export const SAMPLES = [
   { name: "graveyard:Scheduled_Monuments.dbf", label: "Historic England monuments", file: "graveyard/Scheduled_Monuments.dbf" },
 ] as const;
 
-type Sample = (typeof SAMPLES)[number];
+/**
+ * The Altar's own chips (landing de-clutter): three, short labels, one row. The
+ * Census sample stays reachable from the Ghost Diff and the Séance.
+ */
+export const ALTAR_SAMPLES = [
+  { name: "graveyard:Scheduled_Monuments.dbf", label: "Historic England", file: "graveyard/Scheduled_Monuments.dbf" },
+  { name: "countries", label: "Natural Earth", file: "ne_10m_admin_0_countries.dbf" },
+  { name: "injection", label: "Haunted file", file: "injection_fixture.dbf" },
+] as const;
 
-/** A sample chip: its name, and "N rows · ENCODING" read from the file (nothing when the facts are unknown). */
+type Sample = (typeof SAMPLES)[number] | (typeof ALTAR_SAMPLES)[number];
+
+/** A sample chip: its short name, and "N rows" read from the file's header (nothing when unknown). */
 export function sampleChipText(s: Sample, samples: DemoSample[]): { label: string; facts: string | null } {
   const f = samples.find((x) => x.name === s.name && !x.error);
-  if (!f || f.record_count === undefined || !f.encoding) return { label: s.label, facts: null };
-  const rows = `${f.record_count.toLocaleString("en-GB")} ${f.record_count === 1 ? "row" : "rows"}`;
-  return { label: s.label, facts: `${rows} \u00b7 ${f.encoding.toUpperCase()}` };
+  if (!f || f.record_count === undefined) return { label: s.label, facts: null };
+  return { label: s.label, facts: `${f.record_count.toLocaleString("en-GB")} ${f.record_count === 1 ? "row" : "rows"}` };
 }
 
 /** Facts for every sample chip, from the files; empty until loaded or if unavailable. */
@@ -102,21 +111,24 @@ export function ProjectStart() {
   return (
     <div className="flex flex-col items-center gap-1 text-xs" data-testid="project-start">
       {!open ? (
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          <span className="text-zinc-400">Several files that belong together?</span>
+        <p className="text-center text-zinc-400" data-testid="project-link">
+          Several related files?{" "}
           <button
             type="button"
             onClick={() => setOpen(true)}
-            className="rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-zinc-300 hover:border-ghost/50 hover:text-bone"
+            className="text-zinc-300 underline decoration-white/20 underline-offset-2 hover:text-emerald-300"
           >
             Create a project
           </button>
           {demo && (
-            <a href={projectHref(demo.id)} className="text-zinc-300 underline decoration-white/20 underline-offset-2 hover:text-emerald-300">
-              Open the demo project
-            </a>
+            <>
+              <span aria-hidden="true">{" · "}</span>
+              <a href={projectHref(demo.id)} className="text-zinc-300 underline decoration-white/20 underline-offset-2 hover:text-emerald-300">
+                Open the demo project →
+              </a>
+            </>
           )}
-        </div>
+        </p>
       ) : (
         // A group, not a form: it sits inside the Altar's upload form, and forms cannot nest.
         <div role="group" aria-label="New project" className="flex flex-wrap items-center justify-center gap-2">
@@ -326,9 +338,9 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
           />
         </div>
 
-        <div className="flex flex-wrap items-center justify-center gap-2 text-xs" data-testid="sample-chips">
-          <span className="text-zinc-400">Try a sample:</span>
-          {SAMPLES.map((s) => {
+        <div className="flex flex-wrap items-center justify-center gap-2 text-xs lg:flex-nowrap" data-testid="sample-chips">
+          <span className="shrink-0 text-zinc-400">Try a sample:</span>
+          {ALTAR_SAMPLES.map((s) => {
             const { label, facts } = sampleChipText(s, sampleFacts);
             return (
               <button
@@ -337,7 +349,7 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
                 onClick={() => void trySample(s)}
                 disabled={uploading}
                 title={`sample-data/${s.file}`}
-                className="rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-zinc-300 hover:border-ghost/50 hover:text-bone disabled:cursor-not-allowed disabled:opacity-40"
+                className="shrink-0 whitespace-nowrap rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-zinc-300 hover:border-ghost/50 hover:text-bone disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {label}
                 {facts && (
@@ -352,7 +364,11 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
         </div>
 
 
-        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+        <ProjectStart />
+
+        {/* Progressive disclosure: the encoding override and Resurrect appear once there is a file. */}
+        {file && (
+        <div className="fade-in flex flex-wrap items-center justify-center gap-x-4 gap-y-2" data-testid="upload-controls">
           <label className="flex items-center gap-2 text-sm">
             <span className="text-ash">Encoding override</span>
             <select
@@ -375,9 +391,8 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
           >
             {uploading ? "Resurrecting…" : "Resurrect"}
           </button>
-          <span aria-hidden="true" className="hidden h-5 w-px bg-white/10 sm:block" />
-          <ProjectStart />
         </div>
+        )}
 
         <p aria-live="polite" className="text-sm text-ash">
           {status.kind === "uploading" ? status.message : ""}

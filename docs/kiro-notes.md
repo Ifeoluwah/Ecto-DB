@@ -594,3 +594,10 @@
 - **What Kiro did:** `export_sql.py`: the header's "Exported at" (wall clock) is now "Resurrected" (`created_at` from `lazarus_meta.resurrections`). The other three points already held in the code; new tests pin them: two exports, 1.1 s apart, are byte-identical; BEGIN;/COMMIT; are the first and last statements; no schema in the SQL; the \. line and ascending `_lazarus_row`; the proof test loads through search_path only. Backend 420 passed (1 skipped), verifier 60, parsers 48; frontend 258, tsc and build OK.
 - **Correction:** The first export put the wall-clock export time in the header, so two downloads differed; it now uses the resurrection's own time.
 - **Kiro feature used:** chat
+## Landing de-clutter
+
+- **Date/time:** 2026-12-03
+- **User prompt:** Landing de-clutter on main: encoding override and Resurrect hidden until a file is chosen (short fade); three one-click sample chips in one row (Historic England, Natural Earth, Haunted file) with record counts from the files; one muted project link under the samples; the three status dots replaced by a "n/3 checks live" pill listing each check on hover or focus.
+- **What Kiro did:** `Altar.tsx`: `ALTAR_SAMPLES` (three short labels, `lg:flex-nowrap`), subtitles "N rows" from `/api/demo/samples`, `upload-controls` only once a file is chosen (`fade-in`, instant with reduced motion), `ProjectStart` as one muted line ("Several related files? Create a project · Open the demo project →"). `StatusBadges.tsx`: one pill (emerald / amber / rose), a button with `aria-expanded`, and a panel on hover, focus or click (Esc closes) listing the three checks with their state in text. Tests updated for the changed requirements and new ones added; `e2e:altar` checks one chip row, hidden controls and the project link at 1440×900 and 1366×768. Frontend 262 passed, tsc, build and e2e:altar OK.
+- **Correction:** none. Noted to the user: the Census sample leaves the Altar; it stays reachable from the Ghost Diff and the Séance, but the Graveyard lists only `sample-data/graveyard/`.
+- **Kiro feature used:** chat

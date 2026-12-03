@@ -9,6 +9,12 @@ import { HEALTH_POLL_MS, StatusBadges } from "./StatusBadges";
 const state = (key: string) => screen.getByTestId(`status-${key}`).getAttribute("data-state");
 
 describe("StatusBadges", () => {
+  it("says checking until the first answer", () => {
+    mockFetch({ "GET /api/health": () => new Promise(() => {}) });
+    render(<StatusBadges />);
+    expect(screen.getByTestId("status-pill")).toHaveTextContent("checking…");
+    expect(screen.getByTestId("status-pill")).toHaveAttribute("data-state", "checking");
+  });
   it("shows all three checks live when health is ok", async () => {
     mockFetch({ "GET /api/health": { status: 200, body: HEALTH_OK } });
     render(<StatusBadges />);
@@ -18,6 +24,11 @@ describe("StatusBadges", () => {
     // State is in text, not only colour
     expect(screen.getByTestId("status-vault")).toHaveTextContent("Read-Only Vault");
     expect(screen.getByTestId("status-vault")).toHaveTextContent("live");
+    // One pill in the navbar, emerald when all three pass
+    const pill = screen.getByTestId("status-pill");
+    expect(pill).toHaveTextContent("3/3 checks live");
+    expect(pill).toHaveAttribute("data-state", "live");
+    expect(pill.className).toContain("text-emerald-300");
   });
 
   it("reads the 503 body: only the failing checks go red", async () => {
@@ -51,6 +62,10 @@ describe("StatusBadges", () => {
     expect(state("watch")).toBe("down");
     expect(state("audit")).toBe("down");
     expect(screen.getByTestId("status-vault")).toHaveAttribute("title", "Read-Only Vault: API unreachable");
+    const pill = screen.getByTestId("status-pill");
+    expect(pill).toHaveTextContent("0/3 checks live");
+    expect(pill).toHaveAttribute("data-state", "down"); // rose
+    expect(pill.className).toContain("text-rose-300");
   });
 
   it("refreshes every 10 seconds", async () => {

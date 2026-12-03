@@ -51,19 +51,31 @@ describe("unified header", () => {
     expect(screen.getByRole("main").className).toContain("mx-auto");
   });
 
-  it("shows the live checks as dots with an accessible label and a hover/focus tooltip", async () => {
+  it("shows the live checks as one pill, n/3 checks live, with the three checks on hover or focus", async () => {
     serve({ ...HEALTH_OK, chain_intact: false }, 503);
     render(<App />);
-    await waitFor(() => expect(screen.getByTestId("status-audit")).toHaveAttribute("data-state", "down"));
-    const vault = screen.getByTestId("status-vault");
-    expect(vault).toHaveAttribute("aria-label", "Read-Only Vault: live. lazarus_readonly cannot write (checked live)");
+    const pill = screen.getByTestId("status-pill");
+    await waitFor(() => expect(pill).toHaveTextContent("2/3 checks live"));
+    expect(pill).toHaveAttribute("data-state", "partial"); // amber: some checks fail
+    expect(pill.className).toContain("text-amber-300");
+    expect(pill).toHaveAttribute("aria-label", "System status: 2/3 checks live. Show the checks");
+    // Keyboard: a real button, and the panel opens on focus (CSS) or Enter/click, closes on Esc
+    expect(pill.tagName).toBe("BUTTON");
+    const panel = screen.getByTestId("status-panel");
+    expect(panel.className).toContain("group-focus-within:block");
+    expect(panel.className).toContain("group-hover:block");
+    fireEvent.click(pill);
+    expect(pill).toHaveAttribute("aria-expanded", "true");
+    expect(panel.className).toMatch(/(^| )block( |$)/);
+    fireEvent.keyDown(pill, { key: "Escape" });
+    expect(pill).toHaveAttribute("aria-expanded", "false");
+    // Each check named with its state in text
+    const items = within(panel).getAllByRole("listitem");
+    expect(items.map((i) => i.getAttribute("data-testid"))).toEqual(["status-vault", "status-watch", "status-audit"]);
+    expect(screen.getByTestId("status-vault")).toHaveAttribute("aria-label", "Read-Only Vault: live. lazarus_readonly cannot write (checked live)");
+    expect(screen.getByTestId("status-watch")).toHaveTextContent("PostGraphile Watch");
     expect(screen.getByTestId("status-audit")).toHaveAttribute("aria-label", expect.stringMatching(/^Hash-Chained Audit: down\./));
-    expect(vault).toHaveAttribute("tabindex", "0");
-    const tip = within(vault).getByRole("tooltip", { hidden: true });
-    expect(tip).toHaveTextContent("Read-Only Vault");
-    expect(tip).toHaveTextContent("live");
-    expect(tip.className).toContain("group-focus:block");
-    expect(tip.className).toContain("group-hover:block");
+    expect(screen.getByTestId("status-audit")).toHaveTextContent("down");
   });
 });
 

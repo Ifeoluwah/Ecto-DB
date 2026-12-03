@@ -94,7 +94,7 @@ describe("Altar", () => {
     render(<Altar onResurrected={() => {}} />);
     fireEvent.drop(screen.getByTestId("drop-zone"), { dataTransfer: { files: [dbf("notes.txt")] } });
     expect(await screen.findByRole("alert")).toHaveTextContent("notes.txt is not a .dbf file.");
-    expect(screen.getByRole("button", { name: "Resurrect" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Resurrect" })).not.toBeInTheDocument(); // no file: no controls
     expect(posts(calls)).toEqual([]);
   });
 

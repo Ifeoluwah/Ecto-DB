@@ -43,8 +43,16 @@ for (const [width, height] of [[1440, 900], [1366, 768]]) {
     await page.waitForFunction(() => document.querySelectorAll("[data-testid=chip-facts]").length > 0, null, { timeout: 15000 })
       .catch(() => {});
     const facts = await page.getByTestId("chip-facts").allTextContents();
-    check(facts.length === 4 && facts.every((f) => /\d[\d,]* rows? · [A-Z0-9-]+$/.test(f.replace(/^ · /, ""))),
-      `${label}: every chip shows rows and encoding from its file (${facts.map((f) => f.trim()).join(" | ")})`);
+    check(facts.length === 3 && facts.every((f) => /^\d[\d,]* rows?$/.test(f.replace(/^ · /, ""))),
+      `${label}: every chip shows its record count from the file (${facts.map((f) => f.trim()).join(" | ")})`);
+    // One centred row: every chip on the same line
+    const tops = await page.getByTestId("sample-chips").getByRole("button").evaluateAll((els) =>
+      els.map((el) => Math.round(el.getBoundingClientRect().top)));
+    check(tops.length === 3 && new Set(tops).size === 1, `${label}: the three sample chips sit in one row (${tops.join(", ")})`);
+    // Progressive disclosure: no encoding override or Resurrect until there is a file
+    check((await page.getByTestId("upload-controls").count()) === 0 && (await page.getByRole("button", { name: "Resurrect" }).count()) === 0,
+      `${label}: encoding override and Resurrect hidden until a file is chosen`);
+    await inView(page.getByTestId("project-link"), "the project link");
     // The sweep: present and turning (~8 s) normally, absent with reduced motion.
     const sweep = await page.getByTestId("altar-sweep").evaluate((el) => {
       const s = getComputedStyle(el);

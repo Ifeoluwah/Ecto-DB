@@ -165,7 +165,7 @@ describe("Altar: create a project", () => {
     const post = calls.find((c) => c.key === "POST /api/projects")!;
     expect(JSON.parse(String(post.init?.body))).toEqual({ name: "Parish records" });
     expect(rememberedProjects()).toEqual([{ id: PID, name: "Parish records" }]);
-    expect(screen.queryByRole("link", { name: "Open the demo project" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Open the demo project/ })).not.toBeInTheDocument();
   });
 
   it("Enter in the name creates the project and never submits the upload form (no nested forms)", async () => {
@@ -184,7 +184,7 @@ describe("Altar: create a project", () => {
   it("links to the demo project when the seed made one", async () => {
     mockFetch({ "GET /api/projects/demo": { status: 200, body: { id: PID, name: "Demo project: heritage archives" } } });
     render(<Altar onResurrected={() => {}} />);
-    expect(await screen.findByRole("link", { name: "Open the demo project" })).toHaveAttribute("href", `#/project/${PID}`);
+    expect(await screen.findByRole("link", { name: "Open the demo project →" })).toHaveAttribute("href", `#/project/${PID}`);
   });
 });
 
