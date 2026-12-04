@@ -153,6 +153,23 @@ def export_rate_limit(request: Request) -> None:
         )
 
 
+@router.get("/api/resurrections/{resurrection_id}/export.parquet", dependencies=[Depends(export_rate_limit)])
+async def export_verified_parquet(resurrection_id: str, ctx: ToolContext = Depends(get_context)) -> Response:
+    """The verified table as one Parquet file (exact types, provenance in the file metadata). 409 unless verified."""
+    from .export_parquet import export_parquet
+    try:
+        filename, body = await export_parquet(ctx, resurrection_id)
+    except NotFound as exc:
+        raise _errors(exc) from None
+    except NotVerified as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    return Response(
+        content=body,
+        media_type="application/vnd.apache.parquet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
 @router.get("/api/resurrections/{resurrection_id}/export.sql", dependencies=[Depends(export_rate_limit)])
 async def export_verified_sql(resurrection_id: str, ctx: ToolContext = Depends(get_context)) -> Response:
     """The verified table as one SQL file (CREATE TABLE, column comments, COPY data). 409 unless verified."""

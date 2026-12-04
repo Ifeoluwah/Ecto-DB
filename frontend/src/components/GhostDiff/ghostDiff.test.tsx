@@ -126,7 +126,7 @@ describe("Ghost Diff page", () => {
     await userEvent.click(exportButton);
     const menu = within(header).getByRole("menu", { name: "Export" });
     expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual([
-      "Verified SQL", "Manifest (unsigned)", "Offline verifier (verify.py)", "Copy proof",
+      "Verified SQL", "Parquet", "Manifest (unsigned)", "Offline verifier (verify.py)", "Copy proof",
     ]);
     // The offline verifier: a download, with the exact command for this resurrection in its tooltip
     const verifier = within(menu).getByRole("menuitem", { name: "Offline verifier (verify.py)" });
@@ -136,11 +136,17 @@ describe("Ghost Diff page", () => {
     const sql = within(menu).getByRole("menuitem", { name: "Verified SQL" });
     expect(sql).toHaveAttribute("href", `/api/resurrections/${ID}/export.sql`);
     expect(sql).toHaveAttribute("download");
+    const parquet = within(menu).getByRole("menuitem", { name: "Parquet" });
+    expect(parquet).toHaveAttribute("href", `/api/resurrections/${ID}/export.parquet`);
+    expect(parquet).toHaveAttribute("download");
+    expect(parquet.getAttribute("title")).toMatch(/not signed$/);
     const manifest = within(menu).getByRole("menuitem", { name: "Manifest (unsigned)" });
     expect(manifest).toHaveAttribute("href", `/api/resurrections/${ID}/manifest`);
     expect(manifest).toHaveAttribute("title", "W3C PROV-style JSON-LD, unsigned");
     // Keyboard: arrows move between items, Esc closes and returns focus to the button
     sql.focus();
+    fireEvent.keyDown(menu, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(parquet);
     fireEvent.keyDown(menu, { key: "ArrowDown" });
     expect(document.activeElement).toBe(manifest);
     fireEvent.keyDown(menu, { key: "Escape" });
@@ -209,6 +215,9 @@ describe("Ghost Diff page", () => {
     const sql = within(menu).getByRole("menuitem", { name: "Verified SQL" });
     expect(sql).toHaveAttribute("aria-disabled", "true");
     expect(sql).not.toHaveAttribute("href");
+    const parquet = within(menu).getByRole("menuitem", { name: "Parquet" });
+    expect(parquet).toHaveAttribute("aria-disabled", "true");
+    expect(parquet).not.toHaveAttribute("href");
     expect(within(menu).getByRole("menuitem", { name: "Manifest (unsigned)" })).toHaveAttribute("href");
   });
 

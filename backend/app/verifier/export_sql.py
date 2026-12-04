@@ -28,6 +28,7 @@ from __future__ import annotations
 import datetime as _dt
 import io
 import json
+from dataclasses import dataclass
 from typing import Any
 
 from ..parsers.loader import _qi
@@ -66,8 +67,19 @@ LAZARUS_COMMENTS = {
 }
 
 
-async def export_sql(ctx: ToolContext, resurrection_id: str) -> tuple[str, bytes]:
-    """(filename, UTF-8 bytes). Raises NotFound, or NotVerified with the reason."""
+@dataclass
+class VerifiedTable:
+    """A resurrection that may be exported as verified, with its table read back as lazarus_readonly."""
+    row: Any
+    cert: Any
+    fields: list[dict[str, Any]]
+    names: list[str]
+    readback: list[dict[str, Any]]
+    checksum: str
+
+
+async def verified_table(ctx: ToolContext, resurrection_id: str) -> VerifiedTable:
+    """The checks every verified export makes. Raises NotFound, or NotVerified with the reason."""
     row = await resurrection_row(ctx, resurrection_id)
     table = row["target_table"]
     fields = row["field_list"]
@@ -77,7 +89,7 @@ async def export_sql(ctx: ToolContext, resurrection_id: str) -> tuple[str, bytes
             "SELECT EXISTS (SELECT 1 FROM information_schema.tables "
             "WHERE table_schema = 'resurrected' AND table_name = $1)", table)
         cert = await conn.fetchrow(
-            "SELECT seq, source_sha256, header_record_count, loaded_record_count, "
+            "SELECT id, seq, source_sha256, header_record_count, loaded_record_count, "
             "normalised_table_checksum, round_trip_verified "
             "FROM lazarus_audit.resurrection_certificates WHERE target_table = $1 "
             "ORDER BY (source_sha256 = $2) DESC, seq DESC LIMIT 1",
@@ -103,6 +115,14 @@ async def export_sql(ctx: ToolContext, resurrection_id: str) -> tuple[str, bytes
         raise NotVerified("The table no longer matches its certificate's checksum; re-verify it before exporting")
     if len(readback) != cert["loaded_record_count"]:
         raise NotVerified("The table's record count no longer matches its certificate")
+    return VerifiedTable(row, cert, fields, names, readback, checksum)
+
+
+async def export_sql(ctx: ToolContext, resurrection_id: str) -> tuple[str, bytes]:
+    """(filename, UTF-8 bytes). Raises NotFound, or NotVerified with the reason."""
+    v = await verified_table(ctx, resurrection_id)
+    row, cert, fields, names, checksum = v.row, v.cert, v.fields, v.names, v.checksum
+    table = row["target_table"]
 
     columns = names + ["_lazarus_row", "_lazarus_deleted"]
     col_list = ", ".join(_qi(c) for c in columns)

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { exportSqlUrl, manifestUrl, offlineVerifierUrl, type Proof, type ProofMetric } from "../../api";
+import { exportParquetUrl, exportSqlUrl, manifestUrl, offlineVerifierUrl, type Proof, type ProofMetric } from "../../api";
 import type { HeaderFacts } from "../../lib/byteMap";
 import { formatHeaderDate, monthsBetween } from "../../lib/time";
 import { Badge } from "../Badge";
@@ -115,7 +115,7 @@ export function verifyCommand(sourceFilename: string, table: string): string {
 }
 
 /**
- * One "Export ▾" menu: Verified SQL (verified certificates only), Manifest (unsigned),
+ * One "Export ▾" menu: Verified SQL and Parquet (verified certificates only), Manifest (unsigned),
  * Offline verifier (verify.py), Copy proof.
  * A real menu button: Enter, Space or ArrowDown opens it on the first item, arrows move, Esc closes
  * and returns focus, a click outside closes it.
@@ -215,6 +215,22 @@ export function ExportMenu({ id, proof, verified, sourceFilename }: { id: string
           ) : (
             <span role="menuitem" aria-disabled="true" title="Only a verified resurrection can be exported as verified SQL" className={`${MENU_ITEM} cursor-not-allowed text-zinc-500 hover:bg-transparent`}>
               Verified SQL
+            </span>
+          )}
+          {verified ? (
+            <a
+              role="menuitem"
+              href={exportParquetUrl(id)}
+              download
+              onClick={() => close(false)}
+              title="Exact column types (decimal, date32, bool, string); source, SHA-256, checksum and certificate in the file metadata; not signed"
+              className={MENU_ITEM}
+            >
+              Parquet
+            </a>
+          ) : (
+            <span role="menuitem" aria-disabled="true" title="Only a verified resurrection can be exported as Parquet" className={`${MENU_ITEM} cursor-not-allowed text-zinc-500 hover:bg-transparent`}>
+              Parquet
             </span>
           )}
           <a role="menuitem" href={manifestUrl(id)} download onClick={() => close(false)} title="W3C PROV-style JSON-LD, unsigned" className={MENU_ITEM}>

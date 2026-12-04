@@ -721,3 +721,12 @@
 - **What Kiro did:** backend verifier/findings.py + GET /findings (cached per source) and GET /bytes (1 KB excerpts of the stored source, read-only); frontend AnatomyBar, FindingsCard, HexExcerpt, HeaderFacts telemetry footer. Tests: tests/verifier/test_findings.py (injection fixture flagged cell and deleted row, deleted flags, trailing bytes, leading zeros, clean file, anatomy sums and telemetry recounts on census, countries, Historic England, API); findings.test.tsx (12). Backend verifier 82 passed; npm test 37 files; npm run build OK; docker compose -f docker-compose.prod.yml build OK (scripts/check-prod-build).
 - **Correction:** none
 - **Kiro feature used:** chat, steering
+
+## Verified Parquet export
+
+### 2026-12-04 11:29
+- **User prompt:** GET /api/resurrections/{id}/export.parquet (pyarrow, pinned): exact types, _lazarus_row/_lazarus_deleted, metadata (source, SHA-256, encoding, provenance, checksum, records, certificate, version; not signed), verified only (409), rate-limited; proof test on census, countries, Historic England; deterministic; Export menu item.
+- **What Kiro did:** verifier/export_parquet.py (pyarrow==26.0.1); export_sql's checks moved into verified_table() and shared; route with the SQL export's rate limiter; 'Parquet' in Export menu. tests/verifier/test_export_parquet.py: checksum from the read-back Parquet equals the certificate for the three samples, same bytes twice, types, tamper 409, rate limit (18 passed with the SQL export tests); npm test 37 files.
+- **Decision:** N/F use decimal128 at the declared N(length,decimals) when every value has that scale (else the common scale, never rounded); a column whose values carry different scales is written as exact decimal text and labelled in lazarus.column_types, because Postgres NUMERIC keeps each value's scale and the canonical checksum counts it.
+- **Correction:** none
+- **Kiro feature used:** chat, steering
