@@ -19,14 +19,14 @@ function message(err: unknown): string {
 const n = (v: number) => v.toLocaleString("en-GB");
 const plural = (v: number, one: string, many = `${one}s`) => `${n(v)} ${v === 1 ? one : many}`;
 
-/** "N files · R records · V/N verified · tools would have altered T values · Lazarus 0", all from the API. */
+/** "N files · R records · V of N verified · tools would have altered T values · Lazarus 0", all from the API. */
 export function TotalsStrip({ project }: { project: Project }) {
   const t = project.totals;
   const parts: { text: string; tone?: string; testid: string }[] = [
     { text: plural(t.files, "file"), testid: "total-files" },
     { text: plural(t.records, "record"), testid: "total-records" },
     {
-      text: `${n(t.verified)}/${n(t.files)} verified`,
+      text: `${n(t.verified)} of ${n(t.files)} verified`,
       tone: t.files > 0 && t.verified === t.files ? "text-emerald-300" : t.files > 0 ? "text-amber-300" : undefined,
       testid: "total-verified",
     },

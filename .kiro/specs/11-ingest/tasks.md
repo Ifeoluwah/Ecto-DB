@@ -24,9 +24,9 @@ Branch `feature/ingest`. Each task ends with passing tests, a kiro-notes entry (
 - [x] Fixtures and tests: short, multi-block, empty, cp1252 non-ASCII; broken pointer, oversize, wrong format.
 
 ## Task E: Zip to project (R5)
-- [ ] Safe zip reader (streamed limits, name rules, temp dir cleanup).
-- [ ] `POST /api/projects/import-zip`; Altar "Resurrect as project"; "n of m verified".
-- [ ] Tests: 3-file happy path, zip slip, zip bomb (ratio, total), nested zip, encrypted entry, too many files, duplicate names.
+- [x] Safe zip reader (streamed limits, name rules, temp dir cleanup).
+- [x] `POST /api/projects/import-zip`; Altar "Resurrect as project"; "n of m verified".
+- [x] Tests: 3-file happy path, zip slip, zip bomb (ratio, total), nested zip, encrypted entry, too many files, duplicate names.
 
 ## Task F: Paste a link (R6)
 - [ ] URL validator, pinned-IP fetch, redirect re-validation, streamed caps, magic bytes, rate limit.

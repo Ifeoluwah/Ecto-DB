@@ -737,6 +737,24 @@ export const getProject = (id: string) => getJson<Project>(`/api/projects/${pid(
 export const getProjectSummary = (id: string) => getJson<ProjectSummary>(`/api/projects/${pid(id)}/summary`);
 export const getDemoProject = () => getJson<{ id: string; name: string }>("/api/projects/demo");
 
+/** POST /api/projects/import-zip (spec 11 Task E): a .zip as a new project, with every per-file result. */
+export type ZipImportResult = {
+  project_id: string;
+  name: string;
+  files: number;
+  verified: number;
+  summary: string; // "n of m verified", from the server's counts
+  results: ProjectUploadResult[];
+  ignored: { name: string; reason: string }[];
+};
+export async function importZip(file: File): Promise<ZipImportResult> {
+  const form = new FormData();
+  form.append("file", file, file.name);
+  const res = await fetch("/api/projects/import-zip", { method: "POST", body: form });
+  if (!res.ok) throw await errorFrom(res);
+  return (await res.json()) as ZipImportResult;
+}
+
 /** One file into a project (one request per file, so each stays under the 50 MB limit). */
 export async function uploadProjectFile(id: string, file: File): Promise<ProjectUploadResult> {
   const form = new FormData();

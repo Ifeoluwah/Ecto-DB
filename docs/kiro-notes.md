@@ -685,3 +685,10 @@
 - **Security decisions:** every pointer checked (block 0 = header, past end, non-digits, dBASE IV FF FF 08 00 block); reads capped at 1 MB per memo and 50 MB per .dbt; NUL in memo refused (Postgres text); dBASE IV/FoxPro versions and .fpt refused; memo refusals logged as security_events without contents. Offline verifier does not cover memo tables (documented).
 - **Correction:** none
 - **Kiro feature used:** spec, steering, property-based testing (oracle parity)
+
+### 2026-12-04 08:02 Task E: zip to project
+- **User prompt:** Spec 11 Task E: POST /api/projects/import-zip (flag INGEST_ZIP), 'Resurrect as project' on the Altar, zip limits and name rules, sidecar pairing, per-file results, 'n of m verified'.
+- **What Kiro did:** app/ingest/zipsafe.py (plan-then-extract, streamed caps, temp dir always removed), import-zip endpoint (project named after the zip, provenance kind zip with zip SHA-256 and entry), Altar zip card with summary, failures and ignored entries; project totals now read 'n of m verified'. tests/ingest/test_zip.py 24 passed; backend group 525 passed; vitest 35 files; build OK.
+- **Security decisions:** every entry checked before any byte is extracted; names flattened to sanitised base names, duplicates refused after case-folding; nested archives refused by extension and by magic bytes; actual bytes counted against min(type limit, compressed x 100) and the 200 MB total, so a lying header is caught while streaming; a refused zip creates no project and writes one security event (names, never contents).
+- **Correction:** none
+- **Kiro feature used:** spec, steering
