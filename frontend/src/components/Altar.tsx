@@ -14,6 +14,7 @@ import {
   type ZipImportResult,
 } from "../api";
 import { declaredText, peekFile, UNREADABLE, type Peek } from "../lib/peek";
+import { setCurrent, setCurrentProject } from "../lib/current";
 import { rememberProject } from "../lib/projects";
 import { formatHeaderDate } from "../lib/time";
 import { navigate, projectHref } from "../router";
@@ -244,6 +245,17 @@ function HeaderPeek({ peek }: { peek: Peek | "reading" }) {
   );
 }
 
+/**
+ * After a zip import (uploaded or from a link): the new project becomes current, and so does
+ * its first resurrected and verified file, so Ghost Diff and the Séance follow it. With no
+ * verified file, only the project is set and those pages show the project's file picker.
+ */
+export function followImport(result: ZipImportResult): void {
+  setCurrentProject(result.project_id);
+  const first = result.results.find((r) => r.status === "resurrected" && r.verification.round_trip_verified);
+  setCurrent(first && first.status === "resurrected" ? first.resurrection_id : null);
+}
+
 /** The zip import's outcome: "n of m verified", every per-file failure and every ignored entry, then the project. */
 function ZipImported({ result }: { result: ZipImportResult }) {
   const failed = result.results.filter((r) => r.status === "refused" || (r.status === "resurrected" && !r.verification.round_trip_verified));
@@ -457,6 +469,7 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
         onResurrected(result.resurrection_id);
       } else {
         rememberProject(result.project_id, result.name);
+        followImport(result);
         setImported(result);
       }
     } catch (err) {
@@ -470,6 +483,7 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
     try {
       const result = await importZip(zip);
       rememberProject(result.project_id, result.name);
+      followImport(result);
       setImported(result);
       setStatus({ kind: "idle" });
     } catch (err) {

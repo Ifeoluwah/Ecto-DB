@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { getCurrent, getCurrentProject, setCurrent } from "../lib/current";
 import { mockFetch } from "../test/fetchMock";
 import { Altar } from "./Altar";
 import { GhostDiffPage } from "./GhostDiff/GhostDiffPage";
@@ -41,6 +42,51 @@ describe("Altar: or paste a link (spec 11 Task F)", () => {
     render(<Altar onResurrected={vi.fn()} />);
     await waitFor(() => expect((screen.getByLabelText("DBF file") as HTMLInputElement).accept).toContain(".zip"));
     expect(screen.queryByTestId("paste-link")).not.toBeInTheDocument();
+  });
+});
+
+describe("A zip import makes its project and first verified file current", () => {
+  const ok = (id: string, filename: string, verified: boolean) => ({
+    filename, status: "resurrected" as const, resurrection_id: id, table_name: filename.replace(".dbf", ""), row_count: 2,
+    verification: { record_count_ok: true, checksum_ok: true, round_trip_ok: verified, round_trip_verified: verified },
+  });
+  const project = (results: unknown[]) => ({
+    kind: "project", project_id: "AbCdEfGhIjKlMnOpQrStUv", name: "bundle", files: results.length,
+    verified: 1, summary: "1 of 3 verified", results, ignored: [],
+  });
+
+  it("from a link: sets the project and the first verified file", async () => {
+    mockFetch({
+      "GET /api/ingest/features": ON,
+      "POST /api/resurrect-url": {
+        status: 201,
+        body: project([
+          { filename: "memo.dbf", status: "refused", http_status: 422, detail: "MemoFieldError", reasons: ["x"] },
+          ok("r-unverified", "bad.dbf", false),
+          ok("r-first", "parish.dbf", true),
+        ]),
+      },
+    });
+    render(<Altar onResurrected={vi.fn()} />);
+    await userEvent.type(await screen.findByLabelText("or paste a link"), "https://naciscdn.org/bundle.zip");
+    await userEvent.click(screen.getByRole("button", { name: "Fetch" }));
+    await screen.findByTestId("zip-result");
+    expect(getCurrentProject()).toBe("AbCdEfGhIjKlMnOpQrStUv");
+    expect(getCurrent()).toBe("r-first");
+  });
+
+  it("with no verified file: sets the project and no current file", async () => {
+    setCurrent("older-file");
+    mockFetch({
+      "GET /api/ingest/features": ON,
+      "POST /api/resurrect-url": { status: 201, body: { ...project([ok("r-bad", "bad.dbf", false)]), verified: 0, summary: "0 of 1 verified" } },
+    });
+    render(<Altar onResurrected={vi.fn()} />);
+    await userEvent.type(await screen.findByLabelText("or paste a link"), "https://naciscdn.org/bundle.zip");
+    await userEvent.click(screen.getByRole("button", { name: "Fetch" }));
+    await screen.findByTestId("zip-result");
+    expect(getCurrentProject()).toBe("AbCdEfGhIjKlMnOpQrStUv");
+    expect(getCurrent()).toBeNull();
   });
 });
 

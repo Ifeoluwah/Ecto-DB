@@ -747,3 +747,11 @@
 - **What Kiro did:** README only: new lead line (fixed-width only in Roadmap), demo/video lines (video a placeholder), Run it locally (.env values, LLM_API_KEY optional, compose, URLs, backend and frontend test commands, prod build check, DEPLOY.md), What it does, data credits, Known limits (.cpg, inputs off in production), Roadmap, MCP row now 7 tools. Checked the documented backend test command (parsers 52 passed) and the GraphiQL URL.
 - **Correction:** none
 - **Kiro feature used:** chat, steering
+
+## Fix: zip import sets the current project and file
+
+### 2026-12-04 14:47
+- **User prompt:** After a zip import (link or upload), Ghost Diff and the Seance show nothing: fetchLink and importAsProject never set the current project or file. Set the project, then the first resurrected and verified file; no file if none verified; single-file paths unchanged; add a test.
+- **What Kiro did:** Altar.tsx: followImport(result) after both zip paths: setCurrentProject(project_id), then setCurrent(first result with status resurrected and round_trip_verified, its resurrection_id) or null. Tests: AltarUrl.test.tsx (link: project + first verified file; none verified: project only), AltarZip.test.tsx asserts the same for an upload. npm test 37 files passed; production images built.
+- **Correction:** Zip imports showed their result card but left no current project or file, so the other tabs had nothing to follow.
+- **Kiro feature used:** chat

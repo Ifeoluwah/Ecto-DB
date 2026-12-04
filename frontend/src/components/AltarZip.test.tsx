@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { ZipImportResult } from "../api";
+import { getCurrent, getCurrentProject } from "../lib/current";
 import { mockFetch } from "../test/fetchMock";
 import { tinyDbf } from "../test/dbfFixture";
 import { Altar } from "./Altar";
@@ -47,6 +48,9 @@ describe("Altar zip -> project (spec 11 Task E)", () => {
     expect(within(result).getByTestId("zip-ignored")).toHaveTextContent("1 entry ignored");
     expect(within(result).getByTestId("zip-ignored")).toHaveTextContent("README.txt · not a .dbf, .cpg or .dbt");
     expect(within(result).getByRole("link", { name: "Open project →" })).toHaveAttribute("href", expect.stringContaining(RESULT.project_id));
+    // The new project and its first verified file are current, for Ghost Diff and the Séance.
+    expect(getCurrentProject()).toBe(RESULT.project_id);
+    expect(getCurrent()).toBe("r1");
     const post = calls.find((c) => c.key === "POST /api/projects/import-zip");
     expect(((post?.init?.body as FormData).get("file") as File).name).toBe("parish archive.zip");
   });
