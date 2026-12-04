@@ -34,4 +34,4 @@ Branch `feature/ingest`. Each task ends with passing tests, a kiro-notes entry (
 - [x] Tests (mocked network): allowlist miss, http, private IP, host resolving to 127.0.0.1, redirect off-allowlist, more than 3 redirects, oversized stream, slow response, non-dbf body.
 
 ## Finish
-- [ ] `docs/security-ingest.md`: threat model, every limit and why, production flags.
+- [x] `docs/security-ingest.md`: threat model, every limit and why, production flags.

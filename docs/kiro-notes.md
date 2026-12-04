@@ -699,3 +699,9 @@
 - **Security decisions:** any non-global address refuses (IPv4-mapped, 6to4 and Teredo forms unwrapped); IP literals never match the allowlist; redirects re-run every rule including DNS; Accept-Encoding identity; content type and extension ignored; URL provenance (final URL, resolved IP, redirects) stored with the resurrection.
 - **Correction:** none
 - **Kiro feature used:** spec, steering
+
+### 2026-12-04 08:15 Spec 11 finish: security-ingest.md
+- **User prompt:** At the end, write docs/security-ingest.md: the threat model, every limit and why, and which flags are on in production.
+- **What Kiro did:** docs/security-ingest.md (threat model table, every limits.py value with its reason, non-numeric rules per task, what the certificate hash does and does not cover, flag table: production CPG on, ZIP/URL/MEMO_DBT off). Final runs: backend 568+70+52 passed, vitest 36 files passed, build OK. Not merged: waiting for approval.
+- **Correction:** none
+- **Kiro feature used:** spec, steering
