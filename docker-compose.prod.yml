@@ -89,6 +89,11 @@ services:
       # arrives through Caddy, which sets X-Forwarded-For itself.
       TRUST_FORWARDED_FOR: "true"
       SEED_SAMPLES: "true"
+      # Spec 11 ingest flags: only the .cpg sidecar is on in production (see docs/security-ingest.md).
+      INGEST_CPG: ${INGEST_CPG:-true}
+      INGEST_ZIP: ${INGEST_ZIP:-false}
+      INGEST_URL: ${INGEST_URL:-false}
+      INGEST_MEMO_DBT: ${INGEST_MEMO_DBT:-false}
     volumes:
       - ./sample-data:/sample-data:ro
       - ./tools:/tools:ro  # the offline verifier, served at /api/offline-verifier/verify.py

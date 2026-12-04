@@ -33,6 +33,8 @@ function decision(source: EncodingSource, encoding: string, evidence: EncodingEv
       return evidence && evidence.non_ascii_bytes === 0
         ? `assumed ${label}: all record text is ASCII`
         : `assumed ${label}: record bytes are not valid UTF-8`;
+    case "Sidecar-declared (.cpg)":
+      return `${label} declared by the .cpg sidecar`;
     default:
       return `${label} chosen at upload`;
   }

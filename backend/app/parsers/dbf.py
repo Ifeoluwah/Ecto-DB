@@ -63,7 +63,7 @@ class ParseResult:
     raw_records: list[dict]  # {field_name: raw_bytes, '_deleted': bool} — for parity tests
     byte_map: list[ByteSpan]
     encoding: str
-    encoding_source: str     # 'Header-Extracted' | 'Detected' | 'Assumed' | 'User-Specified'
+    encoding_source: str     # 'Header-Extracted' | 'Detected' | 'Assumed' | 'User-Specified' | 'Sidecar-declared (.cpg)'
     deleted_count: int
     warnings: list[str] = field(default_factory=list)
 
@@ -117,7 +117,8 @@ def field_refusal(name: str, ftype: str) -> str:
     if ftype == "M":
         return (
             f"Field {name} is type 'M' (memo): its text lives in a separate .dbt (dBASE) or .fpt (FoxPro) "
-            "file that Lazarus does not read yet, so Lazarus refuses the file rather than lose that text silently"
+            "file. Upload the dBASE III .dbt with the same name alongside the .dbf to load it (FoxPro .fpt is not "
+            "supported); without it Lazarus refuses the file rather than lose that text silently"
         )
     hint = DIALECT_HINTS.get(ftype, "unknown dialect")
     shown = ftype if ftype.isprintable() and ftype.strip() else f"0x{ord(ftype):02X}"
@@ -132,7 +133,15 @@ class ParseError(ValueError):
 # Main parser
 # ---------------------------------------------------------------------------
 
-def parse_dbf(data: bytes, encoding_override: str | None = None) -> ParseResult:
+SIDECAR_SOURCE = "Sidecar-declared (.cpg)"
+
+
+def parse_dbf(
+    data: bytes,
+    encoding_override: str | None = None,
+    declared_encoding: str | None = None,
+    memo: bytes | None = None,
+) -> ParseResult:
     """
     Parse raw DBF bytes and return a structured ParseResult.
 
@@ -143,6 +152,14 @@ def parse_dbf(data: bytes, encoding_override: str | None = None) -> ParseResult:
     encoding_override:
         If supplied, used as the character encoding regardless of the
         language-driver byte (encoding_source = 'User-Specified').
+    declared_encoding:
+        The codec a .cpg sidecar declares (already matched against the
+        allowlist in app/ingest/cpg.py). Precedence: user override > .cpg >
+        header byte > detection. Decoding is strict whichever wins.
+    memo:
+        The bytes of the file's dBASE III .dbt (spec 11 Task D). Without it a
+        file with memo (M) fields is refused, as before. With it, M fields hold
+        the memo text, decoded strictly with the resolved encoding.
     """
     warnings: list[str] = []
 
@@ -215,7 +232,7 @@ def parse_dbf(data: bytes, encoding_override: str | None = None) -> ParseResult:
         field_length = data[offset + 16]
         field_decimal_count = data[offset + 17]
 
-        if field_type not in SUPPORTED_FIELD_TYPES:
+        if field_type not in SUPPORTED_FIELD_TYPES and not (field_type == "M" and memo is not None):
             unsupported.append((field_name, field_type))
 
         # Byte map entries for this descriptor
@@ -268,16 +285,60 @@ def parse_dbf(data: bytes, encoding_override: str | None = None) -> ParseResult:
         )
     # extra_bytes == 1: single optional 0x1A — no warning
 
+    # --- Memo pointers (spec 11 Task D): follow each one, bounds-checked, before decoding ---
+    memo_fields = [fd for fd in fields if fd.type == "M"]
+    memo_raw: dict[tuple[int, str], bytes | None] = {}
+    if memo is not None:
+        from ..ingest.dbt import MemoError, check_memo_file, pointer_of, read_memo
+        if not memo_fields:
+            raise ParseError("a .dbt memo file was given, but the .dbf has no memo (M) fields; nothing was imported")
+        try:
+            check_memo_file(memo, version)
+        except MemoError as exc:
+            raise ParseError(str(exc)) from None
+        offsets = {fd.name: 1 + sum(f.length for f in fields[:i]) for i, fd in enumerate(fields)}
+        for rec_num in range(1, record_count + 1):
+            rec_start = header_length + (rec_num - 1) * record_length
+            for fd in memo_fields:
+                raw = data[rec_start + offsets[fd.name]: rec_start + offsets[fd.name] + fd.length]
+                where = f"record {rec_num}, field '{fd.name}'"
+                try:
+                    block = pointer_of(raw)
+                except ValueError as exc:
+                    raise ParseError(f"{where}: {exc}") from None
+                if block is None:
+                    memo_raw[(rec_num, fd.name)] = None
+                    continue
+                try:
+                    memo_raw[(rec_num, fd.name)] = read_memo(memo, block, where)
+                except MemoError as exc:
+                    raise ParseError(str(exc)) from None
+    memo_sample = b"".join(v for v in memo_raw.values() if v)
+
     # --- Step 10: encoding resolution ---
     if encoding_override is not None:
         encoding = encoding_override
         encoding_source = "User-Specified"
+    elif declared_encoding is not None:
+        encoding = declared_encoding
+        encoding_source = SIDECAR_SOURCE
+        if encoding != "utf-8":
+            record_area = data[header_length: header_length + record_count * record_length] + memo_sample
+            if any(b > 0x7F for b in record_area):
+                try:
+                    record_area.decode("utf-8", errors="strict")
+                    warnings.append(
+                        f"the .cpg declares {encoding}, but the record bytes are also valid UTF-8; "
+                        "decoded as declared, check the text"
+                    )
+                except UnicodeDecodeError:
+                    pass
     elif lang_driver_byte in LANGUAGE_DRIVER_MAP:
         encoding = LANGUAGE_DRIVER_MAP[lang_driver_byte]
         encoding_source = "Header-Extracted"
     else:
-        # Try strict UTF-8 decoding of the record area
-        record_area = data[header_length: header_length + record_count * record_length]
+        # Try strict UTF-8 decoding of the record area (and any memo text)
+        record_area = data[header_length: header_length + record_count * record_length] + memo_sample
         try:
             record_area.decode("utf-8", errors="strict")
             has_high_bytes = any(b > 0x7F for b in record_area)
@@ -309,12 +370,37 @@ def parse_dbf(data: bytes, encoding_override: str | None = None) -> ParseResult:
         field_byte_offset = 1  # first byte after the deletion flag
         for fd in fields:
             raw_field = rec_data[field_byte_offset: field_byte_offset + fd.length]
+            if fd.type == "M":
+                # The memo's own bytes are the raw value (the pointer's spaces when there is no memo).
+                text_bytes = memo_raw.get((rec_num, fd.name))
+                raw_row[fd.name] = bytes(raw_field) if text_bytes is None else text_bytes
+                if text_bytes is None:
+                    row[fd.name] = None
+                else:
+                    try:
+                        value = text_bytes.decode(encoding, errors="strict")
+                    except UnicodeDecodeError as exc:
+                        raise ParseError(
+                            f"record {rec_num}, field '{fd.name}': cannot decode memo byte 0x{text_bytes[exc.start]:02X} "
+                            f"as {encoding} (memo at .dbt offset {int(raw_field.strip()) * 512 + exc.start:,})"
+                        ) from None
+                    if "\x00" in value:
+                        raise ParseError(f"record {rec_num}, field '{fd.name}': memo text contains a NUL byte, which Postgres text cannot store")
+                    row[fd.name] = value
+                field_byte_offset += fd.length
+                continue
             raw_row[fd.name] = bytes(raw_field)  # always store raw bytes
             try:
                 decoded = raw_field.decode(encoding, errors="strict")
             except UnicodeDecodeError as exc:
                 # Find the offending byte
                 bad_byte = raw_field[exc.start] if exc.start < len(raw_field) else 0
+                if encoding_source == SIDECAR_SOURCE:
+                    raise ParseError(
+                        f"record {rec_num}, field '{fd.name}': cannot decode byte 0x{bad_byte:02X} as "
+                        f"{encoding}, the code page the .cpg declares; the .cpg does not match the file. "
+                        "Remove the .cpg or choose the right encoding override"
+                    ) from None
                 raise ParseError(
                     f"record {rec_num}, field '{fd.name}': cannot decode byte "
                     f"0x{bad_byte:02X} as {encoding}; use the encoding override "

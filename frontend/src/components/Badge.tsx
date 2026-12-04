@@ -42,6 +42,7 @@ const ENCODING_EXPLANATION: Record<EncodingSource, string> = {
   Detected: "Language-driver byte gave no code page; the record bytes decoded as strict UTF-8.",
   Assumed: "No usable language-driver byte and not valid UTF-8; cp1252 assumed.",
   "User-Specified": "Encoding chosen at upload.",
+  "Sidecar-declared (.cpg)": "Declared by the .cpg sidecar uploaded with the file; decoded strictly.",
 };
 
 export function EncodingSourceBadge({ source }: { source: EncodingSource }) {

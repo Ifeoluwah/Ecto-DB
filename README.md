@@ -33,6 +33,18 @@ python tools/verify.py <original.dbf> <table>-verified.sql
 
 [tools/verify.py](tools/verify.py) parses the .dbf and the export's COPY block itself. It checks the .dbf's SHA-256, the record count and every value, and recomputes the table checksum. It prints PASS or FAIL, naming the first difference (row, column, expected, actual), and exits 0 or 1. The checksum's exact serialisation is specified in [docs/canonical-form.md](docs/canonical-form.md), so it can be reimplemented in any language.
 
+## Command line
+
+`backend/cli` is a small, standard-library-only package that installs a `lazarus` command:
+
+```
+pip install ./backend/cli
+lazarus resurrect parish.dbf [--cpg parish.cpg] --server https://lazarus.example.org --cert parish-cert.json
+lazarus verify parish.dbf parish-verified.sql
+```
+
+`resurrect` uploads through the public API, waits for verification, writes the certificate JSON (the re-checked proof with the Resurrection Certificate) and prints one summary line. `verify` runs the offline verifier above. Exit codes: 0 verified or PASS, 1 verification failed, 2 usage, network or server error. TLS certificates are always verified (there is no `--insecure`; plain http is accepted only for localhost), redirects are not followed, every request has a timeout (`--timeout`, default 300 s), and an existing `--cert` file is never overwritten without `--force`. No secret is ever taken as an argument; a token, if a server ever needs one, is read from `LAZARUS_TOKEN`.
+
 ## Use Lazarus from Kiro (MCP)
 
 The MCP server (`backend/app/mcp_server/`, FastMCP, stdio) runs inside the backend container and exposes six tools from the shared guarded tool layer in `backend/app/tools/`:
@@ -80,7 +92,7 @@ To check the server without Kiro, run `py backend/scripts/mcp_roundtrip.py` on t
 
 Lazarus refuses a file it cannot load faithfully, rather than load part of it. The Altar shows a "Lazarus refused this file" card listing each reason.
 
-- **Memo sidecars.** Memo (`M`) fields keep their text in a separate `.dbt` (dBASE) or `.fpt` (FoxPro) file, which Lazarus does not read yet. A file with memo fields is refused, so no memo text is lost silently. General (`G`) and picture (`P`) fields also live in the sidecar and are refused too.
+- **Memo sidecars.** Memo (`M`) fields keep their text in a separate `.dbt` (dBASE) or `.fpt` (FoxPro) file. Lazarus reads dBASE III `.dbt` files uploaded with their `.dbf` (when `INGEST_MEMO_DBT` is on; off in production); dBASE IV `.dbt` and FoxPro `.fpt` are refused. A file with memo fields and no `.dbt` is refused, so no memo text is lost silently. The offline verifier (`tools/verify.py`) does not check memo tables yet and says so. General (`G`) and picture (`P`) fields also live in the sidecar and are refused too.
 - **Visual FoxPro and dBASE 7 binary types.** Only `C`, `N`, `F`, `D` and `L` fields are supported. Binary types such as currency (`Y`), integer (`I`), datetime (`T`), double (`B`/`O`), varchar/varbinary (`V`/`Q`), blob (`W`), `_NullFlags` (`0`), timestamp (`@`) and autoincrement (`+`) are refused, with the field name and type letter. Binary fields are never decoded as text.
 - **50 MB per file.** Uploads, demo files and stored source files are limited to 50 MB.
 - **Wrong header code pages.** The text encoding comes from the header's language-driver byte. Some legacy tools wrote the wrong byte, which can give a decode error or wrong accented letters. Use the Altar's encoding override to choose the code page by hand; the X-Ray then marks the encoding as User-Specified.

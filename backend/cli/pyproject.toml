@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lazarus-cli"
+version = "0.1.0"
+description = "Command line for Lazarus DB: resurrect a .dbf through the public API, or verify an export offline."
+requires-python = ">=3.9"
+dependencies = []  # standard library only
+
+[project.scripts]
+lazarus = "lazarus.cli:main"
+
+[tool.setuptools]
+packages = ["lazarus"]

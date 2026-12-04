@@ -67,7 +67,7 @@ describe("project page", () => {
     render(<ProjectPage id={PID} />);
     expect(await screen.findByRole("heading", { name: "Parish & ledger" })).toBeInTheDocument();
     expect(screen.getByTestId("project-totals")).toHaveTextContent(
-      "2 files · 5 records · 2/2 verified · tools would have altered 5 values · Lazarus 0",
+      "2 files · 5 records · 2 of 2 verified · tools would have altered 5 values · Lazarus 0",
     );
     const rows = screen.getAllByTestId("project-file-row");
     expect(rows.map((r) => within(r).getByRole("link").textContent)).toEqual(["parish.dbf", "ledger.dbf"]);
@@ -96,7 +96,7 @@ describe("project page", () => {
     mockFetch({ [`GET /api/projects/${PID}`]: { status: 200, body: p } });
     render(<ProjectPage id={PID} />);
     const strip = await screen.findByTestId("project-totals");
-    expect(strip).toHaveTextContent("2 files · 1,234 records · 1/2 verified · comparing standard tools on 1 file… · Lazarus: not every file verified");
+    expect(strip).toHaveTextContent("2 files · 1,234 records · 1 of 2 verified · comparing standard tools on 1 file… · Lazarus: not every file verified");
     expect(strip).not.toHaveTextContent("Lazarus 0");
     const rows = screen.getAllByTestId("project-file-row");
     expect(within(rows[1]).getByTestId("dot-certificate")).toHaveAttribute("data-state", "fail");
@@ -147,7 +147,7 @@ describe("project page", () => {
     const states = screen.getAllByTestId("upload-row").map((r) => r.getAttribute("data-state"));
     expect(states).toEqual(["resurrected", "refused", "resurrected"]);
     expect(screen.getAllByTestId("upload-row")[1]).toHaveTextContent("not a .dbf file");
-    expect(screen.getByTestId("project-totals")).toHaveTextContent("2 files · 6 records · 2/2 verified");
+    expect(screen.getByTestId("project-totals")).toHaveTextContent("2 files · 6 records · 2 of 2 verified");
   });
 });
 

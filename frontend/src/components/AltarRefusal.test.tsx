@@ -4,10 +4,11 @@ import { describe, expect, it } from "vitest";
 import { mockFetch } from "../test/fetchMock";
 import { Altar } from "./Altar";
 import { GraveyardPage } from "./Graveyard/GraveyardPage";
+import { tinyDbf } from "../test/dbfFixture";
 
 const REASONS = [
   "Field AMOUNT is type 'Y' (Visual FoxPro currency), not supported yet",
-  "Field NOTES is type 'M' (memo): its text lives in a separate .dbt (dBASE) or .fpt (FoxPro) file that Lazarus does not read yet, so Lazarus refuses the file rather than lose that text silently",
+  "Field NOTES is type 'M' (memo): its text lives in a separate .dbt (dBASE) or .fpt (FoxPro) file. Upload the dBASE III .dbt with the same name alongside the .dbf to load it (FoxPro .fpt is not supported); without it Lazarus refuses the file rather than lose that text silently",
 ];
 
 describe("Lazarus refused this file", () => {
@@ -19,7 +20,7 @@ describe("Lazarus refused this file", () => {
       },
     });
     render(<Altar onResurrected={() => {}} />);
-    await userEvent.upload(screen.getByLabelText("DBF file"), new File([new Uint8Array(10)], "ledger.dbf"));
+    await userEvent.upload(screen.getByLabelText("DBF file"), new File([tinyDbf()], "ledger.dbf"));
     await userEvent.click(screen.getByRole("button", { name: "Resurrect" }));
     const card = await screen.findByTestId("refusal-card");
     expect(card).toHaveAttribute("role", "alert");

@@ -114,7 +114,7 @@ async def file_rows(ctx: ToolContext, project_id: str) -> list[Any]:
         return await conn.fetch(
             """
             SELECT r.id, r.source_filename, r.source_sha256, r.target_table, r.encoding,
-                   r.encoding_source, r.byte_map, r.created_at,
+                   r.encoding_source, r.byte_map, r.created_at, r.sidecars,
                    c.seq AS cert_seq, c.header_record_count, c.loaded_record_count,
                    c.round_trip_verified, c.source_sha256 AS cert_sha256,
                    EXISTS (SELECT 1 FROM information_schema.tables t
@@ -140,12 +140,12 @@ _tasks: set[asyncio.Task] = set()
 
 
 async def _compare_in_background(ctx: ToolContext, resurrection_id: str, key: tuple[str, str]) -> None:
-    from ..verifier.realtools import run_cached
+    from ..verifier.realtools import bench_sha, run_cached
     from ..verifier.source import load_source
     try:
         src = await load_source(ctx, resurrection_id)
-        await run_cached(ctx, src.row["source_sha256"], src.row["source_filename"], src.data,
-                         src.parse, src.normalised)
+        await run_cached(ctx, bench_sha(src.row), src.row["source_filename"], src.data,
+                         src.parse, src.normalised, memo=src.memo)
     except Exception:
         logger.exception("Project real-tool comparison failed for %s", resurrection_id)
     finally:
@@ -163,7 +163,7 @@ def start_comparison(ctx: ToolContext, resurrection_id: str, sha: str, encoding:
 
 
 async def project_detail(ctx: ToolContext, project_id: str) -> dict[str, Any]:
-    from ..verifier.realtools import stored_totals, worst_tool
+    from ..verifier.realtools import bench_sha, stored_totals, worst_tool
     project = await get_project_row(ctx, project_id)
     files = []
     for r in await file_rows(ctx, project_id):
@@ -171,9 +171,9 @@ async def project_detail(ctx: ToolContext, project_id: str) -> dict[str, Any]:
         records_match = has_cert and r["header_record_count"] == r["loaded_record_count"]
         verified = bool(has_cert and r["round_trip_verified"] and records_match
                         and r["cert_sha256"] == r["source_sha256"] and r["table_exists"])
-        tools = await stored_totals(ctx, r["source_sha256"], r["encoding"])
+        tools = await stored_totals(ctx, bench_sha(r), r["encoding"])
         if tools is None:
-            start_comparison(ctx, str(r["id"]), r["source_sha256"], r["encoding"])
+            start_comparison(ctx, str(r["id"]), bench_sha(r), r["encoding"])
         worst = worst_tool(tools) if tools else None
         files.append({
             "resurrection_id": str(r["id"]),

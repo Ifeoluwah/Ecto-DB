@@ -12,6 +12,7 @@ import decimal
 import struct
 from typing import Any
 
+from ..ingest.dbt import MemoWriter
 from .dbf import ENCODING_TO_LANG_DRIVER, FieldDescriptor, ParseError
 
 
@@ -20,6 +21,7 @@ def export_dbf(
     records: list[dict],
     encoding: str,
     lang_driver_byte: int,
+    memo_writer: "MemoWriter | None" = None,
 ) -> bytes:
     """
     Export normalised records to a DBF byte string.
@@ -35,7 +37,14 @@ def export_dbf(
         Character encoding to use for C fields (e.g. 'cp1252', 'utf-8').
     lang_driver_byte:
         Language-driver byte to write in the header.
+    memo_writer:
+        Required when a field is a memo (M): each memo is appended to it and
+        the field holds its block number; the file is then written as dBASE III
+        with memo (0x83) and the caller writes memo_writer.data() as the .dbt.
     """
+    has_memo = any(f.type == "M" for f in fields)
+    if has_memo and memo_writer is None:
+        raise ParseError("memo fields need a MemoWriter to export their .dbt")
     n = len(fields)
     record_count = len(records)
     header_length = 32 + 32 * n + 1          # 32-byte fixed header + n×32 descriptors + 0x0D
@@ -49,7 +58,7 @@ def export_dbf(
     # --- 32-byte file header ---
     header = struct.pack(
         "<BBBBIHH",
-        0x03,          # version: dBASE III
+        0x83 if has_memo else 0x03,  # version: dBASE III (with memo)
         yy, mm, dd,
         record_count,
         header_length,
@@ -88,7 +97,13 @@ def export_dbf(
         for fd in fields:
             col = fd.name.lower()
             value = rec.get(col)
-            field_bytes = _encode_field(fd, value, encoding)
+            if fd.type == "M":
+                try:
+                    field_bytes = memo_writer.add(value, encoding, fd.name)
+                except ValueError as exc:
+                    raise ParseError(str(exc)) from None
+            else:
+                field_bytes = _encode_field(fd, value, encoding)
             record_bytes.extend(field_bytes)
 
     return bytes(header_bytes) + bytes(descriptor_bytes) + terminator + bytes(record_bytes)

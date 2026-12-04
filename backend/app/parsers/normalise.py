@@ -84,7 +84,13 @@ def _convert_l(value: str) -> bool | None:
     return _L_MAP[value]
 
 
+def _convert_m(value: str | None) -> str | None:
+    """Memo text (spec 11 Task D) exactly as decoded from the .dbt: no stripping; None when there is no memo."""
+    return value
+
+
 _CONVERTERS = {
+    "M": _convert_m,
     "C": _convert_c,
     "N": _convert_n,
     "F": _convert_f,

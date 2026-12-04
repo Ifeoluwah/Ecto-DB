@@ -42,4 +42,15 @@ class Settings(BaseSettings):
     project_rate_window_s: float = 60.0
 
 
+    # Spec 11 ingest flags, read at startup. On in dev; docker-compose.prod.yml and
+    # .env.prod.example turn on only the .cpg sidecar. A disabled input is refused
+    # by the API and hidden in the UI (GET /api/ingest/features).
+    ingest_cpg: bool = True
+    ingest_zip: bool = True
+    ingest_url: bool = True
+    ingest_memo_dbt: bool = True
+    # Spec 11 Task F: hosts a pasted link may point at, exact matches only (comma-separated in env).
+    ingest_url_allowed_hosts: str = "www2.census.gov,naciscdn.org,raw.githubusercontent.com,historicengland.org.uk"
+
+
 settings = Settings()

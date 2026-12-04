@@ -22,6 +22,7 @@ from typing import Any
 import asyncpg
 
 from ..parsers.dbf import ParseResult
+from ..ingest.dbt import MemoWriter
 from ..parsers.export_dbf import export_dbf
 from ..parsers.loader import LoadResult, _qi
 from ..parsers.normalise import NormalisedResult, normalise
@@ -96,14 +97,21 @@ def round_trip_check(
     detail: dict = {}
     round_trip_ok = False
     try:
+        # Memo fields (spec 11 Task D): the export writes a dBASE III .dbt too, and the re-parse reads it.
+        writer = MemoWriter() if any(f.type == "M" for f in parse_result.fields) else None
         exported_bytes = export_dbf(
             fields=parse_result.fields,
             records=normalised.records,
             encoding=parse_result.encoding,
             lang_driver_byte=parse_result.header["language_driver_byte"],
+            memo_writer=writer,
         )
         from ..parsers.dbf import parse_dbf
-        re_parsed = parse_dbf(exported_bytes, encoding_override=parse_result.encoding)
+        re_parsed = parse_dbf(
+            exported_bytes,
+            encoding_override=parse_result.encoding,
+            memo=writer.data() if writer is not None else None,
+        )
         re_normalised = normalise(re_parsed)
 
         # Element-by-element comparison (data values only, not _lazarus_* cols)

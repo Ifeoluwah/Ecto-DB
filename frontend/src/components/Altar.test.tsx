@@ -3,10 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { mockFetch, type Reply } from "../test/fetchMock";
 import { Altar } from "./Altar";
+import { tinyDbf } from "../test/dbfFixture";
 
 // Only uploads: the Altar also loads the Graveyard on mount for the sample chip's file facts.
 const posts = (calls: { key: string; init?: RequestInit }[]) => calls.filter((c) => c.key.startsWith("POST "));
-const dbf = (name = "parish.dbf", size = 10) => new File([new Uint8Array(size)], name);
+const dbf = (name = "parish.dbf") => new File([tinyDbf()], name);
 
 async function pick(file: File) {
   await userEvent.upload(screen.getByLabelText("DBF file"), file);

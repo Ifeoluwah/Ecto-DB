@@ -25,6 +25,7 @@ from __future__ import annotations
 import asyncio
 import datetime as _dt
 import decimal
+import hashlib
 import json
 import math
 import re
@@ -167,11 +168,24 @@ class ToolFailed(Exception):
         self.encoding = encoding
 
 
-def _execute(tool: Tool, data: bytes, filename: str) -> tuple[list[str], list[dict], str | None]:
-    """Runs in a worker thread: write the .dbf alone to a temp dir and read it with the tool."""
+def bench_sha(row: Any) -> str:
+    """The key a file's tool runs are stored under: the .dbf's SHA-256, or, with a .dbt
+    memo sidecar (spec 11 Task D), the SHA-256 of both hashes, since the tools read both files."""
+    from ..tools.catalog import sidecars_of
+    dbt = next((s for s in sidecars_of(row) if s.get("kind") == "dbt"), None)
+    if dbt is None:
+        return row["source_sha256"]
+    return hashlib.sha256(f"{row['source_sha256']}:{dbt['sha256']}".encode()).hexdigest()
+
+
+def _execute(tool: Tool, data: bytes, filename: str, memo: bytes | None = None) -> tuple[list[str], list[dict], str | None]:
+    """Runs in a worker thread: write the .dbf (and its .dbt, if any) to a temp dir and read it with the tool."""
     with tempfile.TemporaryDirectory(prefix="lazarus-realtool-") as tmp:
         path = Path(tmp) / filename
         path.write_bytes(data)
+        if memo is not None:
+            # The tools look for the memo file next to the .dbf, with the same stem.
+            path.with_suffix(".dbt").write_bytes(memo)
         try:
             encoding: str | None = tool.encoding(path)
         except Exception:
@@ -221,6 +235,9 @@ def coerce(f: NormalisedField, value: Any) -> Any:
     if value is ABSENT:
         return ABSENT
     v = _native(value)
+    if f.type == "M" and not f.fallback:
+        # Memo text (spec 11 Task D): NULL means no memo, so a tool's None stays None.
+        return None if v is None else str(v)
     if f.fallback or f.type == "C":
         if v is None:
             return "" if not f.fallback else None
@@ -401,7 +418,7 @@ def _error_result(base: dict[str, Any], message: str, timed_out: bool = False) -
 
 
 async def run_tool(tool: Tool, data: bytes, filename: str, parse: ParseResult,
-                   normalised: NormalisedResult, version: str | None) -> dict[str, Any]:
+                   normalised: NormalisedResult, version: str | None, memo: bytes | None = None) -> dict[str, Any]:
     """One tool's result. Errors and timeouts are results (status "error"), never hidden."""
     base = {"tool": tool.id, "name": tool.name, "short": tool.short, "version": version,
             "settings": tool.settings, "settings_label": SETTINGS_LABEL, "run_at": _now(), "timed_out": False}
@@ -409,7 +426,7 @@ async def run_tool(tool: Tool, data: bytes, filename: str, parse: ParseResult,
         return _error_result(base, "not installed in this backend image")
     try:
         columns, rows, encoding = await asyncio.wait_for(
-            asyncio.to_thread(_execute, tool, data, filename), TOOL_TIMEOUT_S
+            asyncio.to_thread(_execute, tool, data, filename, memo), TOOL_TIMEOUT_S
         )
     except asyncio.TimeoutError:
         return _error_result(base, f"timed out after {TOOL_TIMEOUT_S:g} s", timed_out=True)
@@ -480,7 +497,7 @@ async def stored_totals(ctx: ToolContext, sha: str, encoding: str) -> list[dict[
 
 
 async def run_cached(ctx: ToolContext, sha: str, filename: str, data: bytes,
-                     parse: ParseResult, normalised: NormalisedResult) -> list[dict[str, Any]]:
+                     parse: ParseResult, normalised: NormalisedResult, memo: bytes | None = None) -> list[dict[str, Any]]:
     """Every tool's full result (cells included), from the store when it already ran."""
     filename = safe_filename(filename)
     results = []
@@ -495,7 +512,7 @@ async def run_cached(ctx: ToolContext, sha: str, filename: str, data: bytes,
             result = await _cached(ctx, key) if version else None
             cached = result is not None
             if not cached:
-                result = await run_tool(tool, data, filename, parse, normalised, version)
+                result = await run_tool(tool, data, filename, parse, normalised, version, memo)
                 if version and not result["timed_out"]:
                     async with ctx.ingestor_pool.acquire() as conn:
                         await conn.execute(
@@ -578,8 +595,8 @@ def affected_rows(tools: list[dict[str, Any]]) -> list[int]:
 
 async def real_tools_for(ctx: ToolContext, src: Source, lazarus_altered: int | None) -> dict[str, Any]:
     """The /real-tools response: every tool's result plus the headline built from them."""
-    results = await run_cached(ctx, src.row["source_sha256"], src.row["source_filename"], src.data,
-                               src.parse, src.normalised)
+    results = await run_cached(ctx, bench_sha(src.row), src.row["source_filename"], src.data,
+                               src.parse, src.normalised, memo=src.memo)
     rows = affected_rows(results)
     return {
         "resurrection_id": str(src.row["id"]),
@@ -629,8 +646,8 @@ def build_index(results: list[dict[str, Any]]) -> CellIndex:
 
 
 async def cell_index(ctx: ToolContext, src: Source) -> CellIndex:
-    results = await run_cached(ctx, src.row["source_sha256"], src.row["source_filename"], src.data,
-                               src.parse, src.normalised)
+    results = await run_cached(ctx, bench_sha(src.row), src.row["source_filename"], src.data,
+                               src.parse, src.normalised, memo=src.memo)
     key = (src.row["source_sha256"], src.parse.encoding, tuple((t["tool"], t["version"], t["run_at"]) for t in results))
     if key not in _index_cache:
         if len(_index_cache) > 16:

@@ -1,12 +1,54 @@
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
-import { ApiError, createProject, demoResurrect, getDemoProject, getDemoSamples, resurrect, type DemoSample } from "../api";
+import {
+  ApiError,
+  createProject,
+  demoResurrect,
+  getDemoProject,
+  getDemoSamples,
+  getIngestFeatures,
+  importZip,
+  resurrect,
+  resurrectUrl,
+  type DemoSample,
+  type IngestFeatures,
+  type ZipImportResult,
+} from "../api";
+import { declaredText, peekFile, UNREADABLE, type Peek } from "../lib/peek";
 import { rememberProject } from "../lib/projects";
+import { formatHeaderDate } from "../lib/time";
 import { navigate, projectHref } from "../router";
 import { RefusalCard } from "./RefusalCard";
 import { Sigil } from "./Sigil";
 
 export const ENCODING_OPTIONS = ["cp437", "cp850", "cp1252", "cp852", "cp866", "cp1250", "utf-8"];
 const MAX_BYTES = 50 * 1024 * 1024;
+/** backend/app/ingest/limits.py CPG_MAX_BYTES: a .cpg holds one code page name. */
+export const CPG_MAX_BYTES = 64;
+/** backend/app/ingest/limits.py DBT_MAX_BYTES. */
+export const DBT_MAX_BYTES = 50 * 1024 * 1024;
+
+const lower = (f: File) => f.name.toLowerCase();
+/** The case-folded stem of a file name ("PARISH.CPG" -> "parish"). */
+export const stemOf = (name: string) => {
+  const base = name.split(/[\\/]/).pop() ?? name;
+  const dot = base.lastIndexOf(".");
+  return (dot > 0 ? base.slice(0, dot) : base).toLowerCase();
+};
+
+/** Which spec 11 inputs the server accepts; null until known (nothing optional is offered meanwhile). */
+export function useIngestFeatures(): IngestFeatures | null {
+  const [features, setFeatures] = useState<IngestFeatures | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    getIngestFeatures()
+      .then((f) => !cancelled && setFeatures(f))
+      .catch(() => {}); // unknown: offer only the plain .dbf upload
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return features;
+}
 
 type Status =
   | { kind: "idle" }
@@ -168,6 +210,85 @@ export function ProjectStart() {
   );
 }
 
+/** The instant header peek in the drop circle (spec 11 Task A): read from the file's header in the browser. */
+function HeaderPeek({ peek }: { peek: Peek | "reading" }) {
+  if (peek === "reading") return <p className="text-[11px] text-zinc-400">Reading the header…</p>;
+  if (!peek.ok)
+    return (
+      <div data-testid="header-peek" data-ok="false" className="text-xs">
+        <p className="font-medium text-rose-300">{UNREADABLE}</p>
+        <p className="mt-0.5 text-[11px] text-zinc-400">{peek.reason}</p>
+      </div>
+    );
+  return (
+    <dl data-testid="header-peek" data-ok="true" title="Header-Extracted: read in your browser from the file's first bytes" className="space-y-0.5 text-[11px] leading-4 text-zinc-400">
+      <div>
+        <dt className="sr-only">Rows and columns</dt>
+        <dd className="font-mono tabular-nums text-zinc-100" data-testid="peek-shape">
+          {peek.rows.toLocaleString("en-GB")} {peek.rows === 1 ? "row" : "rows"} · {peek.columns} {peek.columns === 1 ? "column" : "columns"}
+        </dd>
+      </div>
+      <div>
+        <dt className="sr-only">Dialect and last updated</dt>
+        <dd data-testid="peek-dialect">
+          {peek.dialect} · {peek.lastUpdated ? formatHeaderDate(peek.lastUpdated) : "no valid date"}
+        </dd>
+      </div>
+      <div>
+        <dt className="sr-only">Encoding</dt>
+        <dd className="font-mono" data-testid="peek-encoding">
+          {declaredText(peek)}
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
+/** The zip import's outcome: "n of m verified", every per-file failure and every ignored entry, then the project. */
+function ZipImported({ result }: { result: ZipImportResult }) {
+  const failed = result.results.filter((r) => r.status === "refused" || (r.status === "resurrected" && !r.verification.round_trip_verified));
+  const all = result.files > 0 && result.verified === result.files;
+  return (
+    <div role="status" data-testid="zip-result" className="w-full max-w-xl rounded-md border border-white/[0.08] bg-[#111114] p-4 text-sm shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)]">
+      <p className="text-zinc-100">
+        <span className="font-medium">{result.name}</span>
+        {" · "}
+        <span data-testid="zip-summary" className={`font-mono tabular-nums ${all ? "text-emerald-300" : "text-amber-300"}`}>
+          {result.summary}
+        </span>
+      </p>
+      {failed.length > 0 && (
+        <ul className="mt-2 space-y-1" data-testid="zip-failures">
+          {failed.map((r) => (
+            <li key={r.filename} className="text-xs text-rose-300">
+              <span className="font-mono">{r.filename}</span>
+              {": "}
+              {r.status === "refused" ? (r.reasons && r.reasons.length > 0 ? r.reasons.join("; ") : r.detail) : "not verified"}
+            </li>
+          ))}
+        </ul>
+      )}
+      {result.ignored.length > 0 && (
+        <details className="mt-2 text-xs text-zinc-400" data-testid="zip-ignored">
+          <summary className="cursor-pointer">
+            {result.ignored.length} {result.ignored.length === 1 ? "entry" : "entries"} ignored
+          </summary>
+          <ul className="mt-1 space-y-0.5">
+            {result.ignored.map((i) => (
+              <li key={i.name}>
+                <span className="font-mono text-zinc-300">{i.name}</span> · {i.reason}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      <a href={projectHref(result.project_id)} className="mt-3 inline-block rounded-md bg-ghost px-4 py-1.5 text-sm font-medium text-crypt">
+        Open project →
+      </a>
+    </div>
+  );
+}
+
 /** What a resurrection does, in exactly three claims (the bottom of the hero card). */
 export const PROOF_STRIP = [
   { n: "01", title: "Byte-level X-Ray", text: "Header, encoding and raw bytes, field by field" },
@@ -196,10 +317,17 @@ function ProofStrip() {
 export function Altar({ onResurrected }: { onResurrected: (id: string) => void }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
+  const [cpg, setCpg] = useState<File | null>(null);
+  const [dbt, setDbt] = useState<File | null>(null);
+  const [zip, setZip] = useState<File | null>(null);
+  const [imported, setImported] = useState<ZipImportResult | null>(null);
+  const features = useIngestFeatures();
   const [encoding, setEncoding] = useState("");
   const [dragging, setDragging] = useState(false);
   const [flare, setFlare] = useState(0); // bumps on each drop; restarts the flare
   const [status, setStatus] = useState<Status>({ kind: "idle" });
+  const [peek, setPeek] = useState<Peek | "reading" | null>(null);
+  const peekFor = useRef<File | null>(null); // only the latest file's peek is shown
   const sampleFacts = useSampleFacts();
 
   useEffect(() => {
@@ -208,34 +336,87 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
     return () => window.clearTimeout(timer);
   }, [flare]);
 
-  const choose = (f: File | undefined | null) => {
-    if (!f) return;
-    if (!f.name.toLowerCase().endsWith(".dbf")) {
+  const refuse = (message: string) => {
+    setFile(null);
+    setCpg(null);
+    setDbt(null);
+    setZip(null);
+    setImported(null);
+    setPeek(null);
+    setStatus({ kind: "error", message });
+  };
+
+  /**
+   * One .dbf, optionally with its .cpg code page and its dBASE III .dbt memo file (same name;
+   * spec 11 Tasks B and D), each only when the server accepts it. Anything else is refused, never guessed.
+   */
+  const choose = (list: FileList | File[] | undefined | null) => {
+    const files = Array.from(list ?? []);
+    if (files.length === 0) return;
+    const ext = (x: File, e: string) => lower(x).endsWith(e);
+    // A .zip becomes a project (spec 11 Task E), on its own and only when the server accepts zips.
+    const zips = files.filter((x) => ext(x, ".zip"));
+    if (zips.length > 0) {
+      if (!features?.zip) return refuse("Zip archives are not accepted on this server.");
+      if (files.length > 1) return refuse("Drop the .zip on its own; it may hold up to 20 .dbf files with their sidecars.");
+      if (zips[0].size > MAX_BYTES) return refuse("The zip is larger than the 50 MB upload limit.");
       setFile(null);
-      setStatus({ kind: "error", message: `${f.name} is not a .dbf file.` });
+      setCpg(null);
+      setDbt(null);
+      setPeek(null);
+      setImported(null);
+      setZip(zips[0]);
+      setStatus({ kind: "idle" });
       return;
     }
-    if (f.size > MAX_BYTES) {
-      setFile(null);
-      setStatus({ kind: "error", message: "The file is larger than the 50 MB upload limit." });
-      return;
+    setZip(null);
+    setImported(null);
+    const dbfs = files.filter((x) => ext(x, ".dbf"));
+    const cpgs = files.filter((x) => ext(x, ".cpg"));
+    const dbts = files.filter((x) => ext(x, ".dbt"));
+    const fpt = files.find((x) => ext(x, ".fpt"));
+    const others = files.filter((x) => ![".dbf", ".cpg", ".dbt", ".fpt"].some((e) => ext(x, e)));
+    if (fpt) return refuse(`${fpt.name}: FoxPro .fpt memo files are not supported; Lazarus reads only dBASE III .dbt memo files.`);
+    if (cpgs.length > 0 && !features?.cpg) return refuse(".cpg sidecars are not accepted on this server.");
+    if (dbts.length > 0 && !features?.memo_dbt) return refuse(".dbt memo files are not accepted on this server.");
+    if (dbfs.length === 0) return refuse(cpgs.length + dbts.length > 0 ? "Choose the .dbf together with its sidecar files." : `${files[0].name} is not a .dbf file.`);
+    if (others.length > 0) return refuse(`${others[0].name} is not a .dbf or one of its sidecar files.`);
+    if (dbfs.length > 1) return refuse("Choose one .dbf at a time, or create a project for several files.");
+    if (cpgs.length > 1) return refuse("Choose at most one .cpg with the .dbf.");
+    if (dbts.length > 1) return refuse("Choose at most one .dbt with the .dbf.");
+    const f = dbfs[0];
+    const c = cpgs[0] ?? null;
+    const m = dbts[0] ?? null;
+    for (const side of [c, m]) {
+      if (side && stemOf(side.name) !== stemOf(f.name)) return refuse(`${side.name} does not belong to ${f.name}: a sidecar must have the same name as its .dbf.`);
     }
+    if (c && c.size > CPG_MAX_BYTES) return refuse(`${c.name} is ${c.size.toLocaleString("en-GB")} bytes; a .cpg holds one code page name and is at most ${CPG_MAX_BYTES} bytes.`);
+    if (m && m.size > DBT_MAX_BYTES) return refuse(`${m.name} is larger than the 50 MB .dbt limit.`);
+    if (f.size > MAX_BYTES) return refuse("The file is larger than the 50 MB upload limit.");
     setFile(f);
+    setCpg(c);
+    setDbt(m);
     setStatus({ kind: "idle" });
+    peekFor.current = f;
+    setPeek("reading");
+    void peekFile(f).then((p) => {
+      if (peekFor.current === f) setPeek(p);
+    });
   };
 
   const onDrop = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setDragging(false);
     setFlare((n) => n + 1);
-    choose(e.dataTransfer.files?.[0]);
+    choose(e.dataTransfer.files);
   };
 
+  const unreadable = peek !== null && peek !== "reading" && !peek.ok;
   const upload = async (force: boolean) => {
-    if (!file || status.kind === "uploading") return;
+    if (!file || status.kind === "uploading" || unreadable) return;
     setStatus({ kind: "uploading", message: `Parsing, loading and verifying ${file.name}…` });
     try {
-      const result = await resurrect(file, encoding || null, force);
+      const result = await resurrect(file, encoding || null, force, cpg, dbt);
       if (result.already_resurrected) {
         setStatus({
           kind: "already",
@@ -255,6 +436,45 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
   const submit = (e: FormEvent) => {
     e.preventDefault();
     void upload(false);
+  };
+
+  const [link, setLink] = useState("");
+  const fetchLink = async (e?: { preventDefault(): void }) => {
+    e?.preventDefault();
+    const url = link.trim();
+    if (!url || status.kind === "uploading") return;
+    setFile(null);
+    setCpg(null);
+    setDbt(null);
+    setZip(null);
+    setPeek(null);
+    setImported(null);
+    setStatus({ kind: "uploading", message: "Fetching the link, then parsing, loading and verifying…" });
+    try {
+      const result = await resurrectUrl(url);
+      setStatus({ kind: "idle" });
+      if (result.kind === "file") {
+        onResurrected(result.resurrection_id);
+      } else {
+        rememberProject(result.project_id, result.name);
+        setImported(result);
+      }
+    } catch (err) {
+      setStatus({ kind: "error", ...describe(err) });
+    }
+  };
+
+  const importAsProject = async () => {
+    if (!zip || status.kind === "uploading") return;
+    setStatus({ kind: "uploading", message: `Opening ${zip.name}, then resurrecting and verifying each .dbf…` });
+    try {
+      const result = await importZip(zip);
+      rememberProject(result.project_id, result.name);
+      setImported(result);
+      setStatus({ kind: "idle" });
+    } catch (err) {
+      setStatus({ kind: "error", ...describe(err) });
+    }
   };
 
   const trySample = async (sample: Sample) => {
@@ -317,8 +537,28 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
           </div>
           <div className="relative flex w-[200px] flex-col items-center gap-2 text-center">
             <p className={`max-w-full truncate ${dragging ? "text-emerald-200" : "text-bone"}`} title={file?.name}>
-              {dragging ? "Release to resurrect" : file ? <span className="font-mono">{file.name}</span> : "Drop a .dbf file here"}
+              {dragging ? (
+                "Release to resurrect"
+              ) : file ? (
+                <span className="font-mono" data-testid="peek-name">{file.name}</span>
+              ) : zip ? (
+                <span className="font-mono" data-testid="zip-name">{zip.name}</span>
+              ) : (
+                "Drop a .dbf file here"
+              )}
             </p>
+            {zip && !dragging && <p className="text-[11px] text-zinc-400">Zip archive · each .dbf inside becomes a file in a new project</p>}
+            {file && !dragging && peek && <HeaderPeek peek={peek} />}
+            {file && !dragging && cpg && (
+              <p data-testid="peek-cpg" className="max-w-full truncate font-mono text-[11px] text-zinc-300" title={`${cpg.name}: its code page outranks the header byte`}>
+                + {cpg.name} · .cpg sidecar
+              </p>
+            )}
+            {file && !dragging && dbt && (
+              <p data-testid="peek-dbt" className="max-w-full truncate font-mono text-[11px] text-zinc-300" title={`${dbt.name}: the memo text for ${file.name}`}>
+                + {dbt.name} · .dbt memo
+              </p>
+            )}
             <p className="text-sm text-dust">or</p>
             <button
               type="button"
@@ -331,10 +571,11 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
           <input
             ref={inputRef}
             type="file"
-            accept=".dbf"
+            accept={[".dbf", ...(features?.cpg ? [".cpg"] : []), ...(features?.memo_dbt ? [".dbt"] : []), ...(features?.zip ? [".zip"] : [])].join(",")}
+            multiple={features?.cpg === true || features?.memo_dbt === true}
             aria-label="DBF file"
             className="hidden"
-            onChange={(e) => choose(e.target.files?.[0])}
+            onChange={(e) => choose(e.target.files)}
           />
         </div>
 
@@ -364,6 +605,41 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
         </div>
 
 
+        {features?.url && (
+          // A group, not a form: it sits inside the Altar's upload form, and forms cannot nest.
+          <div role="group" aria-label="Paste a link" className="flex w-full max-w-md items-center gap-2 text-xs" data-testid="paste-link">
+            <label htmlFor="altar-link" className="shrink-0 text-zinc-400">
+              or paste a link
+            </label>
+            <input
+              id="altar-link"
+              type="url"
+              inputMode="url"
+              value={link}
+              maxLength={2048}
+              spellCheck={false}
+              autoComplete="off"
+              placeholder="https://www2.census.gov/…/file.dbf"
+              onChange={(e) => setLink(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter") return;
+                e.preventDefault(); // never submits the upload form around it
+                void fetchLink(e);
+              }}
+              title="https links to .dbf or .zip files on this server's allowlist of hosts"
+              className="h-7 min-w-0 flex-1 rounded-md border border-edge bg-crypt px-2 font-mono text-xs text-bone placeholder:text-zinc-500"
+            />
+            <button
+              type="button"
+              onClick={(e) => void fetchLink(e)}
+              disabled={!link.trim() || uploading}
+              className="h-7 shrink-0 rounded-md border border-emerald-400/30 bg-emerald-500/10 px-3 text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-40"
+            >
+              Fetch
+            </button>
+          </div>
+        )}
+
         <ProjectStart />
 
         {/* Progressive disclosure: the encoding override and Resurrect appear once there is a file. */}
@@ -386,13 +662,27 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
           </label>
           <button
             type="submit"
-            disabled={!file || uploading}
+            disabled={!file || uploading || unreadable}
+            title={unreadable ? UNREADABLE : undefined}
             className="rounded-md bg-ghost px-5 py-1.5 text-sm font-medium text-crypt disabled:cursor-not-allowed disabled:opacity-40"
           >
             {uploading ? "Resurrecting…" : "Resurrect"}
           </button>
         </div>
         )}
+
+        {zip && !imported && (
+          <button
+            type="button"
+            data-testid="import-zip"
+            onClick={() => void importAsProject()}
+            disabled={uploading}
+            className="fade-in rounded-md bg-ghost px-5 py-1.5 text-sm font-medium text-crypt disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {uploading ? "Resurrecting…" : "Resurrect as project"}
+          </button>
+        )}
+        {imported && <ZipImported result={imported} />}
 
         <p aria-live="polite" className="text-sm text-ash">
           {status.kind === "uploading" ? status.message : ""}

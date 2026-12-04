@@ -655,3 +655,53 @@
 - **What Kiro did:** Rings.tsx: dropped the flagged SqlBlock (blocked SQL unchanged). Updated seance.test.tsx and seanceView.test.tsx to assert one SQL block, in the SQL view below the explanation. Vitest 278 passed; tsc and build OK.
 - **Correction:** Flagged results showed their SQL twice (ring details and SQL view); now once.
 - **Kiro feature used:** chat, steering
+
+## Spec 11: ingest
+
+### 2026-12-04 06:40 Task A: instant header peek
+- **User prompt:** Spec 11-ingest (tasks A-F, flags, limits, security events); Task A: client-side header peek in the drop circle.
+- **What Kiro did:** Spec docs in .kiro/specs/11-ingest; lib/peek.ts (two Blob slices, capped at min(header_length, 65,535) bytes and 255 fields, never throws); Altar shows rows · columns · dialect · last updated · declared encoding, or 'Not a readable .dbf header' with Resurrect disabled. Parity fixture (real headers + server facts) checked by a backend test and a frontend test. Vitest 294 passed, build OK; backend parity 4 passed.
+- **Security decisions:** no network call; file name rendered as text; every read bounds-checked; fields wider than the record or a size short of header + rows x record length are refused. Test helpers now pick a real minimal .dbf (tinyDbf) instead of zero bytes.
+- **Correction:** none
+- **Kiro feature used:** spec, steering
+
+### 2026-12-04 07:14 Task B: .cpg sidecar pairing
+- **User prompt:** Spec 11 Task B: accept a .dbf with its .cpg (flag INGEST_CPG); precedence override > .cpg > header > detection; allowlist; SHA-256 on certificate and manifest.
+- **What Kiro did:** app/ingest (limits, security events, cpg allowlist, features endpoint), flags in config/prod compose/.env examples, migration 009 (sidecar_files, resurrections.sidecars/provenance), parse_dbf declared_encoding, Altar pairing + certificate sidecar line. Backend 455+70+52 passed; vitest 33 files passed; build OK.
+- **Security decisions:** .cpg read at most 65 bytes; only allowlisted codec names reach a decoder (never codecs.lookup on file text); rejection reasons never quote the file; events hold kind/size/name only. A wrong-but-valid .cpg cannot be caught by strict decoding, so a warning is added when bytes are also valid UTF-8. Sidecar listings are not in the certificate row's hash (audit tables are admin-owned).
+- **Correction:** none
+- **Kiro feature used:** spec, steering
+
+### 2026-12-04 07:22 Task C: CLI
+- **User prompt:** Spec 11 Task C: lazarus resurrect / verify CLI in backend/cli, exit codes 0/1/2, TLS always verified, no secrets as arguments, --force for --cert, timeouts.
+- **What Kiro did:** backend/cli (pyproject entry point lazarus = lazarus.cli:main, stdlib only, tools/verify.py vendored byte-identical), README Command line section. tests/cli: 25 passed against the real app under uvicorn and stub servers (failed verification, HTTP 500, redirect, non-JSON, slow, unreachable, self-signed TLS), real and tampered export.
+- **Security decisions:** ssl.create_default_context only (trust via the standard SSL_CERT_FILE, never a flag); http only for loopback; redirects refused; responses capped at 32 MB; LAZARUS_TOKEN from env only, never printed or written; --cert created exclusively unless --force (then atomic replace).
+- **Correction:** none
+- **Kiro feature used:** spec, steering
+
+### 2026-12-04 07:51 Task D: dBASE III memo (.dbt)
+- **User prompt:** Spec 11 Task D: read M fields from a dBASE III .dbt (flag INGEST_MEMO_DBT), bounds-checked, limits, memo in checksum/proofs/re-verify/round trip, .dbt SHA-256 on the certificate.
+- **What Kiro did:** app/ingest/dbt.py (reader checks + MemoWriter), parse_dbf memo=, M type in normaliser/loader/exporter (0x83 + .dbt)/round trip/re-verify (stored .dbt)/ghost chips/benchmark (tools get the .dbt; runs keyed by both hashes); Altar .dbt pairing. tests/ingest/test_dbt.py (21, hand-built fixtures, dbfread oracle, tamper re-verify). Backend 501+70+52, vitest 34 files, build OK.
+- **Security decisions:** every pointer checked (block 0 = header, past end, non-digits, dBASE IV FF FF 08 00 block); reads capped at 1 MB per memo and 50 MB per .dbt; NUL in memo refused (Postgres text); dBASE IV/FoxPro versions and .fpt refused; memo refusals logged as security_events without contents. Offline verifier does not cover memo tables (documented).
+- **Correction:** none
+- **Kiro feature used:** spec, steering, property-based testing (oracle parity)
+
+### 2026-12-04 08:02 Task E: zip to project
+- **User prompt:** Spec 11 Task E: POST /api/projects/import-zip (flag INGEST_ZIP), 'Resurrect as project' on the Altar, zip limits and name rules, sidecar pairing, per-file results, 'n of m verified'.
+- **What Kiro did:** app/ingest/zipsafe.py (plan-then-extract, streamed caps, temp dir always removed), import-zip endpoint (project named after the zip, provenance kind zip with zip SHA-256 and entry), Altar zip card with summary, failures and ignored entries; project totals now read 'n of m verified'. tests/ingest/test_zip.py 24 passed; backend group 525 passed; vitest 35 files; build OK.
+- **Security decisions:** every entry checked before any byte is extracted; names flattened to sanitised base names, duplicates refused after case-folding; nested archives refused by extension and by magic bytes; actual bytes counted against min(type limit, compressed x 100) and the 200 MB total, so a lying header is caught while streaming; a refused zip creates no project and writes one security event (names, never contents).
+- **Correction:** none
+- **Kiro feature used:** spec, steering
+
+### 2026-12-04 08:14 Task F: paste a link
+- **User prompt:** Spec 11 Task F: POST /api/resurrect-url (flag INGEST_URL) with full SSRF defences, 'or paste a link' field, provenance on the certificate.
+- **What Kiro did:** app/ingest/fetch.py (URL rules, exact host allowlist, own DNS + address checks, pinned-IP TLS with SNI/Host, redirect re-validation, streamed 50 MB cap, 10 s connect / 30 s total, magic bytes), endpoint with per-client 5/h and global limits (zip links go through the Task E import), Altar link field, certificate 'Retrieved from' line. tests/ingest/test_url.py 43 passed (mocked network plus one real TLS check on 127.0.0.1:443). Backend 568+70+52, vitest 36 files, build OK.
+- **Security decisions:** any non-global address refuses (IPv4-mapped, 6to4 and Teredo forms unwrapped); IP literals never match the allowlist; redirects re-run every rule including DNS; Accept-Encoding identity; content type and extension ignored; URL provenance (final URL, resolved IP, redirects) stored with the resurrection.
+- **Correction:** none
+- **Kiro feature used:** spec, steering
+
+### 2026-12-04 08:15 Spec 11 finish: security-ingest.md
+- **User prompt:** At the end, write docs/security-ingest.md: the threat model, every limit and why, and which flags are on in production.
+- **What Kiro did:** docs/security-ingest.md (threat model table, every limits.py value with its reason, non-numeric rules per task, what the certificate hash does and does not cover, flag table: production CPG on, ZIP/URL/MEMO_DBT off). Final runs: backend 568+70+52 passed, vitest 36 files passed, build OK. Not merged: waiting for approval.
+- **Correction:** none
+- **Kiro feature used:** spec, steering

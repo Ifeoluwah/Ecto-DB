@@ -89,6 +89,25 @@ async def list_tables(ctx: ToolContext) -> dict[str, Any]:
     }
 
 
+def _jsonish(value: Any) -> Any:
+    return json.loads(value) if isinstance(value, str) else value
+
+
+def sidecars_of(row: Any) -> list[dict[str, Any]]:
+    """The sidecars a resurrection used (spec 11), [] for rows from before migration 009."""
+    try:
+        return list(_jsonish(row["sidecars"]) or [])
+    except (KeyError, IndexError):
+        return []
+
+
+def provenance_of(row: Any) -> dict[str, Any] | None:
+    try:
+        return _jsonish(row["provenance"])
+    except (KeyError, IndexError):
+        return None
+
+
 async def read_certificate(ctx: ToolContext, resurrection_id: str) -> dict[str, Any]:
     """The latest Resurrection Certificate for the resurrection's table, plus a chain check."""
     row = await resurrection_row(ctx, resurrection_id)
@@ -129,6 +148,9 @@ async def read_certificate(ctx: ToolContext, resurrection_id: str) -> dict[str, 
             "prev_hash": cert["prev_hash"],
             "row_hash": cert["row_hash"],
         },
+        # Spec 11: sidecar files kept with the source (each with its SHA-256) and where the bytes came from.
+        "sidecars": sidecars_of(row),
+        "provenance": provenance_of(row),
         "audit_chain": {
             "table": "lazarus_audit.resurrection_certificates",
             "chain_intact": broken_at is None,

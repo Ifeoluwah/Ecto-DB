@@ -105,3 +105,28 @@ export function makeDetail(
     raw_header_bytes: btoa(binary),
   };
 }
+
+/**
+ * A minimal, valid dBASE III file (one C field, `rows` blank records) for tests that
+ * choose a file on the Altar: its header peek reads as a real header.
+ */
+export function tinyDbf(rows = 1): Uint8Array<ArrayBuffer> {
+  const headerLength = 32 + 32 + 1;
+  const recordLength = 1 + 4;
+  const bytes = new Uint8Array(headerLength + rows * recordLength + 1);
+  const view = new DataView(bytes.buffer);
+  bytes[0] = 0x03;
+  bytes[1] = 119;
+  bytes[2] = 8;
+  bytes[3] = 2;
+  view.setUint32(4, rows, true);
+  view.setUint16(8, headerLength, true);
+  view.setUint16(10, recordLength, true);
+  bytes.set([0x4e, 0x41, 0x4d, 0x45], 32); // NAME
+  bytes[32 + 11] = 0x43; // C
+  bytes[32 + 16] = 4;
+  bytes[headerLength - 1] = 0x0d;
+  bytes.fill(0x20, headerLength, headerLength + rows * recordLength);
+  bytes[bytes.length - 1] = 0x1a;
+  return bytes;
+}
