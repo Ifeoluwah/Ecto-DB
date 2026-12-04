@@ -664,3 +664,10 @@
 - **Security decisions:** no network call; file name rendered as text; every read bounds-checked; fields wider than the record or a size short of header + rows x record length are refused. Test helpers now pick a real minimal .dbf (tinyDbf) instead of zero bytes.
 - **Correction:** none
 - **Kiro feature used:** spec, steering
+
+### 2026-12-04 07:14 Task B: .cpg sidecar pairing
+- **User prompt:** Spec 11 Task B: accept a .dbf with its .cpg (flag INGEST_CPG); precedence override > .cpg > header > detection; allowlist; SHA-256 on certificate and manifest.
+- **What Kiro did:** app/ingest (limits, security events, cpg allowlist, features endpoint), flags in config/prod compose/.env examples, migration 009 (sidecar_files, resurrections.sidecars/provenance), parse_dbf declared_encoding, Altar pairing + certificate sidecar line. Backend 455+70+52 passed; vitest 33 files passed; build OK.
+- **Security decisions:** .cpg read at most 65 bytes; only allowlisted codec names reach a decoder (never codecs.lookup on file text); rejection reasons never quote the file; events hold kind/size/name only. A wrong-but-valid .cpg cannot be caught by strict decoding, so a warning is added when bytes are also valid UTF-8. Sidecar listings are not in the certificate row's hash (audit tables are admin-owned).
+- **Correction:** none
+- **Kiro feature used:** spec, steering

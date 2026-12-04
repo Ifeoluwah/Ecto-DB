@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..tools.catalog import provenance_of, sidecars_of
+
 NOTE = (
     "Unsigned verification manifest. It records hash-based verification of a resurrection: "
     "SHA-256 of the source file, the normalised table checksum and per-column checks. "
@@ -25,6 +27,9 @@ def build_manifest(row: Any, source_bytes: int, proof: dict[str, Any]) -> dict[s
     table_id = f"urn:lazarus-db:table:resurrected.{row['target_table']}"
     cert = proof.get("certificate") or {}
     chain = proof.get("audit_chain") or {}
+    sidecars = sidecars_of(row)
+    provenance = provenance_of(row)
+    side_ids = [f"urn:sha256:{s['sha256']}" for s in sidecars]
     graph: list[dict[str, Any]] = [
         {
             "@id": src_id,
@@ -33,6 +38,7 @@ def build_manifest(row: Any, source_bytes: int, proof: dict[str, Any]) -> dict[s
             "lazarus:sha256": row["source_sha256"],
             "lazarus:byteLength": source_bytes,
             "lazarus:headerRecordCount": proof["header_record_count"],
+            **({"lazarus:retrievedFrom": provenance} if provenance else {}),
         },
         {
             "@id": agent_id,
@@ -43,12 +49,26 @@ def build_manifest(row: Any, source_bytes: int, proof: dict[str, Any]) -> dict[s
             "@id": activity_id,
             "@type": "prov:Activity",
             "prov:label": "parse and normalise",
-            "prov:used": {"@id": src_id},
+            "prov:used": [{"@id": src_id}, *({"@id": i} for i in side_ids)] if side_ids else {"@id": src_id},
             "prov:wasAssociatedWith": {"@id": agent_id},
             "prov:endedAtTime": {"@value": row["created_at"].isoformat(), "@type": "xsd:dateTime"},
             "lazarus:encoding": row["encoding"],
             "lazarus:encodingSource": row["encoding_source"],
         },
+        # Spec 11: each sidecar file (.cpg, .dbt) the activity read, by SHA-256.
+        *(
+            {
+                "@id": i,
+                "@type": "prov:Entity",
+                "prov:label": s["filename"],
+                "lazarus:sidecarKind": s["kind"],
+                "lazarus:sha256": s["sha256"],
+                "lazarus:byteLength": s["size"],
+                "lazarus:used": s.get("used", True),
+                **({"lazarus:declares": s["declares"]} if s.get("declares") else {}),
+            }
+            for i, s in zip(side_ids, sidecars)
+        ),
         {
             "@id": table_id,
             "@type": "prov:Entity",

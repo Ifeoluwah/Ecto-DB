@@ -15,4 +15,4 @@
 `parse_dbf(data, encoding_override, declared=None)`: user override ("User-Specified") > `.cpg` ("Sidecar-declared (.cpg)") > language-driver byte ("Header-Extracted") > detection ("Detected"/"Assumed"). Decoding is strict in every case.
 
 ## Provenance
-Sidecar SHA-256s and URL provenance are stored on `resurrections` (new forward-only migration) and copied into the certificate payload and the manifest, so they sit inside the append-only, hash-chained audit log.
+Sidecar SHA-256s and URL provenance are stored on `lazarus_meta.resurrections` (migration 009) with the sidecar bytes in `lazarus_meta.sidecar_files`, and are listed with the certificate (`/proof`, `read_certificate`) and in the manifest. The certificate table itself is owned by `lazarus_admin` and cannot be altered by the ingestor's migrations, so these listings are not part of the certificate row's hash; rejections are, as `security_events` rows.

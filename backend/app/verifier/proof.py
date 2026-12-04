@@ -16,7 +16,7 @@ import json
 from typing import Any
 
 from ..parsers.loader import _qi
-from ..tools.catalog import CHAIN_NOTE, read_certificate
+from ..tools.catalog import CHAIN_NOTE, provenance_of, read_certificate, sidecars_of
 from ..tools.context import NotFound, ToolContext
 from .source import Source, load_source
 from .verify import canonical_checksum, canonical_value, check_results, round_trip_check
@@ -149,6 +149,9 @@ async def column_proof(ctx: ToolContext, src: Source) -> dict[str, Any]:
 async def proof_for(ctx: ToolContext, resurrection_id: str) -> dict[str, Any]:
     src = await load_source(ctx, resurrection_id)
     result = await column_proof(ctx, src)
+    # Spec 11: sidecars kept with the source (SHA-256 each) and where the bytes came from, for the certificate view.
+    result["sidecars"] = sidecars_of(src.row)
+    result["provenance"] = provenance_of(src.row)
     try:
         cert = await read_certificate(ctx, resurrection_id)
         result["certificate"] = cert["certificate"]

@@ -1,5 +1,15 @@
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
-import { ApiError, createProject, demoResurrect, getDemoProject, getDemoSamples, resurrect, type DemoSample } from "../api";
+import {
+  ApiError,
+  createProject,
+  demoResurrect,
+  getDemoProject,
+  getDemoSamples,
+  getIngestFeatures,
+  resurrect,
+  type DemoSample,
+  type IngestFeatures,
+} from "../api";
 import { declaredText, peekFile, UNREADABLE, type Peek } from "../lib/peek";
 import { rememberProject } from "../lib/projects";
 import { formatHeaderDate } from "../lib/time";
@@ -9,6 +19,31 @@ import { Sigil } from "./Sigil";
 
 export const ENCODING_OPTIONS = ["cp437", "cp850", "cp1252", "cp852", "cp866", "cp1250", "utf-8"];
 const MAX_BYTES = 50 * 1024 * 1024;
+/** backend/app/ingest/limits.py CPG_MAX_BYTES: a .cpg holds one code page name. */
+export const CPG_MAX_BYTES = 64;
+
+const lower = (f: File) => f.name.toLowerCase();
+/** The case-folded stem of a file name ("PARISH.CPG" -> "parish"). */
+export const stemOf = (name: string) => {
+  const base = name.split(/[\\/]/).pop() ?? name;
+  const dot = base.lastIndexOf(".");
+  return (dot > 0 ? base.slice(0, dot) : base).toLowerCase();
+};
+
+/** Which spec 11 inputs the server accepts; null until known (nothing optional is offered meanwhile). */
+export function useIngestFeatures(): IngestFeatures | null {
+  const [features, setFeatures] = useState<IngestFeatures | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    getIngestFeatures()
+      .then((f) => !cancelled && setFeatures(f))
+      .catch(() => {}); // unknown: offer only the plain .dbf upload
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return features;
+}
 
 type Status =
   | { kind: "idle" }
@@ -232,6 +267,8 @@ function ProofStrip() {
 export function Altar({ onResurrected }: { onResurrected: (id: string) => void }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
+  const [cpg, setCpg] = useState<File | null>(null);
+  const features = useIngestFeatures();
   const [encoding, setEncoding] = useState("");
   const [dragging, setDragging] = useState(false);
   const [flare, setFlare] = useState(0); // bumps on each drop; restarts the flare
@@ -246,21 +283,32 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
     return () => window.clearTimeout(timer);
   }, [flare]);
 
-  const choose = (f: File | undefined | null) => {
-    if (!f) return;
-    if (!f.name.toLowerCase().endsWith(".dbf")) {
-      setFile(null);
-      setPeek(null);
-      setStatus({ kind: "error", message: `${f.name} is not a .dbf file.` });
-      return;
-    }
-    if (f.size > MAX_BYTES) {
-      setFile(null);
-      setPeek(null);
-      setStatus({ kind: "error", message: "The file is larger than the 50 MB upload limit." });
-      return;
-    }
+  const refuse = (message: string) => {
+    setFile(null);
+    setCpg(null);
+    setPeek(null);
+    setStatus({ kind: "error", message });
+  };
+
+  /** One .dbf, optionally with its .cpg sidecar (same name, spec 11 Task B). Anything else is refused, never guessed. */
+  const choose = (list: FileList | File[] | undefined | null) => {
+    const files = Array.from(list ?? []);
+    if (files.length === 0) return;
+    const dbfs = files.filter((x) => lower(x).endsWith(".dbf"));
+    const cpgs = files.filter((x) => lower(x).endsWith(".cpg"));
+    const others = files.filter((x) => !lower(x).endsWith(".dbf") && !lower(x).endsWith(".cpg"));
+    if (cpgs.length > 0 && !features?.cpg) return refuse(".cpg sidecars are not accepted on this server.");
+    if (dbfs.length === 0) return refuse(cpgs.length > 0 ? "Choose the .dbf together with its .cpg." : `${files[0].name} is not a .dbf file.`);
+    if (others.length > 0) return refuse(`${others[0].name} is not a .dbf or .cpg file.`);
+    if (dbfs.length > 1) return refuse("Choose one .dbf at a time, or create a project for several files.");
+    if (cpgs.length > 1) return refuse("Choose at most one .cpg with the .dbf.");
+    const f = dbfs[0];
+    const c = cpgs[0] ?? null;
+    if (c && stemOf(c.name) !== stemOf(f.name)) return refuse(`${c.name} does not belong to ${f.name}: a .cpg must have the same name as its .dbf.`);
+    if (c && c.size > CPG_MAX_BYTES) return refuse(`${c.name} is ${c.size.toLocaleString("en-GB")} bytes; a .cpg holds one code page name and is at most ${CPG_MAX_BYTES} bytes.`);
+    if (f.size > MAX_BYTES) return refuse("The file is larger than the 50 MB upload limit.");
     setFile(f);
+    setCpg(c);
     setStatus({ kind: "idle" });
     peekFor.current = f;
     setPeek("reading");
@@ -273,7 +321,7 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
     e.preventDefault();
     setDragging(false);
     setFlare((n) => n + 1);
-    choose(e.dataTransfer.files?.[0]);
+    choose(e.dataTransfer.files);
   };
 
   const unreadable = peek !== null && peek !== "reading" && !peek.ok;
@@ -281,7 +329,7 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
     if (!file || status.kind === "uploading" || unreadable) return;
     setStatus({ kind: "uploading", message: `Parsing, loading and verifying ${file.name}…` });
     try {
-      const result = await resurrect(file, encoding || null, force);
+      const result = await resurrect(file, encoding || null, force, cpg);
       if (result.already_resurrected) {
         setStatus({
           kind: "already",
@@ -366,6 +414,11 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
               {dragging ? "Release to resurrect" : file ? <span className="font-mono" data-testid="peek-name">{file.name}</span> : "Drop a .dbf file here"}
             </p>
             {file && !dragging && peek && <HeaderPeek peek={peek} />}
+            {file && !dragging && cpg && (
+              <p data-testid="peek-cpg" className="max-w-full truncate font-mono text-[11px] text-zinc-300" title={`${cpg.name}: its code page outranks the header byte`}>
+                + {cpg.name} · .cpg sidecar
+              </p>
+            )}
             <p className="text-sm text-dust">or</p>
             <button
               type="button"
@@ -378,10 +431,11 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
           <input
             ref={inputRef}
             type="file"
-            accept=".dbf"
+            accept={features?.cpg ? ".dbf,.cpg" : ".dbf"}
+            multiple={features?.cpg === true}
             aria-label="DBF file"
             className="hidden"
-            onChange={(e) => choose(e.target.files?.[0])}
+            onChange={(e) => choose(e.target.files)}
           />
         </div>
 

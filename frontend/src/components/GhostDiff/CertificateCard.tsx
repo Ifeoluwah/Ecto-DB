@@ -460,6 +460,24 @@ export function CertificateCard({
         <CopyButton text={proof.table_checksum} label="Copy checksum" className="shrink-0" />
       </div>
 
+      {/* Spec 11: each sidecar kept with the source, by SHA-256. */}
+      {(proof.sidecars ?? []).map((s) => (
+        <div key={s.sha256} className="flex h-8 items-center gap-2 rounded-md border border-white/[0.08] bg-[#0C0C0E] px-3" data-testid={`sidecar-${s.kind}`}>
+          <span className="shrink-0 text-xs text-zinc-400" title={s.kind === "cpg" ? "Code page sidecar kept with the source" : "Memo sidecar kept with the source"}>
+            Sidecar .{s.kind}
+          </span>
+          <span className="min-w-0 shrink truncate font-mono text-xs text-zinc-300" title={s.filename}>
+            {s.filename}
+            {s.declares ? ` · declares ${s.declares}` : ""}
+            {s.used ? "" : " · not used (encoding override)"}
+          </span>
+          <span className="min-w-0 flex-1 truncate font-mono text-xs tabular-nums text-zinc-100" title={s.sha256}>
+            {shortSha(s.sha256)}
+          </span>
+          <CopyButton text={s.sha256} label={`Copy .${s.kind} SHA-256`} className="shrink-0" />
+        </div>
+      ))}
+
       <ColumnProof proof={proof} />
 
       {footer ? (

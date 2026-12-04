@@ -8,10 +8,10 @@ Branch `feature/ingest`. Each task ends with passing tests, a kiro-notes entry (
 - [x] Parity fixture with the server's header facts (census, countries, Historic England) checked by a backend test and a frontend test; non-dbf, truncated and too-many-fields cases.
 
 ## Task B: .cpg sidecar pairing (R2)
-- [ ] Limits module and ingest flags; `security_events` helper.
-- [ ] `.cpg` allowlist parser; precedence override > .cpg > header > detection; "Sidecar-declared (.cpg)".
-- [ ] `.cpg` SHA-256 stored with the source, on the certificate and manifest.
-- [ ] Tests: precedence, unknown codepage, oversized, lying `.cpg`.
+- [x] Limits module and ingest flags; `security_events` helper.
+- [x] `.cpg` allowlist parser; precedence override > .cpg > header > detection; "Sidecar-declared (.cpg)".
+- [x] `.cpg` SHA-256 stored with the source, on the certificate and manifest.
+- [x] Tests: precedence, unknown codepage, oversized, lying `.cpg`.
 
 ## Task C: CLI (R3)
 - [ ] `backend/cli` package `lazarus` with `resurrect` and `verify`; entry point in pyproject.

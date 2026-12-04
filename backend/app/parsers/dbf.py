@@ -63,7 +63,7 @@ class ParseResult:
     raw_records: list[dict]  # {field_name: raw_bytes, '_deleted': bool} — for parity tests
     byte_map: list[ByteSpan]
     encoding: str
-    encoding_source: str     # 'Header-Extracted' | 'Detected' | 'Assumed' | 'User-Specified'
+    encoding_source: str     # 'Header-Extracted' | 'Detected' | 'Assumed' | 'User-Specified' | 'Sidecar-declared (.cpg)'
     deleted_count: int
     warnings: list[str] = field(default_factory=list)
 
@@ -132,7 +132,10 @@ class ParseError(ValueError):
 # Main parser
 # ---------------------------------------------------------------------------
 
-def parse_dbf(data: bytes, encoding_override: str | None = None) -> ParseResult:
+SIDECAR_SOURCE = "Sidecar-declared (.cpg)"
+
+
+def parse_dbf(data: bytes, encoding_override: str | None = None, declared_encoding: str | None = None) -> ParseResult:
     """
     Parse raw DBF bytes and return a structured ParseResult.
 
@@ -143,6 +146,10 @@ def parse_dbf(data: bytes, encoding_override: str | None = None) -> ParseResult:
     encoding_override:
         If supplied, used as the character encoding regardless of the
         language-driver byte (encoding_source = 'User-Specified').
+    declared_encoding:
+        The codec a .cpg sidecar declares (already matched against the
+        allowlist in app/ingest/cpg.py). Precedence: user override > .cpg >
+        header byte > detection. Decoding is strict whichever wins.
     """
     warnings: list[str] = []
 
@@ -272,6 +279,20 @@ def parse_dbf(data: bytes, encoding_override: str | None = None) -> ParseResult:
     if encoding_override is not None:
         encoding = encoding_override
         encoding_source = "User-Specified"
+    elif declared_encoding is not None:
+        encoding = declared_encoding
+        encoding_source = SIDECAR_SOURCE
+        if encoding != "utf-8":
+            record_area = data[header_length: header_length + record_count * record_length]
+            if any(b > 0x7F for b in record_area):
+                try:
+                    record_area.decode("utf-8", errors="strict")
+                    warnings.append(
+                        f"the .cpg declares {encoding}, but the record bytes are also valid UTF-8; "
+                        "decoded as declared, check the text"
+                    )
+                except UnicodeDecodeError:
+                    pass
     elif lang_driver_byte in LANGUAGE_DRIVER_MAP:
         encoding = LANGUAGE_DRIVER_MAP[lang_driver_byte]
         encoding_source = "Header-Extracted"
@@ -315,6 +336,12 @@ def parse_dbf(data: bytes, encoding_override: str | None = None) -> ParseResult:
             except UnicodeDecodeError as exc:
                 # Find the offending byte
                 bad_byte = raw_field[exc.start] if exc.start < len(raw_field) else 0
+                if encoding_source == SIDECAR_SOURCE:
+                    raise ParseError(
+                        f"record {rec_num}, field '{fd.name}': cannot decode byte 0x{bad_byte:02X} as "
+                        f"{encoding}, the code page the .cpg declares; the .cpg does not match the file. "
+                        "Remove the .cpg or choose the right encoding override"
+                    ) from None
                 raise ParseError(
                     f"record {rec_num}, field '{fd.name}': cannot decode byte "
                     f"0x{bad_byte:02X} as {encoding}; use the encoding override "

@@ -89,6 +89,8 @@ from .graveyard.router import router as graveyard_router  # noqa: E402
 app.include_router(graveyard_router)
 from .projects.router import router as projects_router  # noqa: E402
 app.include_router(projects_router)
+from .ingest.router import router as ingest_router  # noqa: E402
+app.include_router(ingest_router)
 
 
 # ---------------------------------------------------------------------------

@@ -58,6 +58,26 @@ _PG_TYPE: dict[str, str] = {
 # ---------------------------------------------------------------------------
 
 @dataclass
+class Sidecar:
+    """A sidecar file kept with its source (spec 11): a .cpg or a .dbt."""
+    kind: str            # "cpg" | "dbt"
+    filename: str
+    data: bytes
+    used: bool = True    # False when a user override outranked the .cpg
+    declares: str | None = None  # the codec a .cpg declares
+
+    @property
+    def sha256(self) -> str:
+        return hashlib.sha256(self.data).hexdigest()
+
+    def listing(self) -> dict:
+        out = {"kind": self.kind, "filename": self.filename, "sha256": self.sha256, "size": len(self.data), "used": self.used}
+        if self.declares is not None:
+            out["declares"] = self.declares
+        return out
+
+
+@dataclass
 class LoadResult:
     table_name: str
     resurrection_id: str    # UUID as str
@@ -78,6 +98,8 @@ async def load(
     raw_bytes: bytes,
     ingestor_pool: asyncpg.Pool,
     project_id: str | None = None,
+    sidecars: list[Sidecar] | None = None,
+    provenance: dict | None = None,
 ) -> LoadResult:
     """
     Load normalised records into a new Postgres table in schema `resurrected`.
@@ -85,8 +107,10 @@ async def load(
     All operations (CREATE TABLE, COPY rows, INSERT into lazarus_meta.resurrections)
     run inside a single transaction.  On any failure the transaction rolls back,
     leaving no table and no metadata row.  project_id (spec 10) is written in the
-    same transaction; None for a single file.
+    same transaction; None for a single file. sidecars and provenance (spec 11)
+    are stored in the same transaction too.
     """
+    sidecars = sidecars or []
     source_sha256 = hashlib.sha256(raw_bytes).hexdigest()
     base_name = _sanitise(filename)
 
@@ -145,8 +169,9 @@ async def load(
                 """
                 INSERT INTO lazarus_meta.resurrections
                   (source_filename, source_sha256, target_table,
-                   encoding, encoding_source, byte_map, field_list, raw_header_bytes, project_id)
-                VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9)
+                   encoding, encoding_source, byte_map, field_list, raw_header_bytes, project_id,
+                   sidecars, provenance)
+                VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9, $10::jsonb, $11::jsonb)
                 RETURNING id
                 """,
                 filename,
@@ -158,6 +183,8 @@ async def load(
                 field_list_json,
                 raw_header_bytes,
                 project_id,
+                json.dumps([s.listing() for s in sidecars]),
+                json.dumps(provenance) if provenance is not None else None,
             )
             # Keep the source file (spec 06 R1), deduplicated by SHA-256, in
             # the same transaction: no resurrection without its source.
@@ -171,6 +198,15 @@ async def load(
                 filename,
                 raw_bytes,
             )
+            for s in sidecars:
+                await conn.execute(
+                    """
+                    INSERT INTO lazarus_meta.sidecar_files (sha256, kind, filename, bytes)
+                    VALUES ($1, $2, $3, $4)
+                    ON CONFLICT (sha256) DO NOTHING
+                    """,
+                    s.sha256, s.kind, s.filename, s.data,
+                )
 
     return LoadResult(
         table_name=table_name,

@@ -30,7 +30,25 @@ export type EncodingSource =
   | "Header-Extracted"
   | "Detected"
   | "Assumed"
-  | "User-Specified";
+  | "User-Specified"
+  | "Sidecar-declared (.cpg)";
+
+/** A sidecar file kept with its source (spec 11): a .cpg code page or a .dbt memo file. */
+export type Sidecar = {
+  kind: "cpg" | "dbt";
+  filename: string;
+  sha256: string;
+  size: number;
+  /** False when a user override outranked the .cpg; it is still kept and listed. */
+  used: boolean;
+  declares?: string;
+};
+
+/** Where a resurrection's bytes came from when not a direct upload (spec 11 Tasks E and F). */
+export type Provenance = { kind: "url" | "zip"; [key: string]: unknown };
+
+/** Which spec 11 inputs this server accepts (flags read at startup). */
+export type IngestFeatures = { cpg: boolean; zip: boolean; url: boolean; memo_dbt: boolean };
 
 export type ResurrectionSummary = {
   id: string;
@@ -69,6 +87,8 @@ export type ResurrectionDetail = ResurrectionSummary & {
   columns?: { name: string; data_type: string }[] | null;
   /** The project this file belongs to (spec 10); null or absent for a single file. */
   project_id?: string | null;
+  sidecars?: Sidecar[];
+  provenance?: Provenance | null;
 };
 
 /** One verification check with short evidence; on failure, the first difference (PII-redacted). */
@@ -196,14 +216,24 @@ export async function getResurrection(id: string): Promise<ResurrectionDetail> {
 export async function resurrect(
   file: File,
   encoding: string | null,
-  force = false
+  force = false,
+  cpg: File | null = null
 ): Promise<ResurrectResult> {
   const form = new FormData();
   form.append("file", file, file.name);
   if (encoding) form.append("encoding", encoding);
+  if (cpg) form.append("cpg", cpg, cpg.name);
   const res = await fetch(force ? "/api/resurrect?force=true" : "/api/resurrect", { method: "POST", body: form });
   if (!res.ok) throw await errorFrom(res);
   return remember((await res.json()) as ResurrectResult);
+}
+
+/** Spec 11 flags: which ingest inputs the UI may offer. All off when the server cannot be asked. */
+export async function getIngestFeatures(): Promise<IngestFeatures> {
+  const res = await fetch("/api/ingest/features");
+  if (!res.ok) throw await errorFrom(res);
+  const f = (await res.json()) as Partial<IngestFeatures>;
+  return { cpg: f.cpg === true, zip: f.zip === true, url: f.url === true, memo_dbt: f.memo_dbt === true };
 }
 
 /** One-click demo: an allowlisted sample file, reused when already verified. */
@@ -468,6 +498,9 @@ export type Proof = {
     property_test_example_count: number | null;
   } | null;
   audit_chain: { chain_intact: boolean; first_broken_seq: number | null; note: string } | null;
+  /** Spec 11: sidecar files kept with the source, each with its SHA-256. */
+  sidecars?: Sidecar[];
+  provenance?: Provenance | null;
 };
 
 /** How a real tool's difference from Lazarus is classified (backend: verifier/realtools.py CLASSES). */
