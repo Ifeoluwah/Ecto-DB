@@ -649,3 +649,9 @@
 - **What Kiro did:** SeanceConsole.tsx: removed the Chart view, VIEWS = Report · Table · SQL, defaultView → report (sql when blocked/flagged); Report shows the chart whenever the shape allows, or the no-chart note when a chart was asked for. NO_NUMERIC_NOTE now points to the table. Rewrote seanceView.test.tsx (9 tests), updated chart/report/console tests. Vitest 278 passed; tsc and build OK.
 - **Correction:** The previous change kept a separate Chart view and opened answers on Table or Chart; the user wanted the chart only inside Report and every successful answer to open on Report.
 - **Kiro feature used:** chat, steering
+
+### 2026-12-04 05:53
+- **User prompt:** Flagged results: remove the separate "Flagged query SQL" block from the ring details; flagged results open on the SQL view with the ring explanation above it, SQL shown only there; blocked results keep their SQL in the explanation.
+- **What Kiro did:** Rings.tsx: dropped the flagged SqlBlock (blocked SQL unchanged). Updated seance.test.tsx and seanceView.test.tsx to assert one SQL block, in the SQL view below the explanation. Vitest 278 passed; tsc and build OK.
+- **Correction:** Flagged results showed their SQL twice (ring details and SQL view); now once.
+- **Kiro feature used:** chat, steering

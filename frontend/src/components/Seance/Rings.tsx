@@ -161,8 +161,8 @@ export function Rings({ result, running }: { result: SeanceResult | null; runnin
               );
             })}
           </ul>
+          {/* A flagged result shows its SQL once, in the result's SQL view below; a blocked one has no view switch. */}
           {blocked && result.sql && <SqlBlock sql={result.sql} label="Blocked SQL" />}
-          {flagged && result.sql && <SqlBlock sql={result.sql} label="Flagged query SQL" />}
         </div>
       )}
     </section>

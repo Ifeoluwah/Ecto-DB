@@ -222,7 +222,7 @@ describe("Séance Console: compact layout", () => {
     expect(within(screen.getByTestId("results")).getByText("[REDACTED:PHONE]")).toBeInTheDocument();
   });
 
-  it("a flagged query opens Ring 3's explanation and its SQL, with the Ring 3 pill amber", async () => {
+  it("a flagged query opens Ring 3's explanation above the SQL view, SQL shown once, with the Ring 3 pill amber", async () => {
     setReducedMotion(true);
     serve({ "POST /api/seance/ask": { status: 200, body: result() } });
     render(<SeanceConsole />);
@@ -233,8 +233,14 @@ describe("Séance Console: compact layout", () => {
     expect(screen.getByTestId("ring-3").className).toContain("text-amber");
     const details = screen.getByTestId("ring-details");
     expect(within(details).getByTestId("ring-3-detail")).toHaveTextContent("flagged as possible prompt injection");
-    expect(within(details).getByTestId("seance-sql")).toHaveTextContent("SELECT notes FROM injection_fixture_26");
-    expect(within(details).getByText("Flagged query SQL")).toBeInTheDocument();
+    // The SQL appears only in the result's SQL view, below the explanation
+    expect(within(details).queryByTestId("seance-sql")).not.toBeInTheDocument();
+    expect(screen.queryByText("Flagged query SQL")).not.toBeInTheDocument();
+    const panel = screen.getByTestId("seance-result");
+    expect(panel).toHaveAttribute("data-view", "sql");
+    expect(within(panel).getByTestId("seance-sql")).toHaveTextContent("SELECT notes FROM injection_fixture_26");
+    expect(screen.getAllByTestId("seance-sql")).toHaveLength(1);
+    expect(strip.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("on a block cracks the failing pill and auto-expands its explanation and the blocked SQL", async () => {
