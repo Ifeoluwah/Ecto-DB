@@ -1,1 +1,4 @@
 *.sh text eol=lf
+# The offline verifier and its vendored copy in the CLI must stay byte-identical (tests/cli).
+tools/verify.py text eol=lf
+backend/cli/lazarus/_verify.py text eol=lf

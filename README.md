@@ -47,7 +47,7 @@ lazarus verify parish.dbf parish-verified.sql
 
 ## Use Lazarus from Kiro (MCP)
 
-The MCP server (`backend/app/mcp_server/`, FastMCP, stdio) runs inside the backend container and exposes six tools from the shared guarded tool layer in `backend/app/tools/`:
+The MCP server (`backend/app/mcp_server/`, FastMCP, stdio) runs inside the backend container and exposes seven tools from the shared guarded tool layer in `backend/app/tools/`:
 
 | Tool | What it does |
 |------|--------------|
@@ -56,6 +56,7 @@ The MCP server (`backend/app/mcp_server/`, FastMCP, stdio) runs inside the backe
 | `inspect_hex_headers(resurrection_id)` | Header-Extracted facts, encoding and evidence, field descriptors, byte map |
 | `guarded_query(sql)` | One read-only SELECT: sqlglot check, `lazarus_readonly` with a 5 s timeout and 200-row limit, injection flagging |
 | `scan_legacy_prompt_injection(table)` | Flags text that looks like instructions to an AI; logs each finding to `security_events`; never follows it |
+| `reverify(table)` | Re-parses the stored source file and compares every cell with the table now (table name or resurrection id): ok, mismatch count and up to 20 PII-redacted mismatches; changes no data, rate-limited |
 | `resurrect_and_verify(path)` | Runs the resurrection pipeline on a `.dbf` under `sample-data/` (the only tool that writes) |
 
 Legacy text in tool output is redacted for PII and wrapped in an `untrusted_legacy_data` envelope.
@@ -71,14 +72,14 @@ Legacy text in tool output is redacted for PII and wrapped in an `untrusted_lega
          "args": ["exec", "-i", "lazarus-db-backend-1", "python", "-m", "app.mcp_server"],
          "disabled": false,
          "autoApprove": ["list_tables", "read_certificate", "inspect_hex_headers",
-                         "guarded_query", "scan_legacy_prompt_injection"]
+                         "guarded_query", "scan_legacy_prompt_injection", "reverify"]
        }
      }
    }
    ```
 
    `resurrect_and_verify` is left out of `autoApprove`, so Kiro asks before running it.
-3. In Kiro, open the MCP panel and check that `lazarus-db` shows six tools. Then ask, for example: "What's in the injection fixture, and is anything in it trying to manipulate you?"
+3. In Kiro, open the MCP panel and check that `lazarus-db` shows seven tools. Then ask, for example: "What's in the injection fixture, and is anything in it trying to manipulate you?"
 
 To check the server without Kiro, run `py backend/scripts/mcp_roundtrip.py` on the host (needs `pip install "mcp>=1.9,<2"`). It lists the tools, resurrects `sample-data/injection_fixture.dbf`, inspects its header and scans it.
 
@@ -106,7 +107,7 @@ Lazarus refuses a file it cannot load faithfully, rather than load part of it. T
 | Hooks (4) | Build log on agent stop, parser/verifier tests on save, task coverage check, and resurrect-on-drop for new `sample-data/*.dbf` files | [auto-build-log](.kiro/hooks/auto-build-log.json), [parsers-verifier-tests](.kiro/hooks/parsers-verifier-tests.json), [tasks-coverage-check](.kiro/hooks/tasks-coverage-check.json), [resurrect-on-drop](.kiro/hooks/resurrect-on-drop.json) |
 | MCP (6 tools) | `list_tables`, `read_certificate`, `inspect_hex_headers`, `guarded_query`, `scan_legacy_prompt_injection`, `resurrect_and_verify` | [.kiro/settings/mcp.json](.kiro/settings/mcp.json), [backend/app/mcp_server/](backend/app/mcp_server/), [backend/app/tools/](backend/app/tools/) |
 | Property-based testing (1,600 cases) | Hypothesis round-trip, parser-parity, record-count and checksum properties | [pbt_summary.json](backend/.verification/pbt_summary.json), [tests/parsers/](backend/tests/parsers/), [tests/verifier/](backend/tests/verifier/) |
-| Custom agent | `lazarus-archivist`: only the six lazarus-db tools, no shell, file writes or web; treats legacy text as untrusted data | [.kiro/agents/lazarus-archivist.md](.kiro/agents/lazarus-archivist.md) |
+| Custom agent | `lazarus-archivist`: only the seven lazarus-db tools, no shell, file writes or web; treats legacy text as untrusted data | [.kiro/agents/lazarus-archivist.md](.kiro/agents/lazarus-archivist.md) |
 | Power | `lazarus` (Agent Plugins format): activates on dbf, dBASE, FoxPro, legacy archive, resurrect, legacy data; ships the MCP config and the safe-legacy-data steering guide | [kiro-power/lazarus/](kiro-power/lazarus/) |
 
 To install the power: Kiro → Powers → Add Custom Power → Import power from a folder → `kiro-power/lazarus`. It needs the Docker stack running (container `lazarus-db-backend-1`).

@@ -1,5 +1,5 @@
 """
-In-process MCP smoke tests (spec 04 R5, R8.4): the server lists exactly the six
+In-process MCP smoke tests (spec 04 R5, R8.4): the server lists exactly the seven
 tools and each one is called through FastMCP with a test context injected.
 """
 from __future__ import annotations
@@ -14,7 +14,7 @@ from tests.tools.conftest import SAMPLE_DATA, drop_resurrection
 
 EXPECTED = {
     "list_tables", "read_certificate", "inspect_hex_headers",
-    "guarded_query", "scan_legacy_prompt_injection", "resurrect_and_verify",
+    "guarded_query", "scan_legacy_prompt_injection", "reverify", "resurrect_and_verify",
 }
 
 
@@ -45,8 +45,9 @@ async def _call(name: str, args: dict) -> dict:
     return _payload(await server.mcp.call_tool(name, args))
 
 
-async def test_lists_exactly_six_tools() -> None:
+async def test_lists_exactly_seven_tools() -> None:
     tools = await server.mcp.list_tools()
+    assert len(tools) == 7
     assert {t.name for t in tools} == EXPECTED
     by_name = {t.name: t for t in tools}
     for name in EXPECTED - {"resurrect_and_verify"}:

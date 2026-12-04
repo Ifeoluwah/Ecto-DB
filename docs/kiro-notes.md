@@ -730,3 +730,12 @@
 - **Decision:** N/F use decimal128 at the declared N(length,decimals) when every value has that scale (else the common scale, never rounded); a column whose values carry different scales is written as exact decimal text and labelled in lazarus.column_types, because Postgres NUMERIC keeps each value's scale and the canonical checksum counts it.
 - **Correction:** none
 - **Kiro feature used:** chat, steering
+
+## MCP: reverify tool
+
+### 2026-12-04 11:42
+- **User prompt:** Add reverify to the lazarus-db MCP server (table name or resurrection id; ok, mismatch count, up to 20 PII-redacted mismatches in the untrusted-data envelope; read-only, rate-limited); custom agent, Power docs, README; tool list now 7.
+- **What Kiro did:** app/tools/reverify_tool.py reuses verifier/reverify.py and the API's rate-limit settings; server registers it read-only; archivist agent tools and allow rule, Power INSTRUCTIONS, .kiro/settings/mcp.json autoApprove, README MCP table. tests/mcp_server/test_mcp_reverify.py: untouched table passes (name, id, resurrected.name), tampered demo copy names row 1 / name, 20-mismatch cap, errors, rate limit; tool list asserts 7. Backend 572+86+52 passed; npm run build OK; prod images built.
+- **Also:** .gitattributes pins tools/verify.py and its CLI copy to LF; on this Windows checkout the copy had CRLF and the byte-identity test failed (the files were identical in git).
+- **Correction:** none
+- **Kiro feature used:** MCP, custom agent, steering
