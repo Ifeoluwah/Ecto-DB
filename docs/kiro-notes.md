@@ -713,3 +713,11 @@
 - **What Kiro did:** frontend/tsconfig.build.json (no tests, test helpers or fixtures) used by npm run build; npm test now runs tsc on everything, then vitest. backend/scripts/make_header_peek_fixtures.py writes both fixture copies; frontend/src/test-fixtures/headerPeek.ts types them; backend test asserts the copies are byte-identical. scripts/check-prod-build.sh/.ps1 build docker-compose.prod.yml from a git archive of the commit: it reproduced the server's TS2307/TS7006/TS2345 failure on 3c04318 and passes on the fix. npm test 36 files, build OK, backend parity 8 passed.
 - **Correction:** Spec 11 tests passed locally, but the production build context (./frontend only) was never tested: two frontend tests imported a backend/ file, and the prod build type-checked tests. The prod images are now built from a clean export before pushing.
 - **Kiro feature used:** chat, steering
+
+## X-Ray: findings, encoding telemetry, anatomy bar
+
+### 2026-12-04 09:57
+- **User prompt:** X-Ray: findings card (deleted records, text flagged as possible instructions, trailing bytes, leading zeros, each with View in hex), encoding footer from the parser, file anatomy bar; values only from existing parser/scanner outputs.
+- **What Kiro did:** backend verifier/findings.py + GET /findings (cached per source) and GET /bytes (1 KB excerpts of the stored source, read-only); frontend AnatomyBar, FindingsCard, HexExcerpt, HeaderFacts telemetry footer. Tests: tests/verifier/test_findings.py (injection fixture flagged cell and deleted row, deleted flags, trailing bytes, leading zeros, clean file, anatomy sums and telemetry recounts on census, countries, Historic England, API); findings.test.tsx (12). Backend verifier 82 passed; npm test 37 files; npm run build OK; docker compose -f docker-compose.prod.yml build OK (scripts/check-prod-build).
+- **Correction:** none
+- **Kiro feature used:** chat, steering

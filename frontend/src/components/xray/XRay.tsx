@@ -9,7 +9,12 @@ import {
 import { buildByteIndex, buildModel, fieldKey, headerFacts } from "../../lib/byteMap";
 import { base64ToBytes } from "../../lib/hex";
 import { progress, RITUAL, spansIgnited, stampOutcome } from "../../lib/ritual";
+import { getBytes, getFindings } from "../../api";
+import type { FindingsReport, HexWindow } from "../../lib/findings";
+import { AnatomyBar } from "./Anatomy";
 import { CertificatePanel } from "./CertificatePanel";
+import { FindingsCard } from "./Findings";
+import { HexExcerpt } from "./HexExcerpt";
 import { Connectors } from "./Connectors";
 import { HeaderFacts } from "./HeaderFacts";
 import { HexDump, HexLegend, type ByteRange } from "./HexDump";
@@ -121,6 +126,44 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
 
   const jumpTo = useCallback((offset: number) => setJump((j) => ({ offset, nonce: (j?.nonce ?? 0) + 1 })), []);
 
+  // Findings, encoding telemetry and anatomy, read from the stored source.
+  const [report, setReport] = useState<{ kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; report: FindingsReport }>({ kind: "loading" });
+  useEffect(() => {
+    const controller = new AbortController();
+    setReport({ kind: "loading" });
+    getFindings(detail.id, controller.signal)
+      .then((r) => setReport({ kind: "ready", report: r }))
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        const detailText = err && typeof err === "object" && "detail" in err ? String((err as { detail: unknown }).detail) : "could not reach the API";
+        setReport({ kind: "error", message: detailText });
+      });
+    return () => controller.abort();
+  }, [detail.id]);
+
+  // Bytes past the first ones kept with the resurrection are shown as an excerpt of the stored source.
+  const [excerpt, setExcerpt] = useState<{ window: HexWindow; mark: ByteRange } | { loading: true } | { error: string } | null>(null);
+  const viewBytes = useCallback(
+    (offset: number, length: number) => {
+      setExpanded(true);
+      setPinned(null);
+      const end = offset + Math.max(1, length);
+      if (end <= bytes.length) {
+        setExcerpt(null);
+        setMark({ start: offset, end });
+        jumpTo(offset);
+        return;
+      }
+      setMark(null);
+      setExcerpt({ loading: true });
+      const start = Math.max(0, Math.floor(offset / 16) * 16 - 32);
+      getBytes(detail.id, start, 512)
+        .then((w) => setExcerpt({ window: w, mark: { start: offset, end } }))
+        .catch(() => setExcerpt({ error: "could not read those bytes from the stored source" }));
+    },
+    [bytes.length, detail.id, jumpTo]
+  );
+
   const firstOffset = useCallback(
     (group: string) => model.spans.find((s) => s.groupKey === group)?.offset ?? null,
     [model.spans]
@@ -193,6 +236,7 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
   const collapse = () => {
     setExpanded(false);
     setMark(null);
+    setExcerpt(null);
     setSearchNote("");
   };
 
@@ -278,6 +322,8 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
         </div>
       </div>
 
+      {report.kind === "ready" && <AnatomyBar anatomy={report.report.anatomy} onView={viewBytes} />}
+
       <CertificatePanel certificate={certificate} rowCount={rowCount} outcome={outcome} t={t} animating={animating} verification={recheck} fields={detail.field_list.length} />
 
       <div ref={wrapRef} className="relative grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
@@ -334,6 +380,12 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
               </span>
             </form>
           )}
+          {excerpt && (
+            // Its own small scroller, so showing it never moves the page or the hex view's virtual window.
+            <div className="mb-2 max-h-[260px] overflow-auto pr-2" data-testid="hex-excerpt-scroller">
+              <HexExcerpt state={excerpt} onClose={() => setExcerpt(null)} />
+            </div>
+          )}
           {/* Height animates from the compact card to the full view (instant with reduced motion). */}
           <div className="overflow-hidden transition-[max-height] duration-300 ease-out" style={{ maxHeight: expanded ? "80vh" : "280px" }}>
             <div id="hex-scroller" ref={hexRef} className={expanded ? "max-h-[75vh] overflow-auto pr-2" : "pr-2"}>
@@ -369,7 +421,9 @@ function XRayView({ detail }: { detail: ResurrectionDetail }) {
             selectedGroup={pinned}
             onActivate={fromSide}
             onSelect={selectField}
+            telemetry={report.kind === "ready" ? report.report.telemetry : null}
           />
+          <FindingsCard state={report.kind === "ready" ? { kind: "ready", findings: report.report.findings } : report} onView={viewBytes} />
           <SchemaTable
             key={`schema-${runKey}`}
             animate={animating}

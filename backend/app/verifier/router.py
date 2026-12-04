@@ -198,3 +198,55 @@ async def proof(resurrection_id: str, ctx: ToolContext = Depends(get_context)) -
         return JSONResponse(await proof_for(ctx, resurrection_id))
     except (NotFound, SourceMissing) as exc:
         raise _errors(exc) from None
+
+
+# ---------------------------------------------------------------------------
+# X-Ray findings, encoding telemetry, anatomy and hex excerpts (read-only)
+# ---------------------------------------------------------------------------
+
+_findings_cache: dict[tuple[str, str], dict] = {}
+
+
+@router.get("/api/resurrections/{resurrection_id}/findings")
+async def xray_findings(resurrection_id: str, ctx: ToolContext = Depends(get_context)) -> JSONResponse:
+    """Deleted records, flagged text, trailing bytes, leading zeros, encoding telemetry and file anatomy."""
+    from .findings import report
+    try:
+        src = await load_source(ctx, resurrection_id)
+    except (NotFound, SourceMissing) as exc:
+        raise _errors(exc) from None
+    key = (str(src.row["id"]), src.row["source_sha256"])
+    body = _findings_cache.get(key)
+    if body is None:
+        body = report(src)
+        if len(_findings_cache) >= 32:
+            _findings_cache.pop(next(iter(_findings_cache)))
+        _findings_cache[key] = body
+    return JSONResponse(body)
+
+
+@router.get("/api/resurrections/{resurrection_id}/bytes")
+async def xray_bytes(
+    resurrection_id: str,
+    offset: int = Query(0, ge=0),
+    length: int = Query(512, ge=1, le=1024),
+    ctx: ToolContext = Depends(get_context),
+) -> JSONResponse:
+    """Up to 1,024 raw bytes of the stored source at an offset (the X-Ray hex excerpt)."""
+    import base64
+    from ..tools.catalog import resurrection_row
+    try:
+        row = await resurrection_row(ctx, resurrection_id)
+    except NotFound as exc:
+        raise _errors(exc) from None
+    async with ctx.readonly_pool.acquire() as conn:
+        got = await conn.fetchrow(
+            "SELECT length(bytes) AS size, substring(bytes FROM $2 FOR $3) AS part "
+            "FROM lazarus_meta.source_files WHERE sha256 = $1",
+            row["source_sha256"], offset + 1, length,
+        )
+    if got is None:
+        raise _errors(SourceMissing(f"The source file of resurrection {resurrection_id} is not stored."))
+    part = bytes(got["part"] or b"")
+    return JSONResponse({"offset": min(offset, got["size"]), "length": len(part), "file_size": got["size"],
+                         "bytes": base64.b64encode(part).decode()})

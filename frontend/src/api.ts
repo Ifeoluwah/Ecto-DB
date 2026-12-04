@@ -551,6 +551,12 @@ async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
 const rid = (id: string) => encodeURIComponent(id);
 
 export const getProof = (id: string, signal?: AbortSignal) => getJson<Proof>(`/api/resurrections/${rid(id)}/proof`, signal);
+/** X-Ray findings, encoding telemetry and file anatomy, from the stored source. */
+export const getFindings = (id: string, signal?: AbortSignal) =>
+  getJson<import("./lib/findings").FindingsReport>(`/api/resurrections/${rid(id)}/findings`, signal);
+/** Up to 1,024 raw bytes of the stored source (the X-Ray hex excerpt). */
+export const getBytes = (id: string, offset: number, length: number, signal?: AbortSignal) =>
+  getJson<import("./lib/findings").HexWindow>(`/api/resurrections/${rid(id)}/bytes?offset=${offset}&length=${length}`, signal);
 export const getGhost = (id: string, row = 1) => getJson<GhostPage>(`/api/resurrections/${rid(id)}/ghost?row=${row}&limit=20`);
 export const manifestUrl = (id: string) => `/api/resurrections/${rid(id)}/manifest`;
 /** The verified table as one SQL file (CREATE TABLE, column comments, COPY data); 409 unless verified. */

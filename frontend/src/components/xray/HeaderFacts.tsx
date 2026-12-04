@@ -1,6 +1,7 @@
 import { memo, type KeyboardEvent, type ReactNode } from "react";
 import type { EncodingEvidence, EncodingSource } from "../../api";
 import { headerKey, type HeaderFacts as Facts, type SpanModel } from "../../lib/byteMap";
+import { telemetryText, type Telemetry } from "../../lib/findings";
 import { RITUAL } from "../../lib/ritual";
 import { dormancy, formatHeaderDate } from "../../lib/time";
 import { Badge, EncodingSourceBadge } from "../Badge";
@@ -22,7 +23,7 @@ function languageMeaning(raw: string, encoding: string, source: EncodingSource):
   return /^0x0+$/i.test(raw) ? `language byte ${raw}: none declared` : `language byte ${raw}: not a recognised code page`;
 }
 
-function decision(source: EncodingSource, encoding: string, evidence: EncodingEvidence | null): string {
+export function decision(source: EncodingSource, encoding: string, evidence: EncodingEvidence | null): string {
   const label = encoding.toLowerCase() === "utf-8" ? "UTF-8" : encoding;
   switch (source) {
     case "Header-Extracted":
@@ -71,6 +72,7 @@ export const HeaderFacts = memo(function HeaderFacts({
   onSelect,
   today = new Date(),
   animate = false,
+  telemetry = null,
 }: {
   facts: Facts;
   spans: SpanModel[];
@@ -85,6 +87,8 @@ export const HeaderFacts = memo(function HeaderFacts({
   today?: Date;
   /** Ritual: each cell types in, one after another. The real text is in the DOM throughout. */
   animate?: boolean;
+  /** Encoding telemetry counted by the parser over every text value (GET /findings); replaces the footer when present. */
+  telemetry?: Telemetry | null;
 }) {
   const tag = (g: string) => offsetTag(spans, headerKey(g));
   const lang = tag("language_driver_byte");
@@ -139,7 +143,9 @@ export const HeaderFacts = memo(function HeaderFacts({
     },
   ];
 
-  const footer = encodingFooter(facts.languageDriver, encoding, encodingSource, evidence);
+  const footer = telemetry
+    ? [telemetryText(telemetry, decision(encodingSource, encoding, evidence))]
+    : encodingFooter(facts.languageDriver, encoding, encodingSource, evidence);
 
   return (
     <section aria-labelledby="facts-heading" className="panel overflow-hidden">
@@ -201,6 +207,7 @@ export const HeaderFacts = memo(function HeaderFacts({
         role="note"
         aria-label="Encoding evidence"
         data-testid="encoding-footer"
+        data-source={telemetry ? "parser" : "header"}
         className="truncate border-t border-white/5 bg-white/[0.02] px-3 py-1.5 font-mono text-[11px] text-zinc-400"
         title={footer.join(" · ")}
       >
