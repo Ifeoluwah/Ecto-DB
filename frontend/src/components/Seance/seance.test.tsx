@@ -263,7 +263,7 @@ describe("Séance Console: compact layout", () => {
     expect(screen.queryByTestId("exec-time")).not.toBeInTheDocument();
   });
 
-  it("runs typed SQL in SQL mode; the result opens on the table, SQL one click away", async () => {
+  it("runs typed SQL in SQL mode; the result opens on Report, Table and SQL one click away", async () => {
     setReducedMotion(true);
     const { calls } = serve({
       "POST /api/seance/sql": { status: 200, body: result({ mode: "sql", engine: null, fallback_reason: null, flagged_cells: [] }) },
@@ -277,7 +277,10 @@ describe("Séance Console: compact layout", () => {
       sql: "SELECT notes FROM injection_fixture_26",
     });
     const views = within(screen.getByRole("radiogroup", { name: "Result view" }));
-    expect(views.getByRole("radio", { name: "Table" })).toHaveAttribute("aria-checked", "true");
+    expect(views.getByRole("radio", { name: "Report" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByTestId("seance-report")).toBeInTheDocument();
+    fireEvent.click(views.getByRole("radio", { name: "Table" }));
+    expect(screen.getByTestId("results")).toBeInTheDocument();
     fireEvent.click(views.getByRole("radio", { name: "SQL" }));
     expect(screen.getByTestId("seance-sql")).toHaveTextContent("SELECT notes FROM injection_fixture_26");
     expect(screen.getByTestId("engine-badge")).toHaveTextContent("No engine · your SQL");

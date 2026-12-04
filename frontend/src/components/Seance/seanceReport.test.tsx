@@ -187,22 +187,24 @@ describe("Séance Report: visual brief", () => {
     expect(excludedNote(reportOf(r))).toBe("Left out of the stats: 1 redacted cell.");
   });
 
-  it("defaults to the Chart view with visual intent; a choice lasts for that answer only", async () => {
+  it("opens a chart question on Report with the chart; a choice lasts for that answer only", async () => {
     setReducedMotion(true);
     serve(result({ chart_intent: "any" }));
     const { unmount } = render(<SeanceConsole />);
     await userEvent.type(screen.getByLabelText("Your question"), "chart water");
     await userEvent.click(screen.getByRole("button", { name: "Ask" }));
     const views = () => within(screen.getByRole("radiogroup", { name: "Result view" }));
-    await waitFor(() => expect(views().getByRole("radio", { name: "Chart" })).toHaveAttribute("aria-checked", "true"));
-    fireEvent.click(views().getByRole("radio", { name: "Report" }));
-    expect(views().getByRole("radio", { name: "Report" })).toHaveAttribute("aria-checked", "true");
+    await waitFor(() => expect(views().getByRole("radio", { name: "Report" })).toHaveAttribute("aria-checked", "true"));
+    expect(within(screen.getByTestId("seance-report")).getByTestId("chart")).toBeInTheDocument();
+    expect(views().queryByRole("radio", { name: "Chart" })).not.toBeInTheDocument();
+    fireEvent.click(views().getByRole("radio", { name: "SQL" }));
+    expect(views().getByRole("radio", { name: "SQL" })).toHaveAttribute("aria-checked", "true");
     unmount();
     serve(result());
     render(<SeanceConsole />);
     await userEvent.type(screen.getByLabelText("Your question"), "again");
     await userEvent.click(screen.getByRole("button", { name: "Ask" }));
-    await waitFor(() => expect(views().getByRole("radio", { name: "Table" })).toHaveAttribute("aria-checked", "true"));
+    await waitFor(() => expect(views().getByRole("radio", { name: "Report" })).toHaveAttribute("aria-checked", "true"));
     expect(sessionStorage.getItem("lazarus:seance:view")).toBeNull();
   });
 });

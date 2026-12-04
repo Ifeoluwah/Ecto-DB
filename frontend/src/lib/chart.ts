@@ -42,7 +42,7 @@ export type ChartPlan =
   | (Base & { kind: "donut"; x: string; y: string; marks: Mark[] })
   | (Base & { kind: "map"; lat: string; lon: string; points: MapPoint[] });
 
-export const NO_NUMERIC_NOTE = "No numeric metric to chart, showing table";
+export const NO_NUMERIC_NOTE = "No numeric metric to chart: see the table";
 export const NOT_TIME_NOTE = "x isn't time-based: showing bars";
 export const DONUT_NOTE = `A donut needs at most ${MAX_DONUT} categories, all positive: showing bars`;
 export const NO_COORDS_NOTE = "No latitude/longitude columns: showing bars";

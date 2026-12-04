@@ -49,17 +49,26 @@ async function ask(text: string) {
 
 describe("Séance charts", () => {
   beforeEach(() => sessionStorage.clear());
-  it("draws no chart and no chart UI without visual intent: the table only", async () => {
+  it("opens a plain question on Report, with a chart because the rows' shape allows one", async () => {
     setReducedMotion(true);
     serve({ "POST /api/seance/ask": result({ mode: "ask", engine: "Groq", chart_intent: null }) });
     render(<SeanceConsole />);
     await ask("which states have the most counties?");
+    const views = within(screen.getByRole("radiogroup", { name: "Result view" }));
+    expect(views.getAllByRole("radio").map((r) => r.textContent)).toEqual(["Report", "Table", "SQL"]);
+    expect(views.getByRole("radio", { name: "Report" })).toHaveAttribute("aria-checked", "true");
+    expect(within(screen.getByTestId("seance-report")).getByTestId("chart")).toBeInTheDocument();
+    expect(screen.queryByTestId("results")).not.toBeInTheDocument();
+  });
+  it("opens a plain question on Report with no chart and no chart note when the shape allows none", async () => {
+    setReducedMotion(true);
+    serve({ "POST /api/seance/ask": result({ mode: "ask", engine: "Groq", chart_intent: null, columns: ["name"], column_types: ["text"], rows: [["Cuming"], ["Nome"]] }) });
+    render(<SeanceConsole />);
+    await ask("list some county names");
+    expect(within(screen.getByRole("radiogroup", { name: "Result view" })).getByRole("radio", { name: "Report" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByTestId("seance-report")).toBeInTheDocument();
     expect(screen.queryByTestId("chart")).not.toBeInTheDocument();
     expect(screen.queryByTestId("chart-note")).not.toBeInTheDocument();
-    // No chart applies, so the switch offers no Chart view
-    const views = within(screen.getByRole("radiogroup", { name: "Result view" }));
-    expect(views.getAllByRole("radio").map((r) => r.textContent)).toEqual(["Table", "Report", "SQL"]);
-    expect(screen.getByTestId("results")).toBeInTheDocument();
   });
 
   it("charts a preset first, bars equal to the result rows, with Table and SQL in the switch", async () => {
@@ -74,11 +83,12 @@ describe("Séance charts", () => {
     expect(marks.map((m) => [m.dataset.label, m.dataset.value])).toEqual(r.rows.map((row) => [String(row[0]), String(row[1])]));
     expect(marks[0].querySelector("title")).toHaveTextContent("48: 254");
     expect(screen.getByTestId("chart-caption")).toHaveTextContent("Chart of 3 result rows · counties by state");
-    // The engine badge stays visible; the table and SQL fold behind toggles
+    // The chart sits in the Report; the table and SQL fold behind the switch, which has no Chart tab
+    expect(within(screen.getByTestId("seance-report")).getByTestId("chart")).toBe(chart);
     expect(screen.getByTestId("engine-badge")).toHaveTextContent("No engine · preset");
     const views = within(screen.getByRole("radiogroup", { name: "Result view" }));
-    expect(views.getAllByRole("radio").map((r) => r.textContent)).toEqual(["Table", "Chart", "Report", "SQL"]);
-    expect(views.getByRole("radio", { name: "Chart" })).toHaveAttribute("aria-checked", "true");
+    expect(views.getAllByRole("radio").map((r) => r.textContent)).toEqual(["Report", "Table", "SQL"]);
+    expect(views.getByRole("radio", { name: "Report" })).toHaveAttribute("aria-checked", "true");
     expect(screen.queryByTestId("results")).not.toBeInTheDocument();
     fireEvent.click(views.getByRole("radio", { name: "Table" }));
     expect(screen.getByTestId("results")).toBeInTheDocument();
@@ -114,11 +124,13 @@ describe("Séance charts", () => {
     await ask("chart price by notes");
     const views = within(screen.getByRole("radiogroup", { name: "Result view" }));
     expect(views.queryByRole("radio", { name: "Chart" })).not.toBeInTheDocument();
-    // Flagged: opens on SQL; the table (with the no-chart note) is one click away
+    // Flagged: opens on SQL with the ring explanation; the Report says why there is no chart
     expect(views.getByRole("radio", { name: "SQL" })).toHaveAttribute("aria-checked", "true");
-    fireEvent.click(views.getByRole("radio", { name: "Table" }));
+    expect(screen.getByTestId("ring-details")).toBeInTheDocument();
+    fireEvent.click(views.getByRole("radio", { name: "Report" }));
     expect(screen.queryByTestId("chart")).not.toBeInTheDocument();
-    expect(screen.getByTestId("chart-note")).toHaveTextContent("Ring 3 flagged cells in these results, so no chart");
+    expect(within(screen.getByTestId("seance-report")).getByTestId("chart-note")).toHaveTextContent("Ring 3 flagged cells in these results, so no chart");
+    fireEvent.click(views.getByRole("radio", { name: "Table" }));
     expect(screen.getByTestId("results")).toBeInTheDocument();
   });
 
@@ -181,7 +193,8 @@ describe("Séance charts", () => {
     serve({ "POST /api/seance/ask": result({ mode: "ask", engine: "Groq", columns: ["name"], column_types: ["text"], rows: [["Cuming"], ["Nome"]] }) });
     render(<SeanceConsole />);
     await ask("chart the names");
-    expect(screen.getByTestId("chart-note")).toHaveTextContent("No numeric metric to chart, showing table");
+    expect(within(screen.getByTestId("seance-report")).getByTestId("chart-note")).toHaveTextContent("No numeric metric to chart: see the table");
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Result view" })).getByRole("radio", { name: "Table" }));
     expect(screen.getByTestId("results")).toBeInTheDocument();
   });
 });

@@ -150,7 +150,7 @@ export function Report({ report, plan, question }: { report: ReportData; plan: C
         </p>
       </Section>
 
-      {plan.kind !== "none" && plan.kind !== "note" && (
+      {plan.kind !== "none" && (
         <Section title="Chart">
           <Chart plan={plan} />
         </Section>

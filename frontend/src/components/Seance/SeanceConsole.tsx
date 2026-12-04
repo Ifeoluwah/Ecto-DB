@@ -13,14 +13,13 @@ import {
   type SeancePreset,
   type SeanceResult,
 } from "../../api";
-import { planChart } from "../../lib/chart";
+import { planChart, type ChartPlan } from "../../lib/chart";
 import { useCurrentProject, useCurrentResurrection } from "../../lib/current";
 import { ProjectBar, useProject } from "../Project/ProjectCrumb";
 import { engineLabel, engineTitle } from "../../lib/engine";
 import { buildReport } from "../../lib/report";
 import { Badge } from "../Badge";
 import { Segmented } from "../Segmented";
-import { Chart } from "./Chart";
 import { AuditStrip } from "./AuditStrip";
 import { ResultTable } from "./ResultTable";
 import { Report } from "./Report";
@@ -74,7 +73,7 @@ const Sep = () => (
   </span>
 );
 
-export type ResultView = "table" | "chart" | "report" | "sql";
+export type ResultView = "report" | "table" | "sql";
 
 // Earlier builds remembered the last view across answers; drop any value they left behind.
 try {
@@ -83,40 +82,37 @@ try {
   // storage unavailable: nothing to clear
 }
 
-/** The views a result offers: Chart only when a chart applies. */
-export function viewsFor(charted: boolean): ResultView[] {
-  return charted ? ["table", "chart", "report", "sql"] : ["table", "report", "sql"];
-}
+/** The views every switchable result offers; the chart lives inside Report. */
+export const VIEWS: ResultView[] = ["report", "table", "sql"];
 
 /**
  * Each result's own default view (never carried over from the previous answer):
- * blocked or Ring 3 flagged opens on SQL (the rings show why), typed SQL on Table,
- * a question with visual intent on Chart when one applies, otherwise Table.
+ * blocked or Ring 3 flagged opens on SQL (the rings explain why), every other answer on Report.
  */
-export function defaultView(result: SeanceResult, charted: boolean): ResultView {
-  if (result.blocked || result.flagged_cells.length > 0) return "sql";
-  if (result.mode === "sql") return "table";
-  return charted ? "chart" : "table";
+export function defaultView(result: SeanceResult): ResultView {
+  return result.blocked || result.flagged_cells.length > 0 ? "sql" : "report";
 }
 
-const VIEW_LABEL: Record<ResultView, string> = { table: "Table", chart: "Chart", report: "Report", sql: "SQL" };
+const NO_CHART: ChartPlan = { kind: "none" };
+const VIEW_LABEL: Record<ResultView, string> = { report: "Report", table: "Table", sql: "SQL" };
 
 function ResultPanel({ result, question }: { result: SeanceResult; question?: string }) {
   const schema = result.answer_kind === "schema";
-  const plan = useMemo(() => planChart(result), [result]);
-  // A chart applies only with visual intent and rows that support one (lib/chart.ts).
-  const charted = plan.kind !== "none" && plan.kind !== "note";
   // The choice applies to this result only; a new answer remounts this panel on its own default.
-  const [view, setView] = useState<ResultView>(() => defaultView(result, charted));
-  // The Report always includes a chart when the rows' shape allows one; visual intent only picks the default view.
+  const [view, setView] = useState<ResultView>(() => defaultView(result));
+  // The Report includes a chart whenever the rows' shape allows one; a stated chart type still picks the kind.
   const reportPlan = useMemo(() => planChart({ ...result, chart_intent: result.chart_intent ?? "any" }), [result]);
+  const charted = reportPlan.kind !== "none" && reportPlan.kind !== "note";
+  // With visual intent but no drawable chart, the Report says why (e.g. Ring 3 flagged cells).
+  const asked = useMemo(() => planChart(result), [result]);
+  const chartNote = !charted && asked.kind === "note" ? asked : undefined;
   const report = useMemo(() => buildReport(result, reportPlan), [result, reportPlan]);
   const heading = schema
     ? "Answer from schema"
     : result.blocked
       ? `Blocked by Ring ${result.blocked_ring}`
       : `${result.row_count.toLocaleString("en-US")} ${result.row_count === 1 ? "row" : "rows"}`;
-  const excluded = charted ? plan.excluded : undefined;
+  const excluded = charted ? reportPlan.excluded : undefined;
   const switchable = !schema && !result.blocked;
   return (
     <section aria-labelledby="result-heading" className="panel space-y-2 p-3" data-testid="seance-result" data-view={switchable ? view : undefined}>
@@ -140,7 +136,7 @@ function ResultPanel({ result, question }: { result: SeanceResult; question?: st
             <Segmented
               label="Result view"
               testId="view-switch"
-              options={viewsFor(charted).map((v) => ({ value: v, label: VIEW_LABEL[v] }))}
+              options={VIEWS.map((v) => ({ value: v, label: VIEW_LABEL[v] }))}
               value={view}
               onChange={setView}
             />
@@ -160,17 +156,10 @@ function ResultPanel({ result, question }: { result: SeanceResult; question?: st
       )}
       {switchable && view === "table" && (
         <div id="result-table">
-          {plan.kind === "note" && <Chart plan={plan} />}
           <ResultTable columns={result.columns} rows={result.rows} flagged={result.flagged_cells} truncated={result.truncated} excluded={excluded} />
         </div>
       )}
-      {switchable && view === "chart" && charted && (
-        <>
-          <Chart plan={plan} />
-          {result.truncated && <p className="text-xs text-ash">Showing the first 200 rows (Ring 2 limit).</p>}
-        </>
-      )}
-      {switchable && view === "report" && <Report report={report} plan={reportPlan} question={question} />}
+      {switchable && view === "report" && <Report report={report} plan={charted ? reportPlan : (chartNote ?? NO_CHART)} question={question} />}
       {switchable && view === "sql" && result.sql && (
         <div id="result-sql">
           <SqlBlock sql={result.sql} />

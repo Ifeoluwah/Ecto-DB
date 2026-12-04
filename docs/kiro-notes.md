@@ -643,3 +643,9 @@
 - **What Kiro did:** SeanceConsole.tsx: removed the view key and its storage write, added defaultView(result, charted), clears any stored lazarus:seance:view on load, keys ResultPanel on executed_at too. New seanceView.test.tsx (6 tests); updated 3 tests that encoded the old memory. Vitest 274 passed; tsc and build OK.
 - **Correction:** The Séance remembered the last chosen view in sessionStorage across answers, so a new answer could open on SQL; each result now opens on its own default.
 - **Kiro feature used:** chat, steering
+
+### 2026-12-04 05:47
+- **User prompt:** Séance: simplify result views to Report · Table · SQL (chart only inside Report), every successful answer opens on Report, blocked/flagged on the ring explanation with SQL; reset per answer; no sessionStorage view key.
+- **What Kiro did:** SeanceConsole.tsx: removed the Chart view, VIEWS = Report · Table · SQL, defaultView → report (sql when blocked/flagged); Report shows the chart whenever the shape allows, or the no-chart note when a chart was asked for. NO_NUMERIC_NOTE now points to the table. Rewrote seanceView.test.tsx (9 tests), updated chart/report/console tests. Vitest 278 passed; tsc and build OK.
+- **Correction:** The previous change kept a separate Chart view and opened answers on Table or Chart; the user wanted the chart only inside Report and every successful answer to open on Report.
+- **Kiro feature used:** chat, steering
