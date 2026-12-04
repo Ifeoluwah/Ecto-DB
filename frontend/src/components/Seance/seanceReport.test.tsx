@@ -187,7 +187,7 @@ describe("Séance Report: visual brief", () => {
     expect(excludedNote(reportOf(r))).toBe("Left out of the stats: 1 redacted cell.");
   });
 
-  it("still defaults to the Chart view with visual intent, and remembers the choice for the session", async () => {
+  it("defaults to the Chart view with visual intent; a choice lasts for that answer only", async () => {
     setReducedMotion(true);
     serve(result({ chart_intent: "any" }));
     const { unmount } = render(<SeanceConsole />);
@@ -196,11 +196,13 @@ describe("Séance Report: visual brief", () => {
     const views = () => within(screen.getByRole("radiogroup", { name: "Result view" }));
     await waitFor(() => expect(views().getByRole("radio", { name: "Chart" })).toHaveAttribute("aria-checked", "true"));
     fireEvent.click(views().getByRole("radio", { name: "Report" }));
+    expect(views().getByRole("radio", { name: "Report" })).toHaveAttribute("aria-checked", "true");
     unmount();
     serve(result());
     render(<SeanceConsole />);
     await userEvent.type(screen.getByLabelText("Your question"), "again");
     await userEvent.click(screen.getByRole("button", { name: "Ask" }));
-    await waitFor(() => expect(views().getByRole("radio", { name: "Report" })).toHaveAttribute("aria-checked", "true"));
+    await waitFor(() => expect(views().getByRole("radio", { name: "Table" })).toHaveAttribute("aria-checked", "true"));
+    expect(sessionStorage.getItem("lazarus:seance:view")).toBeNull();
   });
 });

@@ -636,3 +636,10 @@
 - **What Kiro did:** `tools/verify.py` (348 lines); `docs/canonical-form.md` (the full spec); a README section. The export header gains "Encoding:" (the verifier decodes with it) and a "Verify offline" line. `GET /api/offline-verifier/verify.py` serves the file (`tools/` mounted read-only in both compose files); the Export menu item's tooltip shows the exact command. `tests/verifier/test_offline_verifier.py` runs it with `python -I -S` and an empty environment, and checks that it imports only the standard library and parses as Python 3.9. Backend: rest 420 passed (1 skipped), verifier 70, parsers 48; frontend 268, tsc and build OK. Run from the Windows host: Historic England passes (240,072 cells); a one-letter change fails at row 1, column name.
 - **Correction:** none
 - **Kiro feature used:** chat
+## Séance: view resets per answer
+
+### 2026-12-04 05:36
+- **User prompt:** Séance: reset the result view for every new answer (remove the session memory of the last view); defaults Chart/Table, blocked or flagged on SQL, typed SQL on Table; remove the sessionStorage key.
+- **What Kiro did:** SeanceConsole.tsx: removed the view key and its storage write, added defaultView(result, charted), clears any stored lazarus:seance:view on load, keys ResultPanel on executed_at too. New seanceView.test.tsx (6 tests); updated 3 tests that encoded the old memory. Vitest 274 passed; tsc and build OK.
+- **Correction:** The Séance remembered the last chosen view in sessionStorage across answers, so a new answer could open on SQL; each result now opens on its own default.
+- **Kiro feature used:** chat, steering

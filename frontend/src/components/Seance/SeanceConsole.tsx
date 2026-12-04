@@ -75,15 +75,12 @@ const Sep = () => (
 );
 
 export type ResultView = "table" | "chart" | "report" | "sql";
-const VIEW_KEY = "lazarus:seance:view";
 
-function rememberedView(): ResultView | null {
-  try {
-    const v = sessionStorage.getItem(VIEW_KEY);
-    return v === "table" || v === "chart" || v === "report" || v === "sql" ? v : null;
-  } catch {
-    return null;
-  }
+// Earlier builds remembered the last view across answers; drop any value they left behind.
+try {
+  sessionStorage.removeItem("lazarus:seance:view");
+} catch {
+  // storage unavailable: nothing to clear
 }
 
 /** The views a result offers: Chart only when a chart applies. */
@@ -91,11 +88,14 @@ export function viewsFor(charted: boolean): ResultView[] {
   return charted ? ["table", "chart", "report", "sql"] : ["table", "report", "sql"];
 }
 
-/** The remembered choice if this result offers it; else Chart when one applies (visual intent), else Table. */
-export function initialView(charted: boolean): ResultView {
-  const views = viewsFor(charted);
-  const remembered = rememberedView();
-  if (remembered && views.includes(remembered)) return remembered;
+/**
+ * Each result's own default view (never carried over from the previous answer):
+ * blocked or Ring 3 flagged opens on SQL (the rings show why), typed SQL on Table,
+ * a question with visual intent on Chart when one applies, otherwise Table.
+ */
+export function defaultView(result: SeanceResult, charted: boolean): ResultView {
+  if (result.blocked || result.flagged_cells.length > 0) return "sql";
+  if (result.mode === "sql") return "table";
   return charted ? "chart" : "table";
 }
 
@@ -106,15 +106,8 @@ function ResultPanel({ result, question }: { result: SeanceResult; question?: st
   const plan = useMemo(() => planChart(result), [result]);
   // A chart applies only with visual intent and rows that support one (lib/chart.ts).
   const charted = plan.kind !== "none" && plan.kind !== "note";
-  const [view, setView] = useState<ResultView>(() => initialView(charted));
-  const choose = (v: ResultView) => {
-    setView(v);
-    try {
-      sessionStorage.setItem(VIEW_KEY, v);
-    } catch {
-      // storage unavailable: the choice lasts for this result only
-    }
-  };
+  // The choice applies to this result only; a new answer remounts this panel on its own default.
+  const [view, setView] = useState<ResultView>(() => defaultView(result, charted));
   // The Report always includes a chart when the rows' shape allows one; visual intent only picks the default view.
   const reportPlan = useMemo(() => planChart({ ...result, chart_intent: result.chart_intent ?? "any" }), [result]);
   const report = useMemo(() => buildReport(result, reportPlan), [result, reportPlan]);
@@ -149,7 +142,7 @@ function ResultPanel({ result, question }: { result: SeanceResult; question?: st
               testId="view-switch"
               options={viewsFor(charted).map((v) => ({ value: v, label: VIEW_LABEL[v] }))}
               value={view}
-              onChange={choose}
+              onChange={setView}
             />
           </span>
         )}
@@ -438,7 +431,7 @@ export function SeanceConsole() {
 
       <Rings result={result} running={running} />
 
-      {result && <ResultPanel key={`${result.audit_seq ?? ""}:${result.sql ?? ""}:${result.mode}`} result={result} question={question} />}
+      {result && <ResultPanel key={`${result.audit_seq ?? ""}:${result.executed_at ?? ""}:${result.sql ?? ""}:${result.mode}`} result={result} question={question} />}
 
       <AuditStrip trail={trail} error={trailError} seq={result?.audit_seq ?? null} />
     </div>

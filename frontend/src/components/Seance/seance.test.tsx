@@ -189,7 +189,7 @@ describe("Séance Console: compact layout", () => {
     expect(screen.getByTestId("ring-2-detail")).toHaveTextContent("ran as lazarus_readonly");
   });
 
-  it("puts results first with row count, measured time, engine badge and the table view", async () => {
+  it("puts results first with row count, measured time, engine badge; a flagged result opens on SQL", async () => {
     setReducedMotion(true);
     serve({ "POST /api/seance/ask": { status: 200, body: result() } });
     render(<SeanceConsole />);
@@ -202,17 +202,17 @@ describe("Séance Console: compact layout", () => {
     expect(badge).toHaveAttribute("title", expect.stringContaining("Skipped first: Kiro: disabled."));
     expect(badge).toHaveAttribute("title", expect.stringContaining("openai/gpt-oss-120b"));
 
-    // The table sits directly under the strip; SQL is one click away in the view switch
+    // The result sits directly under the strip; Ring 3 flagged cells, so it opens on SQL and the table is one click away
     const strip = screen.getByTestId("rings");
     expect(strip.nextElementSibling).toBe(screen.getByTestId("seance-result"));
-    expect(screen.getByTestId("results")).toBeInTheDocument();
-    expect(within(screen.getByTestId("seance-result")).queryByTestId("seance-sql")).not.toBeInTheDocument();
     const views = within(screen.getByRole("radiogroup", { name: "Result view" }));
-    expect(views.getByRole("radio", { name: "Table" })).toHaveAttribute("aria-checked", "true");
-    fireEvent.click(views.getByRole("radio", { name: "SQL" }));
+    expect(views.getByRole("radio", { name: "SQL" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.queryByTestId("results")).not.toBeInTheDocument();
     expect(within(screen.getByTestId("seance-result")).getByTestId("seance-sql")).toHaveTextContent("SELECT notes FROM injection_fixture_26");
     expect(within(screen.getByTestId("seance-result")).getByRole("button", { name: "Copy SQL" })).toBeInTheDocument();
     fireEvent.click(views.getByRole("radio", { name: "Table" }));
+    expect(screen.getByTestId("results")).toBeInTheDocument();
+    expect(within(screen.getByTestId("seance-result")).queryByTestId("seance-sql")).not.toBeInTheDocument();
 
     // Flagged cells: glitch plus the quarantine note
     const flagged = document.querySelectorAll('td[data-flagged="true"]');

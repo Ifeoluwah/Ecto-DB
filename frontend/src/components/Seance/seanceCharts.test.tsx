@@ -112,6 +112,11 @@ describe("Séance charts", () => {
     });
     render(<SeanceConsole />);
     await ask("chart price by notes");
+    const views = within(screen.getByRole("radiogroup", { name: "Result view" }));
+    expect(views.queryByRole("radio", { name: "Chart" })).not.toBeInTheDocument();
+    // Flagged: opens on SQL; the table (with the no-chart note) is one click away
+    expect(views.getByRole("radio", { name: "SQL" })).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(views.getByRole("radio", { name: "Table" }));
     expect(screen.queryByTestId("chart")).not.toBeInTheDocument();
     expect(screen.getByTestId("chart-note")).toHaveTextContent("Ring 3 flagged cells in these results, so no chart");
     expect(screen.getByTestId("results")).toBeInTheDocument();
