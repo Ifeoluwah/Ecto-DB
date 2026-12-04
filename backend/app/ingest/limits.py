@@ -18,9 +18,9 @@ PEEK_MAX_FIELDS = 255
 # Task B: .cpg sidecar.
 CPG_MAX_BYTES = 64
 
-# Task C: CLI request timeouts (seconds).
-CLI_CONNECT_TIMEOUT_S = 10
+# Task C: CLI per-request timeout (seconds) and response cap; backend/cli/lazarus/cli.py mirrors these.
 CLI_REQUEST_TIMEOUT_S = 300
+CLI_MAX_RESPONSE_BYTES = 32 * MB
 
 # Task D: dBASE III memo (.dbt).
 DBT_BLOCK_SIZE = 512

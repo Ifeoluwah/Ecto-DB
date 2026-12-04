@@ -14,9 +14,9 @@ Branch `feature/ingest`. Each task ends with passing tests, a kiro-notes entry (
 - [x] Tests: precedence, unknown codepage, oversized, lying `.cpg`.
 
 ## Task C: CLI (R3)
-- [ ] `backend/cli` package `lazarus` with `resurrect` and `verify`; entry point in pyproject.
-- [ ] Tests against a test server: exit codes 0/1/2, tampered export, --force, timeouts.
-- [ ] README CLI section.
+- [x] `backend/cli` package `lazarus` with `resurrect` and `verify`; entry point in pyproject.
+- [x] Tests against a test server: exit codes 0/1/2, tampered export, --force, timeouts.
+- [x] README CLI section.
 
 ## Task D: dBASE III memo (R4)
 - [ ] `.dbt` reader with bounds checks and limits; refusal of dBASE IV / FoxPro memo.

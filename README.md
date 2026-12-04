@@ -33,6 +33,18 @@ python tools/verify.py <original.dbf> <table>-verified.sql
 
 [tools/verify.py](tools/verify.py) parses the .dbf and the export's COPY block itself. It checks the .dbf's SHA-256, the record count and every value, and recomputes the table checksum. It prints PASS or FAIL, naming the first difference (row, column, expected, actual), and exits 0 or 1. The checksum's exact serialisation is specified in [docs/canonical-form.md](docs/canonical-form.md), so it can be reimplemented in any language.
 
+## Command line
+
+`backend/cli` is a small, standard-library-only package that installs a `lazarus` command:
+
+```
+pip install ./backend/cli
+lazarus resurrect parish.dbf [--cpg parish.cpg] --server https://lazarus.example.org --cert parish-cert.json
+lazarus verify parish.dbf parish-verified.sql
+```
+
+`resurrect` uploads through the public API, waits for verification, writes the certificate JSON (the re-checked proof with the Resurrection Certificate) and prints one summary line. `verify` runs the offline verifier above. Exit codes: 0 verified or PASS, 1 verification failed, 2 usage, network or server error. TLS certificates are always verified (there is no `--insecure`; plain http is accepted only for localhost), redirects are not followed, every request has a timeout (`--timeout`, default 300 s), and an existing `--cert` file is never overwritten without `--force`. No secret is ever taken as an argument; a token, if a server ever needs one, is read from `LAZARUS_TOKEN`.
+
 ## Use Lazarus from Kiro (MCP)
 
 The MCP server (`backend/app/mcp_server/`, FastMCP, stdio) runs inside the backend container and exposes six tools from the shared guarded tool layer in `backend/app/tools/`:

@@ -671,3 +671,10 @@
 - **Security decisions:** .cpg read at most 65 bytes; only allowlisted codec names reach a decoder (never codecs.lookup on file text); rejection reasons never quote the file; events hold kind/size/name only. A wrong-but-valid .cpg cannot be caught by strict decoding, so a warning is added when bytes are also valid UTF-8. Sidecar listings are not in the certificate row's hash (audit tables are admin-owned).
 - **Correction:** none
 - **Kiro feature used:** spec, steering
+
+### 2026-12-04 07:22 Task C: CLI
+- **User prompt:** Spec 11 Task C: lazarus resurrect / verify CLI in backend/cli, exit codes 0/1/2, TLS always verified, no secrets as arguments, --force for --cert, timeouts.
+- **What Kiro did:** backend/cli (pyproject entry point lazarus = lazarus.cli:main, stdlib only, tools/verify.py vendored byte-identical), README Command line section. tests/cli: 25 passed against the real app under uvicorn and stub servers (failed verification, HTTP 500, redirect, non-JSON, slow, unreachable, self-signed TLS), real and tampered export.
+- **Security decisions:** ssl.create_default_context only (trust via the standard SSL_CERT_FILE, never a flag); http only for loopback; redirects refused; responses capped at 32 MB; LAZARUS_TOKEN from env only, never printed or written; --cert created exclusively unless --force (then atomic replace).
+- **Correction:** none
+- **Kiro feature used:** spec, steering
