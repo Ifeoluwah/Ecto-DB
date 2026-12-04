@@ -1,13 +1,10 @@
 import { describe, expect, it } from "vitest";
-// The real sample headers and the server's own facts for them; backend/tests/parsers/
-// test_header_peek_fixtures.py checks this file against parse_dbf on the real files.
-import FIXTURES from "../../../backend/tests/parsers/header_peek_fixtures.json";
+// The real sample headers and the server's own facts for them (see test-fixtures/headerPeek.ts).
+import { bytesOf, FIXTURES, type Fixture } from "../test-fixtures/headerPeek";
 import { VERSION_MEANING } from "./byteMap";
 import { declaredText, MAX_PEEK_FIELDS, parseHeader, peekFile, UNREADABLE } from "./peek";
 import { tinyDbf } from "../test/dbfFixture";
 
-type Fixture = (typeof FIXTURES)[number];
-const bytesOf = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 
 /** A Blob of the real header followed by zeros up to the real file size. */
 function blobOf(f: Fixture, size = f.size): Blob {
@@ -21,7 +18,7 @@ describe("header peek", () => {
     expect(FIXTURES.map((f) => f.file)).toEqual(["tl_2019_us_county.dbf", "ne_10m_admin_0_countries.dbf", "graveyard/Scheduled_Monuments.dbf"]);
   });
 
-  it.each(FIXTURES.map((f) => [f.file, f] as const))("matches the server's header facts for %s", async (_name, f) => {
+  it.each(FIXTURES.map((f): [string, Fixture] => [f.file, f]))("matches the server's header facts for %s", async (_name: string, f: Fixture) => {
     const p = await peekFile(blobOf(f));
     expect(p.ok).toBe(true);
     if (!p.ok) return;

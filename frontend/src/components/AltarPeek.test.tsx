@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import FIXTURES from "../../../backend/tests/parsers/header_peek_fixtures.json";
+import { bytesOf, FIXTURES } from "../test-fixtures/headerPeek";
 import { mockFetch } from "../test/fetchMock";
 import { tinyDbf } from "../test/dbfFixture";
 import { Altar } from "./Altar";
@@ -10,7 +10,7 @@ const pick = (file: File) => userEvent.upload(screen.getByLabelText("DBF file"),
 
 function census(size?: number): File {
   const f = FIXTURES[0];
-  const header = Uint8Array.from(atob(f.header_b64), (c) => c.charCodeAt(0));
+  const header = bytesOf(f.header_b64);
   const bytes = new Uint8Array(size ?? f.size);
   bytes.set(header.subarray(0, Math.min(header.length, bytes.length)));
   return new File([bytes], "tl_2019_us_county.dbf");

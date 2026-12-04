@@ -705,3 +705,11 @@
 - **What Kiro did:** docs/security-ingest.md (threat model table, every limits.py value with its reason, non-numeric rules per task, what the certificate hash does and does not cover, flag table: production CPG on, ZIP/URL/MEMO_DBT off). Final runs: backend 568+70+52 passed, vitest 36 files passed, build OK. Not merged: waiting for approval.
 - **Correction:** none
 - **Kiro feature used:** spec, steering
+
+## Fix production frontend build
+
+### 2026-12-04 08:53
+- **User prompt:** Production build fails on the server: npm run build type-checks tests, and two tests import a fixture from backend/, outside the frontend build context. Exclude tests from the build, move the fixture into the frontend with a generator and an identity test, fix the typing, and add a prod-image build check.
+- **What Kiro did:** frontend/tsconfig.build.json (no tests, test helpers or fixtures) used by npm run build; npm test now runs tsc on everything, then vitest. backend/scripts/make_header_peek_fixtures.py writes both fixture copies; frontend/src/test-fixtures/headerPeek.ts types them; backend test asserts the copies are byte-identical. scripts/check-prod-build.sh/.ps1 build docker-compose.prod.yml from a git archive of the commit: it reproduced the server's TS2307/TS7006/TS2345 failure on 3c04318 and passes on the fix. npm test 36 files, build OK, backend parity 8 passed.
+- **Correction:** Spec 11 tests passed locally, but the production build context (./frontend only) was never tested: two frontend tests imported a backend/ file, and the prod build type-checked tests. The prod images are now built from a clean export before pushing.
+- **Kiro feature used:** chat, steering

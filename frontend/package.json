@@ -5,9 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "tsc -p tsconfig.build.json && vite build",
     "preview": "vite preview",
-    "test": "vitest run",
+    "test": "tsc --noEmit -p tsconfig.json && vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
     "e2e:ritual": "node e2e/ritual-check.mjs",
     "e2e:altar": "node e2e/altar-check.mjs"
   },

@@ -1,13 +1,16 @@
 """
 Spec 11 Task A: the browser header peek (frontend/src/lib/peek.ts) is tested
-against header_peek_fixtures.json. This test keeps that file honest: its bytes
-are the real sample files' headers and its expected facts are what the server's
-own parser reports today.
+against frontend/src/test-fixtures/header_peek_fixtures.json, an identical copy
+of header_peek_fixtures.json here (both written by
+backend/scripts/make_header_peek_fixtures.py). This test keeps them honest: the
+bytes are the real sample files' headers, the expected facts are what the
+server's own parser reports today, and the two copies are byte-identical.
 """
 from __future__ import annotations
 
 import base64
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -16,7 +19,20 @@ from app.config import settings
 from app.graveyard.router import header_date
 from app.parsers.dbf import LANGUAGE_DRIVER_MAP, parse_dbf
 
-FIXTURES = json.loads((Path(__file__).parent / "header_peek_fixtures.json").read_text())
+BACKEND_COPY = Path(__file__).parent / "header_peek_fixtures.json"
+FIXTURES = json.loads(BACKEND_COPY.read_text())
+
+
+def test_the_frontend_copy_is_identical():
+    """The frontend has its own copy (its build context never sees backend/); the two must not drift."""
+    env = os.environ.get("LAZARUS_REPO_ROOT")
+    root = Path(env) if env else Path(__file__).resolve().parents[3]
+    frontend = root / "frontend" / "src" / "test-fixtures" / "header_peek_fixtures.json"
+    if not frontend.is_file():
+        pytest.skip("repo root not mounted (set LAZARUS_REPO_ROOT)")
+    assert frontend.read_bytes() == BACKEND_COPY.read_bytes(), (
+        "run backend/scripts/make_header_peek_fixtures.py to regenerate both copies"
+    )
 
 
 def test_covers_the_three_samples():

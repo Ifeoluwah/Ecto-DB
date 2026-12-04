@@ -1,0 +1,7 @@
+{
+  // The production build (npm run build, frontend/Dockerfile.prod) type-checks the app only.
+  // Tests, test helpers and test fixtures are checked by `npm test` (tsc -p tsconfig.json, then vitest).
+  "extends": "./tsconfig.json",
+  "include": ["src"],
+  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx", "src/**/*Fixtures.ts", "src/test", "src/test-fixtures"]
+}

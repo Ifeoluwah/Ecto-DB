@@ -21,7 +21,7 @@ Work in progress. Setup instructions coming soon.
 
 ## Deploy
 
-Production runs on one VM with `docker-compose.prod.yml`, with Caddy serving HTTPS. See [DEPLOY.md](DEPLOY.md) for the exact steps, and [.env.prod.example](.env.prod.example) for every variable.
+Production runs on one VM with `docker-compose.prod.yml`, with Caddy serving HTTPS. See [DEPLOY.md](DEPLOY.md) for the exact steps, and [.env.prod.example](.env.prod.example) for every variable. Before pushing to `main`, run `scripts/check-prod-build.sh` (or `scripts/check-prod-build.ps1` on Windows): it builds the production images from a clean export of the commit, exactly as the server does.
 
 ## Verify an export offline
 
