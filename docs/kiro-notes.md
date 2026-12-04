@@ -739,3 +739,11 @@
 - **Also:** .gitattributes pins tools/verify.py and its CLI copy to LF; on this Windows checkout the copy had CRLF and the byte-identity test failed (the files were identical in git).
 - **Correction:** none
 - **Kiro feature used:** MCP, custom agent, steering
+
+## README: submission-ready
+
+### 2026-12-04 13:52
+- **User prompt:** README fixes for submission: new first line, live demo and video lines, Run it locally, What it does as the app is today, Natural Earth and Census data credits, accurate Known limits and Roadmap.
+- **What Kiro did:** README only: new lead line (fixed-width only in Roadmap), demo/video lines (video a placeholder), Run it locally (.env values, LLM_API_KEY optional, compose, URLs, backend and frontend test commands, prod build check, DEPLOY.md), What it does, data credits, Known limits (.cpg, inputs off in production), Roadmap, MCP row now 7 tools. Checked the documented backend test command (parsers 52 passed) and the GraphiQL URL.
+- **Correction:** none
+- **Kiro feature used:** chat, steering
