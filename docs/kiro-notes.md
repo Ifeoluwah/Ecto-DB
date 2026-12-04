@@ -678,3 +678,10 @@
 - **Security decisions:** ssl.create_default_context only (trust via the standard SSL_CERT_FILE, never a flag); http only for loopback; redirects refused; responses capped at 32 MB; LAZARUS_TOKEN from env only, never printed or written; --cert created exclusively unless --force (then atomic replace).
 - **Correction:** none
 - **Kiro feature used:** spec, steering
+
+### 2026-12-04 07:51 Task D: dBASE III memo (.dbt)
+- **User prompt:** Spec 11 Task D: read M fields from a dBASE III .dbt (flag INGEST_MEMO_DBT), bounds-checked, limits, memo in checksum/proofs/re-verify/round trip, .dbt SHA-256 on the certificate.
+- **What Kiro did:** app/ingest/dbt.py (reader checks + MemoWriter), parse_dbf memo=, M type in normaliser/loader/exporter (0x83 + .dbt)/round trip/re-verify (stored .dbt)/ghost chips/benchmark (tools get the .dbt; runs keyed by both hashes); Altar .dbt pairing. tests/ingest/test_dbt.py (21, hand-built fixtures, dbfread oracle, tamper re-verify). Backend 501+70+52, vitest 34 files, build OK.
+- **Security decisions:** every pointer checked (block 0 = header, past end, non-digits, dBASE IV FF FF 08 00 block); reads capped at 1 MB per memo and 50 MB per .dbt; NUL in memo refused (Postgres text); dBASE IV/FoxPro versions and .fpt refused; memo refusals logged as security_events without contents. Offline verifier does not cover memo tables (documented).
+- **Correction:** none
+- **Kiro feature used:** spec, steering, property-based testing (oracle parity)

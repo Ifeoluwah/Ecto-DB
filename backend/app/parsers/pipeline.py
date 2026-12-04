@@ -11,7 +11,7 @@ from typing import Any
 
 from ..config import settings
 from ..ingest.cpg import check_pair, parse_cpg
-from ..ingest.limits import DBF_MAX_BYTES
+from ..ingest.limits import DBF_MAX_BYTES, DBT_MAX_BYTES
 from ..ingest.security import IngestRejected, record_rejection
 from .dbf import ParseError, UnsupportedDialectError, parse_dbf
 from .loader import Sidecar, load
@@ -21,6 +21,10 @@ from ..verifier.verify import verify
 logger = logging.getLogger(__name__)
 
 MAX_UPLOAD_BYTES = DBF_MAX_BYTES  # 50 MB (app/ingest/limits.py)
+
+
+def _is_memo_refusal(message: str) -> bool:
+    return any(k in message for k in (".dbt", "memo pointer", "memo at offset", "memo byte", "dBASE IV", "FoxPro", "memo files"))
 
 
 class PipelineError(Exception):
@@ -42,6 +46,7 @@ async def resurrect_bytes(
     project_id: str | None = None,
     cpg: tuple[str, bytes] | None = None,
     provenance: dict[str, Any] | None = None,
+    dbt: tuple[str, bytes] | None = None,
 ) -> dict[str, Any]:
     """Run the full pipeline on raw DBF bytes and return the API response body.
 
@@ -66,13 +71,35 @@ async def resurrect_bytes(
             raise PipelineError(exc.status, exc.reason) from None
         # Precedence: a user override outranks the .cpg; the .cpg is still kept and listed.
         sidecars.append(Sidecar("cpg", cpg_name, cpg_bytes, used=not encoding, declares=declared))
+    memo: bytes | None = None
+    if dbt is not None:
+        if not settings.ingest_memo_dbt:
+            raise PipelineError(403, ".dbt memo files are turned off on this server (INGEST_MEMO_DBT)")
+        dbt_name, dbt_bytes = dbt
+        try:
+            if dbt_name.casefold().endswith(".fpt"):
+                raise IngestRejected(422, "FoxPro .fpt memo files are not supported; Lazarus reads only dBASE III .dbt memo files",
+                                     "fpt_not_supported", len(dbt_bytes), f"upload:{dbt_name}")
+            check_pair(filename, dbt_name, ".dbt")
+            if len(dbt_bytes) > DBT_MAX_BYTES:
+                raise IngestRejected(413, f"The .dbt exceeds the {DBT_MAX_BYTES // (1024 * 1024)} MB limit",
+                                     "dbt_oversized", len(dbt_bytes), f"upload:{dbt_name}")
+        except IngestRejected as exc:
+            await record_rejection(ingestor_pool, exc)
+            raise PipelineError(exc.status, exc.reason) from None
+        memo = dbt_bytes
+        sidecars.append(Sidecar("dbt", dbt_name, dbt_bytes))
 
     try:
-        parse_result = parse_dbf(data, encoding_override=encoding or None, declared_encoding=declared)
+        parse_result = parse_dbf(data, encoding_override=encoding or None, declared_encoding=declared, memo=memo)
     except UnsupportedDialectError as exc:
         # MemoFieldError or UnsupportedFieldTypeError: refused, with one reason per field.
         raise PipelineError(422, f"{type(exc).__name__}: {exc}", reasons=exc.reasons) from None
     except (ParseError, ValueError) as exc:
+        if memo is not None and _is_memo_refusal(str(exc)):
+            # A broken or hostile memo file: refused, and recorded (never its contents).
+            await record_rejection(ingestor_pool, IngestRejected(
+                422, str(exc), "dbt_refused", len(memo), f"upload:{dbt[0] if dbt else ''}"))
         raise PipelineError(422, str(exc)) from None
 
     try:

@@ -19,7 +19,7 @@ from fastapi.responses import JSONResponse
 
 from ..meta.testruns import is_test_run
 from .evidence import encoding_evidence
-from ..ingest.limits import CPG_MAX_BYTES
+from ..ingest.limits import CPG_MAX_BYTES, DBT_MAX_BYTES
 from .pipeline import MAX_UPLOAD_BYTES, PipelineError, resurrect_bytes  # noqa: F401
 
 logger = logging.getLogger(__name__)
@@ -43,6 +43,7 @@ async def resurrect(
     file: UploadFile = File(...),
     encoding: str | None = Form(default=None),
     cpg: UploadFile | None = File(default=None),
+    dbt: UploadFile | None = File(default=None),
     force: bool = False,
 ) -> JSONResponse:
     ingestor_pool, readonly_pool = _get_pools()
@@ -53,17 +54,20 @@ async def resurrect(
     if cpg is not None:
         # One byte past the .cpg limit, so an oversized sidecar is refused by size, never buffered whole.
         sidecar = (cpg.filename or "upload.cpg", await cpg.read(CPG_MAX_BYTES + 1))
+    memo = None
+    if dbt is not None:
+        memo = (dbt.filename or "upload.dbt", await dbt.read(DBT_MAX_BYTES + 1))
     # Idempotent uploads (spec 06 R1.3): the same bytes with a verified
     # resurrection are returned as-is unless force=true. An explicit encoding
     # override (or a .cpg, spec 11) is a different request, so it always resurrects.
-    if not force and not encoding and sidecar is None:
+    if not force and not encoding and sidecar is None and memo is None:
         from ..demo.router import find_verified
         found = await find_verified(readonly_pool, hashlib.sha256(data).hexdigest())
         if found is not None:
             return JSONResponse(content={**found, "already_resurrected": True}, status_code=200)
     try:
         body = await resurrect_bytes(
-            data, file.filename or "upload.dbf", encoding, ingestor_pool, readonly_pool, cpg=sidecar
+            data, file.filename or "upload.dbf", encoding, ingestor_pool, readonly_pool, cpg=sidecar, dbt=memo
         )
     except PipelineError as exc:
         if exc.reasons:

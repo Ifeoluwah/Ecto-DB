@@ -16,7 +16,7 @@ from typing import Any
 
 from ..parsers.dbf import ParseResult, parse_dbf
 from ..parsers.normalise import NormalisedResult, normalise
-from ..tools.catalog import resurrection_row
+from ..tools.catalog import resurrection_row, sidecars_of
 from ..tools.context import ToolContext, ToolError
 
 logger = logging.getLogger(__name__)
@@ -32,6 +32,7 @@ class Source:
     data: bytes
     parse: ParseResult
     normalised: NormalisedResult
+    memo: bytes | None = None   # the .dbt memo sidecar (spec 11 Task D)
 
 
 async def load_source(ctx: ToolContext, resurrection_id: str) -> Source:
@@ -47,8 +48,21 @@ async def load_source(ctx: ToolContext, resurrection_id: str) -> Source:
             "before source files were kept. Resurrect it again to enable this check."
         )
     data = bytes(data)
-    parse = parse_dbf(data, encoding_override=row["encoding"])
-    return Source(row=row, data=data, parse=parse, normalised=normalise(parse))
+    memo = await stored_memo(ctx, row)
+    parse = parse_dbf(data, encoding_override=row["encoding"], memo=memo)
+    return Source(row=row, data=data, parse=parse, normalised=normalise(parse), memo=memo)
+
+
+async def stored_memo(ctx: ToolContext, row: Any) -> bytes | None:
+    """The .dbt kept with this resurrection's source (spec 11 Task D), or None."""
+    dbt = next((s for s in sidecars_of(row) if s.get("kind") == "dbt"), None)
+    if dbt is None:
+        return None
+    async with ctx.readonly_pool.acquire() as conn:
+        data = await conn.fetchval("SELECT bytes FROM lazarus_meta.sidecar_files WHERE sha256 = $1", dbt["sha256"])
+    if data is None:
+        raise SourceMissing(f"The .dbt memo file of resurrection {row['id']} is not stored.")
+    return bytes(data)
 
 
 def sample_files(sample_dir: Path) -> list[Path]:

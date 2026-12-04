@@ -205,6 +205,7 @@ const TYPE_MEANING: Record<string, string> = {
   F: "Float",
   D: "Date",
   L: "Logical",
+  M: "Memo (.dbt)",
 };
 
 const PG_TYPE: Record<string, string> = {
@@ -213,6 +214,7 @@ const PG_TYPE: Record<string, string> = {
   F: "NUMERIC",
   D: "DATE",
   L: "BOOLEAN",
+  M: "TEXT",
 };
 
 export function typeMeaning(t: string): string {

@@ -8,7 +8,7 @@ import { tinyDbf } from "../test/dbfFixture";
 
 const REASONS = [
   "Field AMOUNT is type 'Y' (Visual FoxPro currency), not supported yet",
-  "Field NOTES is type 'M' (memo): its text lives in a separate .dbt (dBASE) or .fpt (FoxPro) file that Lazarus does not read yet, so Lazarus refuses the file rather than lose that text silently",
+  "Field NOTES is type 'M' (memo): its text lives in a separate .dbt (dBASE) or .fpt (FoxPro) file. Upload the dBASE III .dbt with the same name alongside the .dbf to load it (FoxPro .fpt is not supported); without it Lazarus refuses the file rather than lose that text silently",
 ];
 
 describe("Lazarus refused this file", () => {

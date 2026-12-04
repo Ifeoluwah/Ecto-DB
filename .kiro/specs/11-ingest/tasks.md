@@ -19,9 +19,9 @@ Branch `feature/ingest`. Each task ends with passing tests, a kiro-notes entry (
 - [x] README CLI section.
 
 ## Task D: dBASE III memo (R4)
-- [ ] `.dbt` reader with bounds checks and limits; refusal of dBASE IV / FoxPro memo.
-- [ ] Memo text through checksum, column proofs, re-verify and round trip (exporter writes `.dbt`); `.dbt` SHA-256 on the certificate.
-- [ ] Fixtures and tests: short, multi-block, empty, cp1252 non-ASCII; broken pointer, oversize, wrong format.
+- [x] `.dbt` reader with bounds checks and limits; refusal of dBASE IV / FoxPro memo.
+- [x] Memo text through checksum, column proofs, re-verify and round trip (exporter writes `.dbt`); `.dbt` SHA-256 on the certificate.
+- [x] Fixtures and tests: short, multi-block, empty, cp1252 non-ASCII; broken pointer, oversize, wrong format.
 
 ## Task E: Zip to project (R5)
 - [ ] Safe zip reader (streamed limits, name rules, temp dir cleanup).

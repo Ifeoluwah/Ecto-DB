@@ -217,12 +217,14 @@ export async function resurrect(
   file: File,
   encoding: string | null,
   force = false,
-  cpg: File | null = null
+  cpg: File | null = null,
+  dbt: File | null = null
 ): Promise<ResurrectResult> {
   const form = new FormData();
   form.append("file", file, file.name);
   if (encoding) form.append("encoding", encoding);
   if (cpg) form.append("cpg", cpg, cpg.name);
+  if (dbt) form.append("dbt", dbt, dbt.name);
   const res = await fetch(force ? "/api/resurrect?force=true" : "/api/resurrect", { method: "POST", body: form });
   if (!res.ok) throw await errorFrom(res);
   return remember((await res.json()) as ResurrectResult);

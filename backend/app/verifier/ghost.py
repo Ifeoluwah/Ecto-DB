@@ -21,7 +21,7 @@ from .realtools import cell_index
 from .source import Source
 
 MAX_LIMIT = 20
-PG_TYPE = {"C": "TEXT", "N": "NUMERIC", "F": "NUMERIC", "D": "DATE", "L": "BOOLEAN"}
+PG_TYPE = {"C": "TEXT", "N": "NUMERIC", "F": "NUMERIC", "D": "DATE", "L": "BOOLEAN", "M": "TEXT"}
 
 
 def chips(ftype: str, fallback: bool, raw_text: str, value: Any, encoding: str, encoding_source: str) -> list[str]:
@@ -51,6 +51,8 @@ def chips(ftype: str, fallback: bool, raw_text: str, value: Any, encoding: str, 
         out.append("blank → NULL" if value is None else "YYYYMMDD → date")
     elif ftype == "L":
         out.append(f"{raw_text.strip() or 'blank'} → NULL" if value is None else f"{raw_text} → boolean")
+    elif ftype == "M":
+        out.append("no memo → NULL" if value is None else "memo text from .dbt")
     return out
 
 

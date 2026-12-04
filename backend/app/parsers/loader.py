@@ -50,6 +50,7 @@ _PG_TYPE: dict[str, str] = {
     "F": "NUMERIC",
     "D": "DATE",
     "L": "BOOLEAN",
+    "M": "TEXT",  # dBASE III memo text (spec 11 Task D)
 }
 
 

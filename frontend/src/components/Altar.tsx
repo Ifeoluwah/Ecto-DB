@@ -21,6 +21,8 @@ export const ENCODING_OPTIONS = ["cp437", "cp850", "cp1252", "cp852", "cp866", "
 const MAX_BYTES = 50 * 1024 * 1024;
 /** backend/app/ingest/limits.py CPG_MAX_BYTES: a .cpg holds one code page name. */
 export const CPG_MAX_BYTES = 64;
+/** backend/app/ingest/limits.py DBT_MAX_BYTES. */
+export const DBT_MAX_BYTES = 50 * 1024 * 1024;
 
 const lower = (f: File) => f.name.toLowerCase();
 /** The case-folded stem of a file name ("PARISH.CPG" -> "parish"). */
@@ -268,6 +270,7 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [cpg, setCpg] = useState<File | null>(null);
+  const [dbt, setDbt] = useState<File | null>(null);
   const features = useIngestFeatures();
   const [encoding, setEncoding] = useState("");
   const [dragging, setDragging] = useState(false);
@@ -286,29 +289,44 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
   const refuse = (message: string) => {
     setFile(null);
     setCpg(null);
+    setDbt(null);
     setPeek(null);
     setStatus({ kind: "error", message });
   };
 
-  /** One .dbf, optionally with its .cpg sidecar (same name, spec 11 Task B). Anything else is refused, never guessed. */
+  /**
+   * One .dbf, optionally with its .cpg code page and its dBASE III .dbt memo file (same name;
+   * spec 11 Tasks B and D), each only when the server accepts it. Anything else is refused, never guessed.
+   */
   const choose = (list: FileList | File[] | undefined | null) => {
     const files = Array.from(list ?? []);
     if (files.length === 0) return;
-    const dbfs = files.filter((x) => lower(x).endsWith(".dbf"));
-    const cpgs = files.filter((x) => lower(x).endsWith(".cpg"));
-    const others = files.filter((x) => !lower(x).endsWith(".dbf") && !lower(x).endsWith(".cpg"));
+    const ext = (x: File, e: string) => lower(x).endsWith(e);
+    const dbfs = files.filter((x) => ext(x, ".dbf"));
+    const cpgs = files.filter((x) => ext(x, ".cpg"));
+    const dbts = files.filter((x) => ext(x, ".dbt"));
+    const fpt = files.find((x) => ext(x, ".fpt"));
+    const others = files.filter((x) => ![".dbf", ".cpg", ".dbt", ".fpt"].some((e) => ext(x, e)));
+    if (fpt) return refuse(`${fpt.name}: FoxPro .fpt memo files are not supported; Lazarus reads only dBASE III .dbt memo files.`);
     if (cpgs.length > 0 && !features?.cpg) return refuse(".cpg sidecars are not accepted on this server.");
-    if (dbfs.length === 0) return refuse(cpgs.length > 0 ? "Choose the .dbf together with its .cpg." : `${files[0].name} is not a .dbf file.`);
-    if (others.length > 0) return refuse(`${others[0].name} is not a .dbf or .cpg file.`);
+    if (dbts.length > 0 && !features?.memo_dbt) return refuse(".dbt memo files are not accepted on this server.");
+    if (dbfs.length === 0) return refuse(cpgs.length + dbts.length > 0 ? "Choose the .dbf together with its sidecar files." : `${files[0].name} is not a .dbf file.`);
+    if (others.length > 0) return refuse(`${others[0].name} is not a .dbf or one of its sidecar files.`);
     if (dbfs.length > 1) return refuse("Choose one .dbf at a time, or create a project for several files.");
     if (cpgs.length > 1) return refuse("Choose at most one .cpg with the .dbf.");
+    if (dbts.length > 1) return refuse("Choose at most one .dbt with the .dbf.");
     const f = dbfs[0];
     const c = cpgs[0] ?? null;
-    if (c && stemOf(c.name) !== stemOf(f.name)) return refuse(`${c.name} does not belong to ${f.name}: a .cpg must have the same name as its .dbf.`);
+    const m = dbts[0] ?? null;
+    for (const side of [c, m]) {
+      if (side && stemOf(side.name) !== stemOf(f.name)) return refuse(`${side.name} does not belong to ${f.name}: a sidecar must have the same name as its .dbf.`);
+    }
     if (c && c.size > CPG_MAX_BYTES) return refuse(`${c.name} is ${c.size.toLocaleString("en-GB")} bytes; a .cpg holds one code page name and is at most ${CPG_MAX_BYTES} bytes.`);
+    if (m && m.size > DBT_MAX_BYTES) return refuse(`${m.name} is larger than the 50 MB .dbt limit.`);
     if (f.size > MAX_BYTES) return refuse("The file is larger than the 50 MB upload limit.");
     setFile(f);
     setCpg(c);
+    setDbt(m);
     setStatus({ kind: "idle" });
     peekFor.current = f;
     setPeek("reading");
@@ -329,7 +347,7 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
     if (!file || status.kind === "uploading" || unreadable) return;
     setStatus({ kind: "uploading", message: `Parsing, loading and verifying ${file.name}…` });
     try {
-      const result = await resurrect(file, encoding || null, force, cpg);
+      const result = await resurrect(file, encoding || null, force, cpg, dbt);
       if (result.already_resurrected) {
         setStatus({
           kind: "already",
@@ -419,6 +437,11 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
                 + {cpg.name} · .cpg sidecar
               </p>
             )}
+            {file && !dragging && dbt && (
+              <p data-testid="peek-dbt" className="max-w-full truncate font-mono text-[11px] text-zinc-300" title={`${dbt.name}: the memo text for ${file.name}`}>
+                + {dbt.name} · .dbt memo
+              </p>
+            )}
             <p className="text-sm text-dust">or</p>
             <button
               type="button"
@@ -431,8 +454,8 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
           <input
             ref={inputRef}
             type="file"
-            accept={features?.cpg ? ".dbf,.cpg" : ".dbf"}
-            multiple={features?.cpg === true}
+            accept={[".dbf", ...(features?.cpg ? [".cpg"] : []), ...(features?.memo_dbt ? [".dbt"] : [])].join(",")}
+            multiple={features?.cpg === true || features?.memo_dbt === true}
             aria-label="DBF file"
             className="hidden"
             onChange={(e) => choose(e.target.files)}

@@ -41,7 +41,7 @@ describe("Altar .cpg sidecar (spec 11 Task B)", () => {
   it.each([
     ["a .cpg of another file", [dbf(), cpg("ledger.cpg")], "ledger.cpg does not belong to parish.dbf"],
     ["an oversized .cpg", [dbf(), cpg("parish.cpg", "1".repeat(CPG_MAX_BYTES + 1))], `at most ${CPG_MAX_BYTES} bytes`],
-    ["a .cpg alone", [cpg()], "Choose the .dbf together with its .cpg."],
+    ["a .cpg alone", [cpg()], "Choose the .dbf together with its sidecar files."],
     ["two .dbf files", [dbf(), dbf("ledger.dbf")], "Choose one .dbf at a time"],
   ])("refuses %s before any upload", async (_label, files, message) => {
     const { calls } = await ready();
