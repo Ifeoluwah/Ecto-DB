@@ -8,6 +8,7 @@ import {
   getIngestFeatures,
   importZip,
   resurrect,
+  resurrectUrl,
   type DemoSample,
   type IngestFeatures,
   type ZipImportResult,
@@ -437,6 +438,32 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
     void upload(false);
   };
 
+  const [link, setLink] = useState("");
+  const fetchLink = async (e?: { preventDefault(): void }) => {
+    e?.preventDefault();
+    const url = link.trim();
+    if (!url || status.kind === "uploading") return;
+    setFile(null);
+    setCpg(null);
+    setDbt(null);
+    setZip(null);
+    setPeek(null);
+    setImported(null);
+    setStatus({ kind: "uploading", message: "Fetching the link, then parsing, loading and verifying…" });
+    try {
+      const result = await resurrectUrl(url);
+      setStatus({ kind: "idle" });
+      if (result.kind === "file") {
+        onResurrected(result.resurrection_id);
+      } else {
+        rememberProject(result.project_id, result.name);
+        setImported(result);
+      }
+    } catch (err) {
+      setStatus({ kind: "error", ...describe(err) });
+    }
+  };
+
   const importAsProject = async () => {
     if (!zip || status.kind === "uploading") return;
     setStatus({ kind: "uploading", message: `Opening ${zip.name}, then resurrecting and verifying each .dbf…` });
@@ -577,6 +604,41 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
           })}
         </div>
 
+
+        {features?.url && (
+          // A group, not a form: it sits inside the Altar's upload form, and forms cannot nest.
+          <div role="group" aria-label="Paste a link" className="flex w-full max-w-md items-center gap-2 text-xs" data-testid="paste-link">
+            <label htmlFor="altar-link" className="shrink-0 text-zinc-400">
+              or paste a link
+            </label>
+            <input
+              id="altar-link"
+              type="url"
+              inputMode="url"
+              value={link}
+              maxLength={2048}
+              spellCheck={false}
+              autoComplete="off"
+              placeholder="https://www2.census.gov/…/file.dbf"
+              onChange={(e) => setLink(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter") return;
+                e.preventDefault(); // never submits the upload form around it
+                void fetchLink(e);
+              }}
+              title="https links to .dbf or .zip files on this server's allowlist of hosts"
+              className="h-7 min-w-0 flex-1 rounded-md border border-edge bg-crypt px-2 font-mono text-xs text-bone placeholder:text-zinc-500"
+            />
+            <button
+              type="button"
+              onClick={(e) => void fetchLink(e)}
+              disabled={!link.trim() || uploading}
+              className="h-7 shrink-0 rounded-md border border-emerald-400/30 bg-emerald-500/10 px-3 text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-40"
+            >
+              Fetch
+            </button>
+          </div>
+        )}
 
         <ProjectStart />
 

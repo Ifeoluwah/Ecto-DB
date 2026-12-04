@@ -692,3 +692,10 @@
 - **Security decisions:** every entry checked before any byte is extracted; names flattened to sanitised base names, duplicates refused after case-folding; nested archives refused by extension and by magic bytes; actual bytes counted against min(type limit, compressed x 100) and the 200 MB total, so a lying header is caught while streaming; a refused zip creates no project and writes one security event (names, never contents).
 - **Correction:** none
 - **Kiro feature used:** spec, steering
+
+### 2026-12-04 08:14 Task F: paste a link
+- **User prompt:** Spec 11 Task F: POST /api/resurrect-url (flag INGEST_URL) with full SSRF defences, 'or paste a link' field, provenance on the certificate.
+- **What Kiro did:** app/ingest/fetch.py (URL rules, exact host allowlist, own DNS + address checks, pinned-IP TLS with SNI/Host, redirect re-validation, streamed 50 MB cap, 10 s connect / 30 s total, magic bytes), endpoint with per-client 5/h and global limits (zip links go through the Task E import), Altar link field, certificate 'Retrieved from' line. tests/ingest/test_url.py 43 passed (mocked network plus one real TLS check on 127.0.0.1:443). Backend 568+70+52, vitest 36 files, build OK.
+- **Security decisions:** any non-global address refuses (IPv4-mapped, 6to4 and Teredo forms unwrapped); IP literals never match the allowlist; redirects re-run every rule including DNS; Accept-Encoding identity; content type and extension ignored; URL provenance (final URL, resolved IP, redirects) stored with the resurrection.
+- **Correction:** none
+- **Kiro feature used:** spec, steering

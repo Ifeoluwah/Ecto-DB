@@ -755,6 +755,24 @@ export async function importZip(file: File): Promise<ZipImportResult> {
   return (await res.json()) as ZipImportResult;
 }
 
+/** POST /api/resurrect-url (spec 11 Task F): the server fetches an allowlisted https link. */
+export type UrlResult = ({ kind: "file" } & ResurrectResult) | ({ kind: "project" } & ZipImportResult);
+export async function resurrectUrl(url: string): Promise<UrlResult> {
+  const res = await fetch("/api/resurrect-url", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ url }),
+  });
+  if (!res.ok) {
+    const err = await errorFrom(res);
+    const retry = res.status === 429 ? res.headers.get("Retry-After") : null;
+    if (retry) err.detail = `${err.detail} (retry in ${retry} s)`;
+    throw err;
+  }
+  const body = (await res.json()) as UrlResult;
+  return body.kind === "file" ? (remember(body) as UrlResult) : body;
+}
+
 /** One file into a project (one request per file, so each stays under the 50 MB limit). */
 export async function uploadProjectFile(id: string, file: File): Promise<ProjectUploadResult> {
   const form = new FormData();

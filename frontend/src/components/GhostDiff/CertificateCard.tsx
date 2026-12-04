@@ -460,6 +460,20 @@ export function CertificateCard({
         <CopyButton text={proof.table_checksum} label="Copy checksum" className="shrink-0" />
       </div>
 
+      {/* Spec 11 Task F: where a pasted link's bytes really came from. */}
+      {proof.provenance?.kind === "url" && (
+        <div className="flex h-8 items-center gap-2 rounded-md border border-white/[0.08] bg-[#0C0C0E] px-3" data-testid="provenance-url">
+          <span className="shrink-0 text-xs text-zinc-400" title="Fetched by the server from this link; the address is the one it connected to">
+            Retrieved from
+          </span>
+          <span className="min-w-0 flex-1 truncate font-mono text-xs text-zinc-300" title={String(proof.provenance.final_url ?? proof.provenance.url)}>
+            {String(proof.provenance.final_url ?? proof.provenance.url)}
+          </span>
+          <span className="shrink-0 font-mono text-xs tabular-nums text-zinc-100" title="Resolved IP address">
+            {String(proof.provenance.resolved_ip)}
+          </span>
+        </div>
+      )}
       {/* Spec 11: each sidecar kept with the source, by SHA-256. */}
       {(proof.sidecars ?? []).map((s) => (
         <div key={s.sha256} className="flex h-8 items-center gap-2 rounded-md border border-white/[0.08] bg-[#0C0C0E] px-3" data-testid={`sidecar-${s.kind}`}>

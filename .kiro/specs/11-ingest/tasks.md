@@ -29,9 +29,9 @@ Branch `feature/ingest`. Each task ends with passing tests, a kiro-notes entry (
 - [x] Tests: 3-file happy path, zip slip, zip bomb (ratio, total), nested zip, encrypted entry, too many files, duplicate names.
 
 ## Task F: Paste a link (R6)
-- [ ] URL validator, pinned-IP fetch, redirect re-validation, streamed caps, magic bytes, rate limit.
-- [ ] `POST /api/resurrect-url`; "or paste a link"; provenance on the certificate.
-- [ ] Tests (mocked network): allowlist miss, http, private IP, host resolving to 127.0.0.1, redirect off-allowlist, more than 3 redirects, oversized stream, slow response, non-dbf body.
+- [x] URL validator, pinned-IP fetch, redirect re-validation, streamed caps, magic bytes, rate limit.
+- [x] `POST /api/resurrect-url`; "or paste a link"; provenance on the certificate.
+- [x] Tests (mocked network): allowlist miss, http, private IP, host resolving to 127.0.0.1, redirect off-allowlist, more than 3 redirects, oversized stream, slow response, non-dbf body.
 
 ## Finish
 - [ ] `docs/security-ingest.md`: threat model, every limit and why, production flags.

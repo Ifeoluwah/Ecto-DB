@@ -145,45 +145,52 @@ async def import_zip(file: UploadFile = File(...), ctx: ToolContext = Depends(ge
         if not zip_name.lower().endswith(".zip"):
             raise IngestRejected(422, "Only a .zip archive can be imported as a project", "zip_wrong_extension",
                                  len(data), f"zip:{zip_name[:120]}")
-        with zipsafe.extract(data, zip_name) as ex:
-            dbfs = sorted(ex.by_ext(".dbf"), key=lambda e: e.name.casefold())
-            if not dbfs:
-                raise IngestRejected(422, "The zip contains no .dbf files; nothing was imported", "zip_no_dbf",
-                                     len(data), f"zip:{zip_name[:120]}")
-            ignored = list(ex.ignored)
-            stems = {stem(e.name) for e in dbfs}
-            sidecars: dict[tuple[str, str], zipsafe.Entry] = {}
-            for ext, flag, label in ((".cpg", settings.ingest_cpg, "INGEST_CPG"), (".dbt", settings.ingest_memo_dbt, "INGEST_MEMO_DBT")):
-                for e in ex.by_ext(ext):
-                    if stem(e.name) not in stems:
-                        ignored.append({"name": e.original, "reason": f"no .dbf with the same name for this {ext}"})
-                    elif not flag:
-                        ignored.append({"name": e.original, "reason": f"{ext} sidecars are turned off on this server ({label})"})
-                    else:
-                        sidecars[(stem(e.name), ext)] = e
-            sha = hashlib.sha256(data).hexdigest()
-            project = await service.create_project(ctx, zipsafe.project_name(zip_name))
-            pid = project["id"]
-            async with ctx.ingestor_pool.acquire() as conn:
-                await service.audit_event(conn, "project_zip_imported",
-                                          f"project {pid}: zip {zipsafe.sanitise(zip_name)} sha256 {sha} "
-                                          f"with {len(dbfs)} .dbf file(s), {len(ignored)} ignored")
-            results = []
-            for e in dbfs:
-                side = lambda ext: sidecars.get((stem(e.name), ext))  # noqa: E731
-                cpg, dbt = side(".cpg"), side(".dbt")
-                provenance = {"kind": "zip", "zip": zipsafe.sanitise(zip_name), "zip_sha256": sha, "entry": e.original}
-                results.append(await add_file(
-                    ctx, pid, e.name, e.path.read_bytes(),
-                    cpg=(cpg.name, cpg.path.read_bytes()) if cpg else None,
-                    dbt=(dbt.name, dbt.path.read_bytes()) if dbt else None,
-                    provenance=provenance,
-                ))
+        body = await import_zip_bytes(ctx, data, zip_name)
     except IngestRejected as exc:
         await record_rejection(ctx.ingestor_pool, exc)
         raise HTTPException(status_code=exc.status, detail=exc.reason) from None
+    return JSONResponse(body, status_code=201)
+
+
+async def import_zip_bytes(ctx: ToolContext, data: bytes, zip_name: str, origin: dict | None = None) -> dict:
+    """The zip import itself (also used for a pasted link to a .zip, spec 11 Task F). Raises IngestRejected."""
+    with zipsafe.extract(data, zip_name) as ex:
+        dbfs = sorted(ex.by_ext(".dbf"), key=lambda e: e.name.casefold())
+        if not dbfs:
+            raise IngestRejected(422, "The zip contains no .dbf files; nothing was imported", "zip_no_dbf",
+                                 len(data), f"zip:{zip_name[:120]}")
+        ignored = list(ex.ignored)
+        stems = {stem(e.name) for e in dbfs}
+        sidecars: dict[tuple[str, str], zipsafe.Entry] = {}
+        for ext, flag, label in ((".cpg", settings.ingest_cpg, "INGEST_CPG"), (".dbt", settings.ingest_memo_dbt, "INGEST_MEMO_DBT")):
+            for e in ex.by_ext(ext):
+                if stem(e.name) not in stems:
+                    ignored.append({"name": e.original, "reason": f"no .dbf with the same name for this {ext}"})
+                elif not flag:
+                    ignored.append({"name": e.original, "reason": f"{ext} sidecars are turned off on this server ({label})"})
+                else:
+                    sidecars[(stem(e.name), ext)] = e
+        sha = hashlib.sha256(data).hexdigest()
+        project = await service.create_project(ctx, zipsafe.project_name(zip_name))
+        pid = project["id"]
+        async with ctx.ingestor_pool.acquire() as conn:
+            await service.audit_event(conn, "project_zip_imported",
+                                      f"project {pid}: zip {zipsafe.sanitise(zip_name)} sha256 {sha} "
+                                      f"with {len(dbfs)} .dbf file(s), {len(ignored)} ignored")
+        results = []
+        for e in dbfs:
+            cpg, dbt = sidecars.get((stem(e.name), ".cpg")), sidecars.get((stem(e.name), ".dbt"))
+            provenance = {"kind": "zip", "zip": zipsafe.sanitise(zip_name), "zip_sha256": sha, "entry": e.original}
+            if origin:
+                provenance["retrieved"] = origin  # the pasted link the zip came from
+            results.append(await add_file(
+                ctx, pid, e.name, e.path.read_bytes(),
+                cpg=(cpg.name, cpg.path.read_bytes()) if cpg else None,
+                dbt=(dbt.name, dbt.path.read_bytes()) if dbt else None,
+                provenance=provenance,
+            ))
     verified = sum(1 for r in results if r["status"] == "resurrected" and r["verification"]["round_trip_verified"])
-    return JSONResponse({
+    return {
         "project_id": pid,
         "name": project["name"],
         "files": len(results),
@@ -191,7 +198,7 @@ async def import_zip(file: UploadFile = File(...), ctx: ToolContext = Depends(ge
         "summary": f"{verified} of {len(results)} verified",
         "results": results,
         "ignored": ignored,
-    }, status_code=201)
+    }
 
 
 @router.post("/api/projects/{project_id}/files", dependencies=[Depends(rate_limit)])
