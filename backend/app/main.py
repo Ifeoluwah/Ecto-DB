@@ -70,7 +70,7 @@ async def lifespan(app: FastAPI):
 
 
 from .version import VERSION  # noqa: E402
-app = FastAPI(title="Lazarus DB", version=VERSION, lifespan=lifespan)
+app = FastAPI(title="Ecto DB", version=VERSION, lifespan=lifespan)
 
 # Spec 02 router
 from .parsers.router import router as parsers_router  # noqa: E402

@@ -78,7 +78,7 @@ async def resurrect_bytes(
         dbt_name, dbt_bytes = dbt
         try:
             if dbt_name.casefold().endswith(".fpt"):
-                raise IngestRejected(422, "FoxPro .fpt memo files are not supported; Lazarus reads only dBASE III .dbt memo files",
+                raise IngestRejected(422, "FoxPro .fpt memo files are not supported; Ecto reads only dBASE III .dbt memo files",
                                      "fpt_not_supported", len(dbt_bytes), f"upload:{dbt_name}")
             check_pair(filename, dbt_name, ".dbt")
             if len(dbt_bytes) > DBT_MAX_BYTES:

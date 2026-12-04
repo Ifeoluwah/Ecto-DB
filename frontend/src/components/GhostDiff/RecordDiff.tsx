@@ -212,7 +212,7 @@ export function RecordDiff({
           {rec.real_missing.length > 0 && (
             <p className="text-xs text-blood" data-testid="dropped-note">
               Row {rec.row}{rec.deleted ? " is flagged deleted in the source" : ""}: {names(rec.real_missing)} left it out.
-              {rec.deleted ? " Lazarus keeps it, flagged." : " Lazarus keeps it."}
+              {rec.deleted ? " Ecto keeps it, flagged." : " Ecto keeps it."}
             </p>
           )}
 

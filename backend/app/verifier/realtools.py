@@ -59,7 +59,7 @@ CLASSES = [*({"id": r["id"], "title": r["title"]} for r in RULES),
 
 METHOD = (
     "Each tool reads the stored .dbf alone (no .cpg) with default settings. Its output is "
-    "compared with the Lazarus values cell by cell at the meaning level: numbers as decimals, "
+    "compared with the Ecto values cell by cell at the meaning level: numbers as decimals, "
     "text exactly, dates as dates. Blank text and null count as the same, because a DBF text "
     "field cannot hold a null. A difference is classified by the rule that reproduces it "
     "(undeclared encoding read as cp1252, digit-only text read as an integer, a number read as "
@@ -555,7 +555,7 @@ def headline_parts(tools: list[dict[str, Any]], lazarus_altered: int | None) -> 
     """The hero headline in two parts: what the tools did, then what Lazarus did (shown two-tone)."""
     worst = worst_tool(tools)
     failed = [t for t in tools if t["status"] != "ok"]
-    lazarus = "Lazarus altered 0." if lazarus_altered == 0 else "Lazarus: no verified certificate yet."
+    lazarus = "Ecto altered 0." if lazarus_altered == 0 else "Ecto: no verified certificate yet."
     if worst is not None and worst["total_altered"] > 0:
         n = worst["total_altered"]
         return f"Standard tools silently altered up to {n:,} {'value' if n == 1 else 'values'}.", lazarus
@@ -564,7 +564,7 @@ def headline_parts(tools: list[dict[str, Any]], lazarus_altered: int | None) -> 
     if failed:
         return f"No tool that read this file altered a value, but {_names(failed)} failed to read it.", lazarus
     if lazarus_altered == 0:
-        return "Standard tools read this file correctly.", "Lazarus agrees: 0 altered."
+        return "Standard tools read this file correctly.", "Ecto agrees: 0 altered."
     return "Standard tools read this file correctly.", lazarus
 
 

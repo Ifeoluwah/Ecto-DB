@@ -1,6 +1,6 @@
 # Ingest security (spec 11)
 
-Spec 11 adds new ways to get files into Lazarus DB: a header peek in the browser, `.cpg` and `.dbt` sidecars, a command line, zip archives and pasted links. This document covers the threat model, every limit and why it has that value, and which inputs are switched on in production.
+Spec 11 adds new ways to get files into Ecto DB: a header peek in the browser, `.cpg` and `.dbt` sidecars, a command line, zip archives and pasted links. This document covers the threat model, every limit and why it has that value, and which inputs are switched on in production.
 
 ## Threat model
 
@@ -18,8 +18,8 @@ Spec 11 adds new ways to get files into Lazarus DB: a header peek in the browser
 | Memory or disk exhaustion (huge uploads, zip bombs, endless downloads) | Size caps on every read. A read never asks for more than one byte past its limit. Zip entries are counted while streaming, and URL bodies are streamed with a hard cap. |
 | Writing outside the extraction folder (zip slip, absolute paths, symlinks) | Every entry name is checked before anything is extracted. Files are written under sanitised base names into a fresh `mkdtemp` folder that is always deleted. Symlink entries are refused. |
 | Nested or disguised archives | Refused by extension and also by the first bytes of the content. |
-| Server-side request forgery from a pasted link | https and port 443 only, plus an exact host allowlist. Lazarus resolves DNS itself, refuses any non-public address, and connects to that exact checked address. Redirects are checked again. |
-| DNS rebinding | The connection goes to the IP Lazarus checked, with SNI and `Host` set to the name. A later DNS answer is never used for that connection. |
+| Server-side request forgery from a pasted link | https and port 443 only, plus an exact host allowlist. Ecto resolves DNS itself, refuses any non-public address, and connects to that exact checked address. Redirects are checked again. |
+| DNS rebinding | The connection goes to the IP Ecto checked, with SNI and `Host` set to the name. A later DNS answer is never used for that connection. |
 | Codec or parser abuse through sidecars | The `.cpg` text is only matched against an allowlist; it is never passed to a codec lookup. Memo pointers are bounds-checked and nothing is read outside the `.dbt`. |
 | Silent data loss or guessing | Every refusal is a clear error naming the file, row, field or offset, and nothing is partially imported without saying so. A zip import lists every per-file failure and every ignored entry. |
 | Leaking file contents into logs | Security events record the type, the reason, the size and the source name or URL, never the contents. Reasons never quote the `.cpg` text. |
@@ -60,8 +60,8 @@ Every limit lives in `backend/app/ingest/limits.py`, and the tests import them f
 ## Rules that are not numbers
 
 - **Header peek (Task A).** It reads two slices in the browser and makes no network call. The file name is rendered as text, and any inconsistency in the header shows "Not a readable .dbf header" with Resurrect disabled.
-- **`.cpg` (Task B).** It must have the same stem as its `.dbf`, ignoring case. Precedence is user override, then `.cpg`, then the header byte, then detection. A declared code page that fails strict decoding refuses the file and names the row and field. A `.cpg` that names a wrong but valid single-byte code page cannot be caught by strict decoding. In that case Lazarus adds a warning when the bytes are also valid UTF-8, and labels the encoding "Sidecar-declared (.cpg)" so the source of the choice is visible.
-- **`.dbt` (Task D).** Lazarus reads only dBASE III memo files with version byte 0x83, where each memo ends at 0x1A 0x1A. It refuses:
+- **`.cpg` (Task B).** It must have the same stem as its `.dbf`, ignoring case. Precedence is user override, then `.cpg`, then the header byte, then detection. A declared code page that fails strict decoding refuses the file and names the row and field. A `.cpg` that names a wrong but valid single-byte code page cannot be caught by strict decoding. In that case Ecto adds a warning when the bytes are also valid UTF-8, and labels the encoding "Sidecar-declared (.cpg)" so the source of the choice is visible.
+- **`.dbt` (Task D).** Ecto reads only dBASE III memo files with version byte 0x83, where each memo ends at 0x1A 0x1A. It refuses:
   - a pointer to block 0 (the header block);
   - a pointer past the end of the file;
   - a pointer that is not a number;

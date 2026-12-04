@@ -1,4 +1,6 @@
-# Lazarus DB
+# Ecto DB
+
+Formerly Lazarus DB, the name used in the demo video.
 
 Resurrect dead dBASE (.dbf) archives into verified PostgreSQL tables with a read-only GraphQL API and safe AI querying, with proof that no record was lost.
 
@@ -12,7 +14,7 @@ Built for Kiroween 2026 (Resurrection category).
 
 - **Hex-to-Soul X-Ray.** The real header bytes, highlighted field by field, with readable field cards, a file anatomy bar and a Findings card: deleted records, text flagged as possible instructions, trailing bytes and leading zeros, each one click from its bytes.
 - **Resurrection Certificate.** Records load into typed Postgres tables with hash-based verification: record counts, a SHA-256 checksum over normalised values, a DBF round-trip export and per-column proofs, recorded in an append-only, hash-chained audit log.
-- **Real-tool benchmark.** The same file read by GDAL (pyogrio), pandas with dbfread and a pandas CSV round trip, compared cell by cell with Lazarus.
+- **Real-tool benchmark.** The same file read by GDAL (pyogrio), pandas with dbfread and a pandas CSV round trip, compared cell by cell with Ecto.
 - **Tamper detection.** Re-verify re-parses the stored source file and names any row and column that no longer match the table.
 - **Ways in.** Upload a `.dbf`, optionally with its `.cpg` code page or dBASE III `.dbt` memo file; paste a link (https, host allowlist and server-side request forgery defences); or import a `.zip` as a project. See [docs/security-ingest.md](docs/security-ingest.md).
 - **Séance Console.** Plain-English questions become one SELECT that passes three guards: a SELECT-only SQL check, the read-only database role with a timeout, and prompt-injection flagging of returned text. Results open as a report with a chart when the rows allow one.
@@ -73,7 +75,7 @@ Production runs on one VM with `docker-compose.prod.yml`, with Caddy serving HTT
 
 ## Verify an export offline
 
-A verified SQL export (Export ▾ › Verified SQL on the Ghost Diff) can be checked without Lazarus, with Python 3.9+ and nothing else installed:
+A verified SQL export (Export ▾ › Verified SQL on the Ghost Diff) can be checked without Ecto, with Python 3.9+ and nothing else installed:
 
 ```
 python tools/verify.py <original.dbf> <table>-verified.sql
@@ -93,7 +95,7 @@ lazarus verify parish.dbf parish-verified.sql
 
 `resurrect` uploads through the public API, waits for verification, writes the certificate JSON (the re-checked proof with the Resurrection Certificate) and prints one summary line. `verify` runs the offline verifier above. Exit codes: 0 verified or PASS, 1 verification failed, 2 usage, network or server error. TLS certificates are always verified (there is no `--insecure`; plain http is accepted only for localhost), redirects are not followed, every request has a timeout (`--timeout`, default 300 s), and an existing `--cert` file is never overwritten without `--force`. No secret is ever taken as an argument; a token, if a server ever needs one, is read from `LAZARUS_TOKEN`.
 
-## Use Lazarus from Kiro (MCP)
+## Use Ecto from Kiro (MCP)
 
 The MCP server (`backend/app/mcp_server/`, FastMCP, stdio) runs inside the backend container and exposes seven tools from the shared guarded tool layer in `backend/app/tools/`:
 
@@ -141,13 +143,13 @@ To check the server without Kiro, run `py backend/scripts/mcp_roundtrip.py` on t
 
 ## Known limits
 
-Lazarus refuses a file it cannot load faithfully, rather than load part of it. The Altar shows a "Lazarus refused this file" card listing each reason.
+Ecto refuses a file it cannot load faithfully, rather than load part of it. The Altar shows a "Ecto refused this file" card listing each reason.
 
-- **Memo sidecars.** Memo (`M`) fields keep their text in a separate `.dbt` (dBASE) or `.fpt` (FoxPro) file. Lazarus reads dBASE III `.dbt` files uploaded with their `.dbf` (when `INGEST_MEMO_DBT` is on; off in production); dBASE IV `.dbt` and FoxPro `.fpt` are refused. A file with memo fields and no `.dbt` is refused, so no memo text is lost silently. The offline verifier (`tools/verify.py`) does not check memo tables yet and says so. General (`G`) and picture (`P`) fields also live in the sidecar and are refused too.
+- **Memo sidecars.** Memo (`M`) fields keep their text in a separate `.dbt` (dBASE) or `.fpt` (FoxPro) file. Ecto reads dBASE III `.dbt` files uploaded with their `.dbf` (when `INGEST_MEMO_DBT` is on; off in production); dBASE IV `.dbt` and FoxPro `.fpt` are refused. A file with memo fields and no `.dbt` is refused, so no memo text is lost silently. The offline verifier (`tools/verify.py`) does not check memo tables yet and says so. General (`G`) and picture (`P`) fields also live in the sidecar and are refused too.
 - **Visual FoxPro and dBASE 7 binary types.** Only `C`, `N`, `F`, `D` and `L` fields are supported. Binary types such as currency (`Y`), integer (`I`), datetime (`T`), double (`B`/`O`), varchar/varbinary (`V`/`Q`), blob (`W`), `_NullFlags` (`0`), timestamp (`@`) and autoincrement (`+`) are refused, with the field name and type letter. Binary fields are never decoded as text.
 - **50 MB per file.** Uploads, pasted links, zip archives, `.dbt` files, demo files and stored source files are limited to 50 MB each.
 - **Wrong header code pages.** The text encoding comes from the header's language-driver byte. Some legacy tools wrote the wrong byte, which can give a decode error or wrong accented letters. Use the Altar's encoding override to choose the code page by hand; the X-Ray then marks the encoding as User-Specified.
-- **A `.cpg` that names a wrong code page.** Strict decoding refuses a `.cpg` whose code page cannot decode the file. A `.cpg` that names a wrong but decodable single-byte code page cannot be detected: Lazarus can only warn (when the bytes are also valid UTF-8) and labels the encoding "Sidecar-declared (.cpg)".
+- **A `.cpg` that names a wrong code page.** Strict decoding refuses a `.cpg` whose code page cannot decode the file. A `.cpg` that names a wrong but decodable single-byte code page cannot be detected: Ecto can only warn (when the bytes are also valid UTF-8) and labels the encoding "Sidecar-declared (.cpg)".
 - **Production inputs.** In production only the `.cpg` sidecar is on; zip import, pasted links and `.dbt` memo files are off (see [docs/security-ingest.md](docs/security-ingest.md)).
 
 ## Roadmap

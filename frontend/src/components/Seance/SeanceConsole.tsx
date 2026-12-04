@@ -37,7 +37,7 @@ function message(err: unknown): string {
     if (err.status === 429) return err.detail;
     return `HTTP ${err.status}: ${err.detail}`;
   }
-  return "Could not reach the Lazarus DB API. Check that the backend is running.";
+  return "Could not reach the Ecto DB API. Check that the backend is running.";
 }
 
 export function outcomeOf(result: SeanceResult): Outcome {

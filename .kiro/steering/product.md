@@ -4,6 +4,8 @@ inclusion: always
 
 # Lazarus DB: product
 
+The product is now called Ecto DB (formerly Lazarus DB). Code identifiers (packages, roles, the `lazarus` CLI, the `lazarus-db` MCP server) keep the old name.
+
 Lazarus DB turns dead `.dbf` and fixed-width archives into verified, queryable APIs. The core promise is resurrection with proof: every record is accounted for, every value is unchanged, and the user can see exactly why that claim holds.
 
 ## Target context

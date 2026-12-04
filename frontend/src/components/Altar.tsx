@@ -75,7 +75,7 @@ function describe(err: unknown): { message: string; hint?: string; reasons?: str
     if (err.status === 429) return { message: err.detail };
     return { message: `The server could not resurrect this file (HTTP ${err.status}). ${err.detail}` };
   }
-  return { message: "Could not reach the Lazarus DB API. Check that the backend is running." };
+  return { message: "Could not reach the Ecto DB API. Check that the backend is running." };
 }
 
 /** One-click samples: the existing demo endpoint and its allowlist (backend demo/router.py DEMO_FILES). */
@@ -147,7 +147,7 @@ export function ProjectStart() {
       rememberProject(p.id, p.name);
       navigate(projectHref(p.id));
     } catch (err) {
-      setError(err instanceof ApiError ? err.detail : "Could not reach the Lazarus DB API.");
+      setError(err instanceof ApiError ? err.detail : "Could not reach the Ecto DB API.");
       setBusy(false);
     }
   };
@@ -388,7 +388,7 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
     const dbts = files.filter((x) => ext(x, ".dbt"));
     const fpt = files.find((x) => ext(x, ".fpt"));
     const others = files.filter((x) => ![".dbf", ".cpg", ".dbt", ".fpt"].some((e) => ext(x, e)));
-    if (fpt) return refuse(`${fpt.name}: FoxPro .fpt memo files are not supported; Lazarus reads only dBASE III .dbt memo files.`);
+    if (fpt) return refuse(`${fpt.name}: FoxPro .fpt memo files are not supported; Ecto reads only dBASE III .dbt memo files.`);
     if (cpgs.length > 0 && !features?.cpg) return refuse(".cpg sidecars are not accepted on this server.");
     if (dbts.length > 0 && !features?.memo_dbt) return refuse(".dbt memo files are not accepted on this server.");
     if (dbfs.length === 0) return refuse(cpgs.length + dbts.length > 0 ? "Choose the .dbf together with its sidecar files." : `${files[0].name} is not a .dbf file.`);
@@ -519,7 +519,7 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
           id="altar-heading"
           className="font-sans text-4xl font-bold leading-none tracking-[0.06em] text-zinc-100 md:text-5xl"
         >
-          LAZARUS <span className="altar-db bg-gradient-to-r from-emerald-300 to-emerald-400 bg-clip-text text-transparent">DB</span>
+          ECTO <span className="altar-db bg-gradient-to-r from-emerald-300 to-emerald-400 bg-clip-text text-transparent">DB</span>
         </h1>
         <p className="mx-auto mt-3 max-w-prose text-base text-zinc-400">
           Raise dead <span className="font-mono text-bone">.dbf</span> archives into verified Postgres tables, with

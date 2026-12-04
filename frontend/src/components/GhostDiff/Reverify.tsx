@@ -3,7 +3,7 @@ import { ApiError, reverify, rewriteHistory, type RewriteHistoryResult, type Rev
 
 function message(err: unknown): string {
   if (err instanceof ApiError) return `HTTP ${err.status}: ${err.detail}`;
-  return "Could not reach the Lazarus DB API.";
+  return "Could not reach the Ecto DB API.";
 }
 
 const show = (v: unknown) => (v === null || v === undefined ? "NULL" : String(v));

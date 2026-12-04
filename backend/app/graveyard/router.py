@@ -70,7 +70,7 @@ def headline(parsed: int, totals: list[dict[str, Any]], verified: int) -> str:
         return ("The graveyard is empty. Add real legacy .dbf files to sample-data/graveyard/ "
                 "to see what standard tools do to them.")
     noun = "archive" if parsed == 1 else "archives"
-    lazarus = "Lazarus: 0." if verified == parsed else f"Lazarus: 0 in the {verified} resurrected and verified so far."
+    lazarus = "Ecto: 0." if verified == parsed else f"Ecto: 0 in the {verified} resurrected and verified so far."
     worst = worst_tool(totals)
     if worst is None:
         return f"Across {parsed} real {noun}, no standard tool could read them with default settings. {lazarus}"

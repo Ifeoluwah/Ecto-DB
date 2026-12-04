@@ -12,7 +12,7 @@ describe("Ghost Diff page", () => {
     serveGhost();
     render(<GhostDiffPage id={ID} />);
     const worst = Math.max(...REAL_TOOLS.tools.filter((t) => t.status === "ok").map((t) => t.total_altered ?? 0));
-    expect(await screen.findByTestId("real-headline")).toHaveTextContent(`Standard tools altered ${worst.toLocaleString("en-US")} values. Lazarus: 0.`);
+    expect(await screen.findByTestId("real-headline")).toHaveTextContent(`Standard tools altered ${worst.toLocaleString("en-US")} values. Ecto: 0.`);
     expect(screen.getByTestId("real-eyebrow")).toHaveTextContent("Benchmark · default settings · no .cpg");
     expect(screen.queryByText(/Given the \.dbf alone/)).not.toBeInTheDocument();
     expect(screen.getByTestId("cells-compared")).toHaveTextContent(/cells compared$/);
@@ -90,7 +90,7 @@ describe("Ghost Diff page", () => {
     expect(screen.getByRole("button", { name: "2*" })).toHaveAttribute("aria-pressed", "true");
     // Row 2 is flagged deleted and the tools that ran left it out, so every field counts
     expect(screen.getByTestId("dropped-note")).toHaveTextContent(
-      "Row 2 is flagged deleted in the source: GDAL (pyogrio) and pandas CSV round trip left it out. Lazarus keeps it, flagged.",
+      "Row 2 is flagged deleted in the source: GDAL (pyogrio) and pandas CSV round trip left it out. Ecto keeps it, flagged.",
     );
     expect(screen.getByRole("radio", { name: "Fields a real tool altered (2)" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Next affected record →" })).toBeDisabled();

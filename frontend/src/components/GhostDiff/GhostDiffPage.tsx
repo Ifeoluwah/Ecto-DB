@@ -35,7 +35,7 @@ type State =
 
 function message(err: unknown): string {
   if (err instanceof ApiError) return err.status === 409 ? err.detail : `HTTP ${err.status}: ${err.detail}`;
-  return "Could not reach the Lazarus DB API.";
+  return "Could not reach the Ecto DB API.";
 }
 
 /** A project's files as picker choices (spec 10 R5.2). */

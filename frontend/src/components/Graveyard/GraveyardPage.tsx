@@ -8,7 +8,7 @@ import { RefusalCard } from "../RefusalCard";
 
 function message(err: unknown): string {
   if (err instanceof ApiError) return err.status === 429 ? err.detail : `HTTP ${err.status}: ${err.detail}`;
-  return "Could not reach the Lazarus DB API.";
+  return "Could not reach the Ecto DB API.";
 }
 
 function Tomb({ a, onOpen, busy }: { a: GraveyardArchive; onOpen: (a: GraveyardArchive) => void; busy: boolean }) {
@@ -120,7 +120,7 @@ export function GraveyardPage() {
       {data && (
         <>
           <section className="panel space-y-3 p-6" aria-labelledby="graveyard-headline">
-            <Badge tone="neutral" title="GDAL and pandas run with default settings on each .dbf alone, compared with Lazarus cell by cell">
+            <Badge tone="neutral" title="GDAL and pandas run with default settings on each .dbf alone, compared with Ecto cell by cell">
               {data.label}
             </Badge>
             <h2 id="graveyard-headline" data-testid="graveyard-headline" className="text-2xl font-medium tracking-tight leading-snug text-bone">

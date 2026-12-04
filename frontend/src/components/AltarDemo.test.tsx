@@ -12,7 +12,7 @@ describe("Altar landing", () => {
   it("shows the wordmark, promise and sigil drop zone", () => {
     mockFetch({});
     render(<Altar onResurrected={() => {}} />);
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("LAZARUS DB");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("ECTO DB");
     expect(screen.getByText(/proof that no record was lost/)).toBeInTheDocument();
     const zone = screen.getByTestId("drop-zone");
     expect(zone.querySelector("svg")).not.toBeNull();

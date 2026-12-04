@@ -208,10 +208,10 @@ def test_headline_picks_the_worst_tool() -> None:
              _fake("dbf", "pandas with dbfread", status="error")]
     assert worst_tool(tools)["tool"] == "csv"
     # Two parts: the tools (the worst one's real count), then Lazarus
-    assert headline_parts(tools, 0) == ("Standard tools silently altered up to 14,798 values.", "Lazarus altered 0.")
-    assert headline(tools, 0) == "Standard tools silently altered up to 14,798 values. Lazarus altered 0."
+    assert headline_parts(tools, 0) == ("Standard tools silently altered up to 14,798 values.", "Ecto altered 0.")
+    assert headline(tools, 0) == "Standard tools silently altered up to 14,798 values. Ecto altered 0."
     assert headline_parts([_fake("gdal", "GDAL", total=1)], None) == (
-        "Standard tools silently altered up to 1 value.", "Lazarus: no verified certificate yet.")
+        "Standard tools silently altered up to 1 value.", "Ecto: no verified certificate yet.")
     # A tie goes to the first tool in TOOLS order
     assert worst_tool([_fake("a", "A", total=5), _fake("b", "B", total=5)])["tool"] == "a"
     assert proof(tools)["tool"] == "csv"
@@ -219,16 +219,16 @@ def test_headline_picks_the_worst_tool() -> None:
 
 def test_headline_when_nothing_was_altered_or_tools_failed() -> None:
     clean = [_fake("gdal", "GDAL"), _fake("csv", "a pandas CSV round trip")]
-    assert headline(clean, 0) == "Standard tools read this file correctly. Lazarus agrees: 0 altered."
-    assert headline(clean, None) == "Standard tools read this file correctly. Lazarus: no verified certificate yet."
+    assert headline(clean, 0) == "Standard tools read this file correctly. Ecto agrees: 0 altered."
+    assert headline(clean, None) == "Standard tools read this file correctly. Ecto: no verified certificate yet."
     assert proof(clean) is None
     partly = [_fake("gdal", "GDAL"), _fake("dbf", "pandas with dbfread", status="error")]
     assert headline_parts(partly, 0) == (
-        "No tool that read this file altered a value, but pandas with dbfread failed to read it.", "Lazarus altered 0.")
+        "No tool that read this file altered a value, but pandas with dbfread failed to read it.", "Ecto altered 0.")
     failed = [_fake("gdal", "GDAL", status="error"), _fake("dbf", "pandas with dbfread", status="error")]
     assert worst_tool(failed) is None and proof(failed) is None
     assert headline_parts(failed, 0) == (
-        "No standard tool could read this file with default settings.", "Lazarus altered 0.")
+        "No standard tool could read this file with default settings.", "Ecto altered 0.")
 
 
 def test_subline_reflects_the_cpg() -> None:
@@ -330,7 +330,7 @@ async def test_census_end_to_end(ctx) -> None:  # noqa: F811
     worst = max((t for t in body["tools"] if t["status"] == "ok"), key=lambda t: t["total_altered"])
     assert body["worst_tool"] == worst["tool"]
     assert body["headline_parts"] == [
-        f"Standard tools silently altered up to {worst['total_altered']:,} values.", "Lazarus altered 0."
+        f"Standard tools silently altered up to {worst['total_altered']:,} values.", "Ecto altered 0."
     ]
     assert body["headline"] == " ".join(body["headline_parts"])
     # The encoding each tool reports reading the .dbf with (no .cpg), and dbfread's real error type

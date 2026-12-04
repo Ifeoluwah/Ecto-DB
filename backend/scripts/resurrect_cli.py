@@ -98,7 +98,7 @@ def report(path: Path, cert: dict[str, Any], findings: dict[str, Any], out: Text
     v = cert["verification"]
     pt = cert.get("property_tests") or {}
     lines = [
-        f"Lazarus DB: resurrected {path.name}",
+        f"Ecto DB: resurrected {path.name}",
         f"  table:           resurrected.{cert['table_name']}",
         f"  resurrection id: {cert['resurrection_id']}",
         f"  rows loaded:     {cert['row_count']}",

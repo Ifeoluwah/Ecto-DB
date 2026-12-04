@@ -27,7 +27,7 @@ export const Header = forwardRef<HTMLButtonElement, {
     <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-crypt/90 backdrop-blur">
       <div className="mx-auto flex h-14 max-w-[1680px] items-center gap-6 px-6">
         <a href="#/altar" className="shrink-0 whitespace-nowrap font-sans text-base font-bold tracking-[0.3em] text-bone">
-          LAZARUS <span className="text-ghost">DB</span>
+          ECTO <span className="text-ghost">DB</span>
         </a>
         <div className="flex min-w-0 flex-1 justify-center overflow-x-auto">
           <Nav route={route} current={current} />

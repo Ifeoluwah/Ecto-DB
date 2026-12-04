@@ -229,7 +229,7 @@ function LazarusRow({ status }: { status: ReturnType<typeof lazarusStatus> }) {
   const tone = status.tone === "pass" ? "text-ghost" : status.tone === "fail" ? "text-blood" : "text-zinc-400";
   return (
     <tr className="border-t border-white/5 bg-emerald-500/[0.06]" data-testid="lazarus-row" data-state={status.tone}>
-      <td className="whitespace-nowrap py-2.5 pl-4 pr-3 text-sm font-medium text-bone">Lazarus DB</td>
+      <td className="whitespace-nowrap py-2.5 pl-4 pr-3 text-sm font-medium text-bone">Ecto DB</td>
       <td className={`py-2.5 pr-3 text-xs ${tone}`} data-testid="lazarus-detail" title={"title" in status ? status.title : undefined}>
         {status.detail}
       </td>
@@ -262,7 +262,7 @@ function SampleDiff({ data }: { data: RealToolsData }) {
       <div className="min-w-0 border-t border-white/[0.06] bg-emerald-500/[0.06] px-4 py-3 sm:border-l sm:border-t-0">
         <p className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-zinc-400" data-testid="lazarus-side">
           <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
-          Lazarus · {encodingLabel(data.lazarus_encoding)} · row {n(ex.row)}
+          Ecto · {encodingLabel(data.lazarus_encoding)} · row {n(ex.row)}
           {ex.column ? ` · ${ex.column.toUpperCase()}` : ""}
         </p>
         <p className="mt-1 truncate font-mono text-base text-ghost" data-testid="lazarus-value" title={visible(ex.lazarus)}>
@@ -304,7 +304,7 @@ const compact = (x: number) => new Intl.NumberFormat("en", { notation: "compact"
 export function RealToolsHero({ data, verification = null }: { data: RealToolsData; verification?: ProofState | null }) {
   const [backendTools, backendLazarus] = data.headline_parts ?? [data.headline, ""];
   const tools = toolsHeadline(data, backendTools);
-  const lazarus = data.lazarus_altered === 0 ? "Lazarus: 0." : backendLazarus;
+  const lazarus = data.lazarus_altered === 0 ? "Ecto: 0." : backendLazarus;
   const cells = data.records * data.fields;
   const max = Math.max(0, ...data.tools.filter((t) => t.status === "ok").map((t) => t.total_altered ?? 0));
   const status = lazarusStatus(verification, data.lazarus_altered);
@@ -317,7 +317,7 @@ export function RealToolsHero({ data, verification = null }: { data: RealToolsDa
         <span
           className="shrink-0 rounded border border-white/10 bg-white/[0.03] px-1.5 py-px font-mono text-[11px] tabular-nums text-zinc-400"
           data-testid="cells-compared"
-          title={`${n(cells)} cells: ${n(data.records)} records × ${n(data.fields)} fields, compared with Lazarus cell by cell`}
+          title={`${n(cells)} cells: ${n(data.records)} records × ${n(data.fields)} fields, compared with Ecto cell by cell`}
         >
           {compact(cells)} cells compared
         </span>
@@ -335,7 +335,7 @@ export function RealToolsHero({ data, verification = null }: { data: RealToolsDa
         </h2>
       </div>
       <div className="overflow-x-auto rounded-lg border border-white/[0.06] bg-well">
-        <table className="w-full border-collapse" aria-label="Tools compared with Lazarus">
+        <table className="w-full border-collapse" aria-label="Tools compared with Ecto">
           <thead>
             <tr className="text-left text-[11px] uppercase tracking-wider text-zinc-400">
               <th scope="col" className="py-2 pl-4 pr-3 font-medium">Tool</th>

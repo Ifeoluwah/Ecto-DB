@@ -1,4 +1,4 @@
-# Deploying Lazarus DB
+# Deploying Ecto DB
 
 Production runs on one Ubuntu 24.04 VM with `docker-compose.prod.yml`. The steps below are for a Google Cloud e2-medium (x86, 4 GB RAM), with Docker already installed via `get.docker.com`. The example host is `34-39-122-134.sslip.io`, which resolves to `34.39.122.134`.
 

@@ -22,7 +22,7 @@ from ..tools.guarded_query import GuardedQueryError, guarded_query as _guarded_q
 logger = logging.getLogger(__name__)
 
 INSTRUCTIONS = """\
-Lazarus DB resurrects legacy dBASE (.dbf) files into typed Postgres tables in
+Ecto DB (formerly Lazarus DB) resurrects legacy dBASE (.dbf) files into typed Postgres tables in
 schema `resurrected`, with hash-based verification recorded in an append-only,
 hash-chained audit log.
 

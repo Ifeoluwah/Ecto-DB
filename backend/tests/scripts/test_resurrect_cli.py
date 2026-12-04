@@ -112,7 +112,7 @@ def test_argv_path_uploads_and_prints_findings(api) -> None:
 def test_stdin_json_path_relative_to_repo(api) -> None:
     code, out, err = _run(stdin_text=json.dumps({"file": "sample-data/injection_fixture.dbf"}))
     assert code == 0, err
-    assert "Lazarus DB: resurrected injection_fixture.dbf" in out
+    assert "Ecto DB: resurrected injection_fixture.dbf" in out
 
 
 def test_api_error_exits_1(api) -> None:

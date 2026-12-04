@@ -1,12 +1,12 @@
 # The canonical form and table checksum
 
-Lazarus DB's hash-based verification rests on one number per resurrected table: the **table checksum**. It is the SHA-256 of a single, exactly specified serialisation (the canonical form) of every record. Lazarus computes it twice:
+Ecto DB's hash-based verification rests on one number per resurrected table: the **table checksum**. It is the SHA-256 of a single, exactly specified serialisation (the canonical form) of every record. Ecto computes it twice:
 - from the records it parsed out of the `.dbf`;
 - from the table it reads back out of Postgres.
 
 The two must be equal for the Resurrection Certificate to pass the checksum check.
 
-This page is the complete specification. [`tools/verify.py`](../tools/verify.py) is an independent implementation in about 350 lines of standard-library Python, sharing no code with Lazarus. Anyone can write another one from this page.
+This page is the complete specification. [`tools/verify.py`](../tools/verify.py) is an independent implementation in about 350 lines of standard-library Python, sharing no code with Ecto. Anyone can write another one from this page.
 
 ## 1. Records from the `.dbf`
 
@@ -24,7 +24,7 @@ This page is the complete specification. [`tools/verify.py`](../tools/verify.py)
 - Byte 0 of each record is the deletion flag: `*` means deleted. Deleted records are kept, never dropped.
 - Fields follow in descriptor order, each `length` bytes wide.
 
-**Decoding.** Each field's bytes are decoded strictly with the file's encoding, and a byte that does not decode is an error, never a replacement character. The verified SQL export records the encoding in its header (`-- Encoding: cp1252 (Header-Extracted)`). Lazarus resolves it in this order:
+**Decoding.** Each field's bytes are decoded strictly with the file's encoding, and a byte that does not decode is an error, never a replacement character. The verified SQL export records the encoding in its header (`-- Encoding: cp1252 (Header-Extracted)`). Ecto resolves it in this order:
 1. an override chosen at upload;
 2. the language-driver byte (offset 29), if it is a known code page;
 3. strict UTF-8, if the record bytes decode as UTF-8 and contain any byte above `0x7F`;

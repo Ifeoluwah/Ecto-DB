@@ -17,8 +17,8 @@ describe("Real tools hero", () => {
     render(<RealToolsHero data={REAL_TOOLS} verification={READY} />);
     // N is the most any one tool altered, from the data
     const worst = Math.max(...REAL_TOOLS.tools.filter((t) => t.status === "ok").map((t) => t.total_altered ?? 0));
-    expect(screen.getByTestId("real-headline")).toHaveTextContent(`Standard tools altered ${worst.toLocaleString("en-US")} values. Lazarus: 0.`);
-    expect(screen.getByTestId("real-headline-lazarus")).toHaveTextContent("Lazarus: 0.");
+    expect(screen.getByTestId("real-headline")).toHaveTextContent(`Standard tools altered ${worst.toLocaleString("en-US")} values. Ecto: 0.`);
+    expect(screen.getByTestId("real-headline-lazarus")).toHaveTextContent("Ecto: 0.");
     expect(screen.getByTestId("real-headline-lazarus").className).toContain("text-ghost");
     // The .cpg line is the card's eyebrow, from the settings the tools ran with; no separate subline
     expect(screen.getByTestId("real-eyebrow")).toHaveTextContent("Benchmark · default settings · no .cpg");
@@ -138,13 +138,13 @@ describe("Real tools hero", () => {
     expect(screen.getByTestId("tool-side")).toHaveTextContent(`${tool.name} · ${tool.encoding_used}`);
     expect(screen.getByTestId("tool-side")).not.toHaveTextContent("default");
     expect(screen.getByTestId("tool-value")).toHaveTextContent(String(ex.tool));
-    expect(screen.getByTestId("lazarus-side")).toHaveTextContent(`Lazarus · UTF-8 · row ${ex.row} · NAME`);
+    expect(screen.getByTestId("lazarus-side")).toHaveTextContent(`Ecto · UTF-8 · row ${ex.row} · NAME`);
     expect(screen.getByTestId("lazarus-value")).toHaveTextContent(String(ex.lazarus));
   });
 
   it("says so when no tool altered anything (0), with no sample diff", () => {
     render(<RealToolsHero data={REAL_TOOLS_CLEAN} verification={READY} />);
-    expect(screen.getByTestId("real-headline")).toHaveTextContent("Standard tools read this file correctly. Lazarus: 0.");
+    expect(screen.getByTestId("real-headline")).toHaveTextContent("Standard tools read this file correctly. Ecto: 0.");
     expect(screen.getByTestId("real-eyebrow")).toHaveTextContent("Benchmark · default settings · with .cpg"); // these tools had the .cpg
     expect(screen.queryByTestId("proof-bar")).not.toBeInTheDocument();
     for (const t of REAL_TOOLS_CLEAN.tools) {
@@ -158,7 +158,7 @@ describe("Real tools hero", () => {
   it("uses no fixed numbers, versions, errors or samples: change the data and the hero follows", () => {
     const changed: RealTools = {
       ...REAL_TOOLS,
-      headline_parts: ["Standard tools silently altered up to 12,345 values.", "Lazarus altered 0."],
+      headline_parts: ["Standard tools silently altered up to 12,345 values.", "Ecto altered 0."],
       worst_tool: "gdal",
       lazarus_encoding: "cp850",
       records: 777,
@@ -172,20 +172,20 @@ describe("Real tools hero", () => {
       ),
     };
     render(<RealToolsHero data={changed} verification={READY} />);
-    expect(screen.getByTestId("real-headline")).toHaveTextContent("Standard tools altered 12,345 values. Lazarus: 0.");
+    expect(screen.getByTestId("real-headline")).toHaveTextContent("Standard tools altered 12,345 values. Ecto: 0.");
     const gdal = screen.getByTestId("real-tool-gdal");
     expect(within(gdal).getByTestId("tool-info").getAttribute("title")).toContain("GDAL 9.9.9 · pyogrio 9.9");
     expect(within(gdal).getByTestId("pill-number_format")).toHaveTextContent("12,345 numbers reformatted");
     expect(within(gdal).getByTestId("tool-total")).toHaveTextContent("12,345 altered");
     expect(within(gdal).getByTestId("tool-bar")).toHaveAttribute("data-share", "100.00");
     expect(screen.getByTestId("tool-side")).toHaveTextContent("GDAL (pyogrio) · CP437");
-    expect(screen.getByTestId("lazarus-side")).toHaveTextContent("Lazarus · cp850 · row 41 · FIPS");
+    expect(screen.getByTestId("lazarus-side")).toHaveTextContent("Ecto · cp850 · row 41 · FIPS");
     const err = within(screen.getByTestId("real-tool-dbfread_pandas")).getByTestId("tool-error");
     expect(err).toHaveTextContent("ValueError");
     expect(err).toHaveAttribute("title", "ValueError: bad header");
     // Footer: 777 × 9 = 6,993 cells, compact, with the exact count on hover
     expect(screen.getByTestId("cells-compared")).toHaveTextContent("7K cells compared");
-    expect(screen.getByTestId("cells-compared")).toHaveAttribute("title", "6,993 cells: 777 records × 9 fields, compared with Lazarus cell by cell");
+    expect(screen.getByTestId("cells-compared")).toHaveAttribute("title", "6,993 cells: 777 records × 9 fields, compared with Ecto cell by cell");
   });
 
   it("carries no naive-import or forbidden wording, tooltips included", () => {

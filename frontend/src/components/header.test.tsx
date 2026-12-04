@@ -41,7 +41,7 @@ describe("unified header", () => {
     const header = screen.getByRole("banner");
     expect(header.className).toContain("border-white/[0.08]");
     expect(header.firstElementChild!.className).toContain("h-14");
-    expect(within(header).getByRole("link", { name: "LAZARUS DB" })).toBeInTheDocument();
+    expect(within(header).getByRole("link", { name: "ECTO DB" })).toBeInTheDocument();
     expect(within(within(header).getByRole("navigation", { name: "Main" })).getAllByRole("link")).toHaveLength(4);
     expect(within(header).getByRole("list", { name: "System status" })).toBeInTheDocument();
     // Count: sources, not uploads, and not test runs (parish + ledger)

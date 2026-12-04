@@ -134,7 +134,7 @@ def simulate(parse: ParseResult, normalised: NormalisedResult) -> dict[str, Any]
 
 
 def headline(total: int, lazarus_altered: int | None) -> str:
-    lazarus = "Lazarus: 0." if lazarus_altered == 0 else "Lazarus: no verified certificate yet."
+    lazarus = "Ecto: 0." if lazarus_altered == 0 else "Ecto: no verified certificate yet."
     if total == 0:
         return f"Naive import: no values would be altered. {lazarus}"
     noun = "value" if total == 1 else "values"

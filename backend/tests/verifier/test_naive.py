@@ -75,14 +75,14 @@ def test_declared_encoding_and_nothing_to_break() -> None:
     assert result["undeclared_encoding"] is False
     assert result["naive_altered_total"] == 0
     assert all(r["count"] == 0 for r in result["rules"])
-    assert headline(0, 0) == "Naive import: no values would be altered. Lazarus: 0."
+    assert headline(0, 0) == "Naive import: no values would be altered. Ecto: 0."
     assert result["affected_rows"] == [] and result["affected_row_count"] == 0
 
 
 def test_headline_wording() -> None:
-    assert headline(7, 0) == "Naive import: 7 values silently altered. Lazarus: 0."
-    assert headline(1, 0) == "Naive import: 1 value silently altered. Lazarus: 0."
-    assert headline(12345, None) == "Naive import: 12,345 values silently altered. Lazarus: no verified certificate yet."
+    assert headline(7, 0) == "Naive import: 7 values silently altered. Ecto: 0."
+    assert headline(1, 0) == "Naive import: 1 value silently altered. Ecto: 0."
+    assert headline(12345, None) == "Naive import: 12,345 values silently altered. Ecto: no verified certificate yet."
 
 
 def test_pii_redacted_in_examples() -> None:
@@ -112,7 +112,7 @@ async def test_endpoint_on_census(ctx) -> None:  # noqa: F811
         assert ex["naive"] == str(int(ex["lazarus"])) and ex["naive"] != ex["lazarus"]
     assert body["lazarus_altered"] == 0
     assert body["headline"] == (
-        f"Naive import: {body['naive_altered_total']:,} values silently altered. Lazarus: 0."
+        f"Naive import: {body['naive_altered_total']:,} values silently altered. Ecto: 0."
     )
 
 
@@ -123,4 +123,4 @@ async def test_endpoint_without_certificate(ctx, loaded) -> None:  # noqa: F811
         body = (await c.get(f"/api/resurrections/{lr.resurrection_id}/naive")).json()
     assert body["naive_altered_total"] == 7
     assert body["lazarus_altered"] is None
-    assert body["headline"].endswith("Lazarus: no verified certificate yet.")
+    assert body["headline"].endswith("Ecto: no verified certificate yet.")

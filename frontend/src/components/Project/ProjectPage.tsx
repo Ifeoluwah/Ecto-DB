@@ -13,13 +13,13 @@ type UploadRow = { key: string; name: string; state: UploadState; detail?: strin
 
 function message(err: unknown): string {
   if (err instanceof ApiError) return err.status === 429 ? err.detail : `HTTP ${err.status}: ${err.detail}`;
-  return "Could not reach the Lazarus DB API.";
+  return "Could not reach the Ecto DB API.";
 }
 
 const n = (v: number) => v.toLocaleString("en-GB");
 const plural = (v: number, one: string, many = `${one}s`) => `${n(v)} ${v === 1 ? one : many}`;
 
-/** "N files · R records · V of N verified · tools would have altered T values · Lazarus 0", all from the API. */
+/** "N files · R records · V of N verified · tools would have altered T values · Ecto 0", all from the API. */
 export function TotalsStrip({ project }: { project: Project }) {
   const t = project.totals;
   const parts: { text: string; tone?: string; testid: string }[] = [
@@ -39,8 +39,8 @@ export function TotalsStrip({ project }: { project: Project }) {
     );
     parts.push(
       t.lazarus_altered === 0
-        ? { text: "Lazarus 0", tone: "text-emerald-300", testid: "total-lazarus" }
-        : { text: "Lazarus: not every file verified", tone: "text-amber-300", testid: "total-lazarus" },
+        ? { text: "Ecto 0", tone: "text-emerald-300", testid: "total-lazarus" }
+        : { text: "Ecto: not every file verified", tone: "text-amber-300", testid: "total-lazarus" },
     );
   }
   return (

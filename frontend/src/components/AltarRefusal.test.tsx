@@ -8,10 +8,10 @@ import { tinyDbf } from "../test/dbfFixture";
 
 const REASONS = [
   "Field AMOUNT is type 'Y' (Visual FoxPro currency), not supported yet",
-  "Field NOTES is type 'M' (memo): its text lives in a separate .dbt (dBASE) or .fpt (FoxPro) file. Upload the dBASE III .dbt with the same name alongside the .dbf to load it (FoxPro .fpt is not supported); without it Lazarus refuses the file rather than lose that text silently",
+  "Field NOTES is type 'M' (memo): its text lives in a separate .dbt (dBASE) or .fpt (FoxPro) file. Upload the dBASE III .dbt with the same name alongside the .dbf to load it (FoxPro .fpt is not supported); without it Ecto refuses the file rather than lose that text silently",
 ];
 
-describe("Lazarus refused this file", () => {
+describe("Ecto refused this file", () => {
   it("shows a refusal card on the Altar listing each reason", async () => {
     mockFetch({
       "POST /api/resurrect": {
@@ -24,7 +24,7 @@ describe("Lazarus refused this file", () => {
     await userEvent.click(screen.getByRole("button", { name: "Resurrect" }));
     const card = await screen.findByTestId("refusal-card");
     expect(card).toHaveAttribute("role", "alert");
-    expect(card).toHaveTextContent("Lazarus refused this file: ledger.dbf");
+    expect(card).toHaveTextContent("Ecto refused this file: ledger.dbf");
     expect(within(card).getAllByTestId("refusal-reason").map((r) => r.textContent)).toEqual(REASONS);
     expect(card).toHaveTextContent("Nothing was loaded.");
     expect(screen.queryByText("Resurrection failed")).not.toBeInTheDocument();
@@ -45,7 +45,7 @@ describe("Lazarus refused this file", () => {
     render(<GraveyardPage />);
     const tomb = await screen.findByTestId("tomb");
     expect(tomb).toHaveAttribute("data-state", "refused");
-    expect(within(tomb).getByTestId("refusal-card")).toHaveTextContent("Lazarus refused this file: vfp.dbf");
+    expect(within(tomb).getByTestId("refusal-card")).toHaveTextContent("Ecto refused this file: vfp.dbf");
     expect(within(tomb).getByTestId("refusal-reason")).toHaveTextContent("type 'Y' (Visual FoxPro currency)");
   });
 });

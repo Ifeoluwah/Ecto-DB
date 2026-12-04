@@ -755,3 +755,12 @@
 - **What Kiro did:** Altar.tsx: followImport(result) after both zip paths: setCurrentProject(project_id), then setCurrent(first result with status resurrected and round_trip_verified, its resurrection_id) or null. Tests: AltarUrl.test.tsx (link: project + first verified file; none verified: project only), AltarZip.test.tsx asserts the same for an upload. npm test 37 files passed; production images built.
 - **Correction:** Zip imports showed their result card but left no current project or file, so the other tabs had nothing to follow.
 - **Kiro feature used:** chat
+
+## Rename product to Ecto DB (visible branding only)
+
+### 2026-12-04 21:49
+- **User prompt:** Rename the product from Lazarus DB to Ecto DB, user-visible branding only; keep every identifier (packages, DB roles/schemas, Docker names, env vars, CLI, MCP server, agent, power, routes, storage keys, verify.py output).
+- **What Kiro did:** Visible text in the frontend (title, header and Altar logo, API errors, Ghost Diff, Graveyard, projects, refusal card) and the backend strings the UI shows (headlines, refusal reasons, OpenAPI title, MCP instructions prose, file-drop hook output); README (title plus 'Formerly Lazarus DB' line), DEPLOY.md, docs/canonical-form.md, docs/security-ingest.md; one line in product.md. Tests updated to expect Ecto. Backend 572+86+52 passed; vitest 326 passed; npm run build OK; production images built.
+- **Kept on purpose:** export file contents (SQL header, Parquet note and lazarus.* keys, manifest labels) as machine-read formats; the fetch User-Agent; repo URLs/paths; code comments.
+- **Correction:** none
+- **Kiro feature used:** chat, steering

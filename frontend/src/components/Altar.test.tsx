@@ -87,7 +87,7 @@ describe("Altar", () => {
     render(<Altar onResurrected={() => {}} />);
     await pick(dbf());
     await userEvent.click(screen.getByRole("button", { name: "Resurrect" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Could not reach the Lazarus DB API");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not reach the Ecto DB API");
   });
 
   it("rejects a non-.dbf file before uploading", async () => {

@@ -104,7 +104,7 @@ async def test_two_archives_and_one_click_resurrection(pools, sample_dir) -> Non
     assert "naive" not in repr(before).lower()
     assert before["headline"] == (
         "Across 2 real archives, a pandas CSV round trip (default settings) silently altered 5 values. "
-        "Lazarus: 0 in the 0 resurrected and verified so far."
+        "Ecto: 0 in the 0 resurrected and verified so far."
     )
 
     assert made["reused"] is False and made["verification"]["round_trip_verified"] is True

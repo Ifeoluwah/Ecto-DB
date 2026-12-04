@@ -118,7 +118,7 @@ def field_refusal(name: str, ftype: str) -> str:
         return (
             f"Field {name} is type 'M' (memo): its text lives in a separate .dbt (dBASE) or .fpt (FoxPro) "
             "file. Upload the dBASE III .dbt with the same name alongside the .dbf to load it (FoxPro .fpt is not "
-            "supported); without it Lazarus refuses the file rather than lose that text silently"
+            "supported); without it Ecto refuses the file rather than lose that text silently"
         )
     hint = DIALECT_HINTS.get(ftype, "unknown dialect")
     shown = ftype if ftype.isprintable() and ftype.strip() else f"0x{ord(ftype):02X}"

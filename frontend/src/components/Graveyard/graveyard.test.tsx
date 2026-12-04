@@ -21,7 +21,7 @@ const TWO: Graveyard = {
   worst_tool: "csv_round_trip",
   real_altered_total: 5,
   verified_count: 1,
-  headline: "Across 2 real archives, a pandas CSV round trip (default settings) silently altered 5 values. Lazarus: 0 in the 1 resurrected and verified so far.",
+  headline: "Across 2 real archives, a pandas CSV round trip (default settings) silently altered 5 values. Ecto: 0 in the 1 resurrected and verified so far.",
   archives: [
     { filename: "ledger.DBF", demo_name: "graveyard:ledger.DBF", bytes: 100, error: null, era: "1997-03-14",
       encoding: "cp850", encoding_source: "Header-Extracted", record_count: 2,

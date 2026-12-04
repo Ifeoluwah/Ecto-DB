@@ -67,7 +67,7 @@ describe("project page", () => {
     render(<ProjectPage id={PID} />);
     expect(await screen.findByRole("heading", { name: "Parish & ledger" })).toBeInTheDocument();
     expect(screen.getByTestId("project-totals")).toHaveTextContent(
-      "2 files · 5 records · 2 of 2 verified · tools would have altered 5 values · Lazarus 0",
+      "2 files · 5 records · 2 of 2 verified · tools would have altered 5 values · Ecto 0",
     );
     const rows = screen.getAllByTestId("project-file-row");
     expect(rows.map((r) => within(r).getByRole("link").textContent)).toEqual(["parish.dbf", "ledger.dbf"]);
@@ -96,8 +96,8 @@ describe("project page", () => {
     mockFetch({ [`GET /api/projects/${PID}`]: { status: 200, body: p } });
     render(<ProjectPage id={PID} />);
     const strip = await screen.findByTestId("project-totals");
-    expect(strip).toHaveTextContent("2 files · 1,234 records · 1 of 2 verified · comparing standard tools on 1 file… · Lazarus: not every file verified");
-    expect(strip).not.toHaveTextContent("Lazarus 0");
+    expect(strip).toHaveTextContent("2 files · 1,234 records · 1 of 2 verified · comparing standard tools on 1 file… · Ecto: not every file verified");
+    expect(strip).not.toHaveTextContent("Ecto 0");
     const rows = screen.getAllByTestId("project-file-row");
     expect(within(rows[1]).getByTestId("dot-certificate")).toHaveAttribute("data-state", "fail");
     expect(rows[1]).toHaveTextContent("comparing…");

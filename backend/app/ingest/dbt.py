@@ -41,12 +41,12 @@ def check_memo_file(dbt: bytes, version: int) -> None:
     if version in OTHER_MEMO_DIALECTS:
         raise MemoError(
             f"the .dbf is {OTHER_MEMO_DIALECTS[version]} (version byte 0x{version:02X}); "
-            "Lazarus reads only dBASE III memo files (.dbt with version byte 0x83)"
+            "Ecto reads only dBASE III memo files (.dbt with version byte 0x83)"
         )
     if version != DBASE3_MEMO_VERSION:
         raise MemoError(
             f"the .dbf has memo fields but version byte 0x{version:02X}, not 0x83 (dBASE III with memo); "
-            "Lazarus reads only dBASE III memo files"
+            "Ecto reads only dBASE III memo files"
         )
     if len(dbt) > DBT_MAX_BYTES:
         raise MemoError(f"the .dbt is {len(dbt):,} bytes; the limit is {DBT_MAX_BYTES:,}")
@@ -72,7 +72,7 @@ def read_memo(dbt: bytes, block: int, where: str) -> bytes:
     if offset >= len(dbt):
         raise MemoError(f"{where}: memo pointer block {block} (offset {offset:,}) is past the end of the .dbt ({len(dbt):,} bytes)")
     if dbt[offset:offset + 4] == DBASE4_BLOCK_MARK:
-        raise MemoError(f"{where}: the memo at offset {offset:,} is a dBASE IV memo block; Lazarus reads only dBASE III .dbt files")
+        raise MemoError(f"{where}: the memo at offset {offset:,} is a dBASE IV memo block; Ecto reads only dBASE III .dbt files")
     limit = min(len(dbt), offset + MEMO_MAX_VALUE_BYTES + len(TERMINATOR))
     end = dbt.find(TERMINATOR, offset, limit)
     if end == -1:
