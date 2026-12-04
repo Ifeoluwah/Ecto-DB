@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
 import { ApiError, createProject, demoResurrect, getDemoProject, getDemoSamples, resurrect, type DemoSample } from "../api";
+import { declaredText, peekFile, UNREADABLE, type Peek } from "../lib/peek";
 import { rememberProject } from "../lib/projects";
+import { formatHeaderDate } from "../lib/time";
 import { navigate, projectHref } from "../router";
 import { RefusalCard } from "./RefusalCard";
 import { Sigil } from "./Sigil";
@@ -168,6 +170,40 @@ export function ProjectStart() {
   );
 }
 
+/** The instant header peek in the drop circle (spec 11 Task A): read from the file's header in the browser. */
+function HeaderPeek({ peek }: { peek: Peek | "reading" }) {
+  if (peek === "reading") return <p className="text-[11px] text-zinc-400">Reading the header…</p>;
+  if (!peek.ok)
+    return (
+      <div data-testid="header-peek" data-ok="false" className="text-xs">
+        <p className="font-medium text-rose-300">{UNREADABLE}</p>
+        <p className="mt-0.5 text-[11px] text-zinc-400">{peek.reason}</p>
+      </div>
+    );
+  return (
+    <dl data-testid="header-peek" data-ok="true" title="Header-Extracted: read in your browser from the file's first bytes" className="space-y-0.5 text-[11px] leading-4 text-zinc-400">
+      <div>
+        <dt className="sr-only">Rows and columns</dt>
+        <dd className="font-mono tabular-nums text-zinc-100" data-testid="peek-shape">
+          {peek.rows.toLocaleString("en-GB")} {peek.rows === 1 ? "row" : "rows"} · {peek.columns} {peek.columns === 1 ? "column" : "columns"}
+        </dd>
+      </div>
+      <div>
+        <dt className="sr-only">Dialect and last updated</dt>
+        <dd data-testid="peek-dialect">
+          {peek.dialect} · {peek.lastUpdated ? formatHeaderDate(peek.lastUpdated) : "no valid date"}
+        </dd>
+      </div>
+      <div>
+        <dt className="sr-only">Encoding</dt>
+        <dd className="font-mono" data-testid="peek-encoding">
+          {declaredText(peek)}
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
 /** What a resurrection does, in exactly three claims (the bottom of the hero card). */
 export const PROOF_STRIP = [
   { n: "01", title: "Byte-level X-Ray", text: "Header, encoding and raw bytes, field by field" },
@@ -200,6 +236,8 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
   const [dragging, setDragging] = useState(false);
   const [flare, setFlare] = useState(0); // bumps on each drop; restarts the flare
   const [status, setStatus] = useState<Status>({ kind: "idle" });
+  const [peek, setPeek] = useState<Peek | "reading" | null>(null);
+  const peekFor = useRef<File | null>(null); // only the latest file's peek is shown
   const sampleFacts = useSampleFacts();
 
   useEffect(() => {
@@ -212,16 +250,23 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
     if (!f) return;
     if (!f.name.toLowerCase().endsWith(".dbf")) {
       setFile(null);
+      setPeek(null);
       setStatus({ kind: "error", message: `${f.name} is not a .dbf file.` });
       return;
     }
     if (f.size > MAX_BYTES) {
       setFile(null);
+      setPeek(null);
       setStatus({ kind: "error", message: "The file is larger than the 50 MB upload limit." });
       return;
     }
     setFile(f);
     setStatus({ kind: "idle" });
+    peekFor.current = f;
+    setPeek("reading");
+    void peekFile(f).then((p) => {
+      if (peekFor.current === f) setPeek(p);
+    });
   };
 
   const onDrop = (e: DragEvent<HTMLDivElement>) => {
@@ -231,8 +276,9 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
     choose(e.dataTransfer.files?.[0]);
   };
 
+  const unreadable = peek !== null && peek !== "reading" && !peek.ok;
   const upload = async (force: boolean) => {
-    if (!file || status.kind === "uploading") return;
+    if (!file || status.kind === "uploading" || unreadable) return;
     setStatus({ kind: "uploading", message: `Parsing, loading and verifying ${file.name}…` });
     try {
       const result = await resurrect(file, encoding || null, force);
@@ -317,8 +363,9 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
           </div>
           <div className="relative flex w-[200px] flex-col items-center gap-2 text-center">
             <p className={`max-w-full truncate ${dragging ? "text-emerald-200" : "text-bone"}`} title={file?.name}>
-              {dragging ? "Release to resurrect" : file ? <span className="font-mono">{file.name}</span> : "Drop a .dbf file here"}
+              {dragging ? "Release to resurrect" : file ? <span className="font-mono" data-testid="peek-name">{file.name}</span> : "Drop a .dbf file here"}
             </p>
+            {file && !dragging && peek && <HeaderPeek peek={peek} />}
             <p className="text-sm text-dust">or</p>
             <button
               type="button"
@@ -386,7 +433,8 @@ export function Altar({ onResurrected }: { onResurrected: (id: string) => void }
           </label>
           <button
             type="submit"
-            disabled={!file || uploading}
+            disabled={!file || uploading || unreadable}
+            title={unreadable ? UNREADABLE : undefined}
             className="rounded-md bg-ghost px-5 py-1.5 text-sm font-medium text-crypt disabled:cursor-not-allowed disabled:opacity-40"
           >
             {uploading ? "Resurrecting…" : "Resurrect"}

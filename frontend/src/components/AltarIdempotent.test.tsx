@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { mockFetch } from "../test/fetchMock";
 import { Altar } from "./Altar";
+import { tinyDbf } from "../test/dbfFixture";
 
 const VERIFIED = { record_count_ok: true, checksum_ok: true, round_trip_ok: true, round_trip_verified: true };
 
@@ -20,7 +21,7 @@ describe("Altar: idempotent uploads", () => {
       },
     });
     render(<Altar onResurrected={onResurrected} />);
-    await userEvent.upload(screen.getByLabelText("DBF file"), new File([new Uint8Array(10)], "parish.dbf"));
+    await userEvent.upload(screen.getByLabelText("DBF file"), new File([tinyDbf()], "parish.dbf"));
     await userEvent.click(screen.getByRole("button", { name: "Resurrect" }));
     const notice = await screen.findByTestId("already-resurrected");
     expect(notice).toHaveTextContent("Already resurrected on 1 Dec 2026 · certificate ✓");

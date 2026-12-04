@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import App from "../App";
 import { getCurrent, setCurrent } from "../lib/current";
-import { makeDetail } from "../test/dbfFixture";
+import { makeDetail, tinyDbf } from "../test/dbfFixture";
 import { HEALTH_OK, mockFetch, type Reply } from "../test/fetchMock";
 import { setReducedMotion } from "../test/setup";
 import { GHOST, PROOF, REAL_TOOLS } from "./GhostDiff/ghostFixtures";
@@ -234,7 +234,7 @@ describe("only user choices set the current resurrection", () => {
     await startAt("#/altar");
     render(<App />);
     expect(getCurrent()).toBeNull();
-    await userEvent.upload(screen.getByLabelText("DBF file"), new File([new Uint8Array(10)], "parish.dbf"));
+    await userEvent.upload(screen.getByLabelText("DBF file"), new File([tinyDbf()], "parish.dbf"));
     await userEvent.click(screen.getByRole("button", { name: "Resurrect" }));
     await waitFor(() => expect(getCurrent()).toBe("res-A"));
     expect(xrayTab()).toHaveAttribute("href", "#/xray/res-A");
@@ -299,7 +299,7 @@ describe('"+ New resurrection" clears the current file everywhere', () => {
 
     await go(xrayTab().getAttribute("href")!); // the Altar: nothing is current
     expect(window.location.hash).toBe("#/altar");
-    await userEvent.upload(screen.getByLabelText("DBF file"), new File([new Uint8Array(10)], "ledger.dbf"));
+    await userEvent.upload(screen.getByLabelText("DBF file"), new File([tinyDbf()], "ledger.dbf"));
     await userEvent.click(screen.getByRole("button", { name: "Resurrect" }));
     await waitFor(() => expect(getCurrent()).toBe("res-B"));
     await go(window.location.hash); // the app navigated to B's X-Ray

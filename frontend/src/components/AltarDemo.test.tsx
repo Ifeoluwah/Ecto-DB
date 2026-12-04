@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { recalledVerification } from "../api";
 import { mockFetch } from "../test/fetchMock";
 import { Altar } from "./Altar";
+import { tinyDbf } from "../test/dbfFixture";
 
 const VERIFIED = { record_count_ok: true, checksum_ok: true, round_trip_ok: true, round_trip_verified: true };
 
@@ -18,7 +19,7 @@ describe("Altar landing", () => {
     fireEvent.dragOver(zone);
     expect(zone).toHaveAttribute("data-dragging", "true");
     expect(zone.querySelector(".sigil-drag")).not.toBeNull();
-    fireEvent.drop(zone, { dataTransfer: { files: [new File([new Uint8Array(4)], "x.dbf")] } });
+    fireEvent.drop(zone, { dataTransfer: { files: [new File([tinyDbf()], "x.dbf")] } });
     expect(zone.querySelector(".sigil-flare")).not.toBeNull();
   });
 
@@ -144,7 +145,7 @@ describe("Altar landing", () => {
     expect(screen.queryByRole("button", { name: "Resurrect" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Encoding override")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Choose a file" })).toBeInTheDocument();
-    await userEvent.upload(screen.getByLabelText("DBF file"), new File([new Uint8Array(4)], "parish.dbf"));
+    await userEvent.upload(screen.getByLabelText("DBF file"), new File([tinyDbf()], "parish.dbf"));
     const controls = screen.getByTestId("upload-controls");
     expect(controls.className).toContain("fade-in"); // a short fade; the reduced-motion rule makes it instant
     expect(within(controls).getByRole("button", { name: "Resurrect" })).toBeEnabled();
@@ -157,7 +158,7 @@ describe("Altar landing", () => {
     const zone = screen.getByTestId("drop-zone");
     fireEvent.drop(zone, { dataTransfer: { files: [new File([new Uint8Array(4)], "notes.txt")] } });
     expect(screen.queryByTestId("upload-controls")).not.toBeInTheDocument();
-    fireEvent.drop(zone, { dataTransfer: { files: [new File([new Uint8Array(4)], "ledger.dbf")] } });
+    fireEvent.drop(zone, { dataTransfer: { files: [new File([tinyDbf()], "ledger.dbf")] } });
     expect(screen.getByTestId("upload-controls")).toBeInTheDocument();
   });
 

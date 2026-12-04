@@ -146,7 +146,7 @@ export function buildByteIndex(spans: SpanModel[], size: number): Int32Array {
   return index;
 }
 
-const VERSION_MEANING: Record<number, string> = {
+export const VERSION_MEANING: Record<number, string> = {
   0x02: "FoxBASE",
   0x03: "dBASE III, no memo",
   0x04: "dBASE IV, no memo",

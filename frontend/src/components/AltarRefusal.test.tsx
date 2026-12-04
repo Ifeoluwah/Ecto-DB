@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { mockFetch } from "../test/fetchMock";
 import { Altar } from "./Altar";
 import { GraveyardPage } from "./Graveyard/GraveyardPage";
+import { tinyDbf } from "../test/dbfFixture";
 
 const REASONS = [
   "Field AMOUNT is type 'Y' (Visual FoxPro currency), not supported yet",
@@ -19,7 +20,7 @@ describe("Lazarus refused this file", () => {
       },
     });
     render(<Altar onResurrected={() => {}} />);
-    await userEvent.upload(screen.getByLabelText("DBF file"), new File([new Uint8Array(10)], "ledger.dbf"));
+    await userEvent.upload(screen.getByLabelText("DBF file"), new File([tinyDbf()], "ledger.dbf"));
     await userEvent.click(screen.getByRole("button", { name: "Resurrect" }));
     const card = await screen.findByTestId("refusal-card");
     expect(card).toHaveAttribute("role", "alert");

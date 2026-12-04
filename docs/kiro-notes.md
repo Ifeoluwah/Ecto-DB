@@ -655,3 +655,12 @@
 - **What Kiro did:** Rings.tsx: dropped the flagged SqlBlock (blocked SQL unchanged). Updated seance.test.tsx and seanceView.test.tsx to assert one SQL block, in the SQL view below the explanation. Vitest 278 passed; tsc and build OK.
 - **Correction:** Flagged results showed their SQL twice (ring details and SQL view); now once.
 - **Kiro feature used:** chat, steering
+
+## Spec 11: ingest
+
+### 2026-12-04 06:40 Task A: instant header peek
+- **User prompt:** Spec 11-ingest (tasks A-F, flags, limits, security events); Task A: client-side header peek in the drop circle.
+- **What Kiro did:** Spec docs in .kiro/specs/11-ingest; lib/peek.ts (two Blob slices, capped at min(header_length, 65,535) bytes and 255 fields, never throws); Altar shows rows · columns · dialect · last updated · declared encoding, or 'Not a readable .dbf header' with Resurrect disabled. Parity fixture (real headers + server facts) checked by a backend test and a frontend test. Vitest 294 passed, build OK; backend parity 4 passed.
+- **Security decisions:** no network call; file name rendered as text; every read bounds-checked; fields wider than the record or a size short of header + rows x record length are refused. Test helpers now pick a real minimal .dbf (tinyDbf) instead of zero bytes.
+- **Correction:** none
+- **Kiro feature used:** spec, steering
